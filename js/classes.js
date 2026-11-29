@@ -1271,7 +1271,7 @@
     if (id === 'berserker' && h.chan === 1) m *= 0.75;
     if (h.cls.takenK) m *= h.cls.takenK(h, sx, sz, amount);
     for (const g of HS.list) if (g !== h && g.alive && g.cls.id === 'guardian' && U.dist2(g.x, g.z, h.x, h.z) < 36) { m *= 0.9; break; }
-    for (const d of CL.decoys) if (d.alive && U.dist2(d.x, d.z, h.x, h.z) < 25) { m *= 0.75; break; }
+    for (const d of CL.decoys) if (d.alive && d.kind === 'banner' && U.dist2(d.x, d.z, h.x, h.z) < 25) { m *= 0.75; break; }
     for (const s of CL.summons) if (s.guard && !s.dead && U.dist2(s.x, s.z, h.x, h.z) < s.r * s.r) { m *= s.guard; break; }
     return Math.max(0.12, m);
   };
