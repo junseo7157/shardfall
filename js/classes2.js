@@ -878,7 +878,7 @@
         view: (h) => (h.form === 1 ? DR_BEAR_S3 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearQuake(h, a); else grove(h, a); } },
     ],
-    ult: { name: '세계수 강림', icon: 'worldtree', desc: '조준한 곳(최대 16m)에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고 매초 가시 뿌리 둘이 적을 꿰뚫음' },
+    ult: { name: '세계수 강림', icon: 'worldtree', desc: '그 자리에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고, 매초 적이 가장 많이 모인 두 곳에서 가시 뿌리가 솟아 반지름 2.5m 안의 적을 모두 꿰뚫음' },
     // which form cast it travels with the cast (so the host runs the same one); the change carries the new form
     castArgs(h, i, a) { a.ch = i === 2 ? (h.form ? 0 : 1) : h.form ? 1 : 0; },
     flags: (h) => (h.form ? 1 : 0),
@@ -891,10 +891,9 @@
     takenK: (h) => (h.form === 1 ? (0.75 * (30 + h.stats.armor)) / (30 + h.stats.armor + DRS.bearArmor) : 1),
     onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },
     reset(h) { setForm(h, 0); },
-    // the world tree rises where the druid aims (no further than 16 m), like the other ultimates
     ultStart(h) {
-      const s = h.stats, p = ultSpot(h, 16, 0), x = R1(p.x), z = R1(p.z);
-      G.Net.vis('ultFx', 'druid', R1(h.x), R1(h.z), h.key);
+      const s = h.stats, x = R1(h.x), z = R1(h.z);
+      G.Net.vis('ultFx', 'druid', x, z, h.key);
       G.Net.vis('drTree', uid(h), x, z, 9, 8, h.key);
       C.forEachTarget(x, z, 9, (t) => { C.damage(t, 75 * s.dmgMult, { source: 'ult', by: h }); if (t.isBoss) slow(t, 0.5, 2); else if (t.rootFor) t.rootFor(2); });
     },
@@ -1118,7 +1117,8 @@
     G.FX.pillar(x, z, 0xd8ff9a, 30, 6);
     G.Audio.play('vine');
   };
-  // the world tree
+  // the world tree; every second its thorn roots strike two areas (`r` m) for `dmg` each
+  const DRT = (CL.DRT = { r: 2.5, dmg: 22 });
   SUM.tree = {
     make(s) {
       const g = (s.mesh = new THREE.Group());
@@ -1172,15 +1172,27 @@
         s.tick = 0.5;
         for (const h of HS.list) if (h.alive && U.dist2(h.x, h.z, s.x, s.z) < s.r * s.r) h.heal(h.stats.maxHp * 0.01, true, o);
       }
+      // every second thorn roots burst up at the two thickest knots of enemies under the tree,
+      // piercing everything within `DRT.r` m of each (a lone enemy takes both)
       s.thorn -= dt;
       if (s.thorn > 0 || idle) return;
       s.thorn = 1;
-      const list = [];
+      const list = [], rr = DRT.r * DRT.r, spots = [];
       C.forEachTarget(s.x, s.z, s.r, (q) => list.push(q));
-      for (let k = 0; k < 2 && list.length; k++) {
-        const q = list.splice(Math.floor(Math.random() * list.length), 1)[0];
-        G.Net.vis('drRoot', R1(q.x), R1(q.z));
-        C.damage(q, 52 * st.dmgMult, { source: 'ult', by: o, knock: 3, kx: q.x - s.x, kz: q.z - s.z });
+      if (!list.length) return;
+      for (let k = 0; k < 2; k++) {
+        let best = null, bn = -1;
+        for (const q of list) {
+          if (spots.some((p) => U.dist2(p.x, p.z, q.x, q.z) < rr)) continue;
+          let n = 0;
+          for (const e of list) if (U.dist2(e.x, e.z, q.x, q.z) < rr) n++;
+          if (n > bn) { bn = n; best = q; }
+        }
+        spots.push(best ? { x: best.x, z: best.z } : spots[0]);
+      }
+      for (const p of spots) {
+        G.Net.vis('drRoot', R1(p.x), R1(p.z), R1(DRT.r));
+        C.forEachTarget(p.x, p.z, DRT.r, (q) => C.damage(q, DRT.dmg * st.dmgMult, { source: 'ult', by: o, knock: 3, kx: q.x - p.x, kz: q.z - p.z }));
       }
     },
     end(s) {
@@ -1189,11 +1201,17 @@
     },
   };
   V.drTree = (id, x, z, r, dur, key) => { CL.addSummon('tree', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, r: U.clamp(+r || 9, 3, 14), dur: U.clamp(+dur || 8, 1, 12) }); };
-  V.drRoot = (x, z) => {
+  // a knot of thorn roots bursting up: a ring of the ground they hold, and spikes all over it
+  V.drRoot = (x, z, r) => {
+    r = U.clamp(+r || DRT.r, 1, 6);
     const y = hy(x, z);
-    G.FX.burst(x, y + 0.3, z, { count: 12, color: 0x8a6a42, intensity: 1.8, spread: 'up', speed: [4, 9], life: [0.2, 0.45], size: [0.4, 0.03] });
-    G.FX.gibs(x, y + 0.2, z, 0x5a4a32, 4, 0.22, 6);
-    G.FX.lightning(x, y - 0.2, z, x, y + 2.4, z, 0x9fe86a, 0.3, 0.25, 0.1);
+    G.FX.ring(x, y + 0.2, z, 0.3, r, 0.35, 0x9fe86a, 2.2);
+    G.FX.burst(x, y + 0.3, z, { count: 18, color: 0x8a6a42, intensity: 1.8, spread: 'ring', speed: [4, 9], life: [0.2, 0.45], size: [0.4, 0.03] });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + Math.random() * 0.8, d = r * (0.25 + Math.random() * 0.6), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = hy(px, pz);
+      G.FX.lightning(px, py - 0.2, pz, px, py + 1.6 + Math.random() * 0.9, pz, 0x9fe86a, 0.28, 0.25, 0.1);
+      G.FX.gibs(px, py + 0.2, pz, 0x5a4a32, 2, 0.2, 5);
+    }
     if (near(x, z) > 0.4) G.Audio.play('vine');
   };
 
