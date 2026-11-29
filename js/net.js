@@ -4,8 +4,9 @@
 //   the host simulates the world and also publishes a compact world snapshot + event log
 // Three rooms speak that API:
 //   on claude.ai          the artifact platform's `room` capability (signed-in, invited viewers)
-//   on any other website  peer-to-peer WebRTC through PeerJS, so a plain link is enough
-//   on localhost          a BroadcastChannel mock for two-tab tests (add ?p2p to test WebRTC)
+//   on any other website  peer-to-peer WebRTC through PeerJS, so a plain link is enough (the game
+//                         served on this computer too: its rooms meet the public link's players)
+//   on localhost + ?mock  a BroadcastChannel mock for two-tab tests
 // ============================================================
 (() => {
   const G = window.G, U = G.U;
@@ -22,6 +23,9 @@
   });
   const DIFF_KEYS = ['easy', 'normal', 'hard', 'hell'];
   const validDiff = (k) => (DIFF_KEYS.includes(k) ? k : 'normal');
+  // the game served from this computer, and the public copy friends open
+  const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const PUBLIC_URL = 'https://junseo7157.github.io/shardfall/';
 
   // ---------------- setup ----------------
   N.init = function () {
@@ -42,7 +46,9 @@
         N.status = r ? 'ready' : 'unavailable';
         G.Events.emit('net');
       }).catch(() => { N.status = 'unavailable'; G.Events.emit('net'); });
-    } else if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !/[?&]p2p\b/.test(location.search)) {
+    } else if (LOCAL && /[?&]mock\b/.test(location.search)) {
+      // (two-tab tests only: the game on this computer otherwise uses the real network below, so
+      // a room made here is one friends can join through the public link)
       N.room = mockRoom();
       N.mock = true;
       N.status = 'ready';
@@ -60,8 +66,9 @@
       });
     }
   };
-  // the link that drops a friend straight into this room (only where the page's own address is shareable)
-  N.inviteLink = () => (N.p2p && N.code ? location.href.split('#')[0] + '#' + N.code : '');
+  // the link that drops a friend straight into this room. The game opened on this computer (the app's
+  // own browser) can't be reached by friends, so its rooms invite through the public friend link
+  N.inviteLink = () => (N.p2p && N.code ? (LOCAL ? PUBLIC_URL : location.href.split('#')[0]) + '#' + N.code : '');
   N.available = () => !!N.room;
   N.setIdentity = function (name, color) {
     N.name = U.clean(name, 12) || N.name;
