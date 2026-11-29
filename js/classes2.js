@@ -37,10 +37,11 @@
   const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12 });
   // With the souls full (10), the raise brings a champion as well, for 5 souls; one of each at a time.
   // The skeleton knight (S1) draws the monsters within `taunt` m (not bosses) and holds them with
-  // hp = `hp` × its master's max health, taking only `taken` of every blow. It cleaves everything
-  // within `reach` m in front, charges with its shield (a line that stuns) and slams the ground
-  // (stuns around it, heals itself).
-  const NK_KNIGHT = (CL.NK_KNIGHT = { need: 10, cost: 5, dur: 14, hp: 3, taken: 0.5, taunt: 7, swing: 1.1, dmg: 30, reach: 2.6, arc: 1.0, size: 1.6,
+  // hp = `hp` × its master's max health. It takes blows the way a hero does (stage and difficulty
+  // included) behind `armor` plus its master's own armour (the armour cards count). It cleaves
+  // everything within `reach` m in front, charges with its shield (a line that stuns) and slams the
+  // ground (stuns around it, heals itself).
+  const NK_KNIGHT = (CL.NK_KNIGHT = { need: 10, cost: 5, dur: 14, hp: 3, armor: 70, taunt: 7, swing: 1.1, dmg: 30, reach: 2.6, arc: 1.0, size: 1.6,
     dashCd: 6, dashLen: 5, dashDmg: 40, slamCd: 8, slamR: 3.5, slamDmg: 50, slamHeal: 0.15 });
   // The skeleton mage (S3) floats where it rose: homing soul bolts, a corpse blast on the thickest
   // crowd (after a short warning) and a call that raises two warriors beside an enemy.
@@ -80,7 +81,7 @@
     },
     skills: [
       { name: '해골 일으키기', icon: 'raise', kind: 'place', cd: 9, range: 14, ring: () => 2.2,
-        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'세 갈래\' 카드 하나당 하나 더). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골 전사는 최대 10. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 기사도 함께 일으킴: 14초 동안 7m 안의 적을 끌어당겨 맞서며(체력: 내 최대 체력의 3배, 받는 피해 절반) 대검으로 앞쪽을 넓게 베고, 방패 돌진(6초마다 떨어진 적에게 돌진해 길목의 적 1초 기절)과 대지 강타(8초마다 둘레의 적 기절, 자기 체력 회복)를 씀',
+        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'세 갈래\' 카드 하나당 하나 더). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골 전사는 최대 10. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 기사도 함께 일으킴: 14초 동안 7m 안의 적을 끌어당겨 맞서며(체력: 내 최대 체력의 3배, 방어력: 70 + 내 방어력) 대검으로 앞쪽을 넓게 베고, 방패 돌진(6초마다 떨어진 적에게 돌진해 길목의 적 1초 기절)과 대지 강타(8초마다 둘레의 적 기절, 자기 체력 회복)를 씀',
         up: '해골 피해 <b>+45%</b>, 유지 <b>+2초</b>',
         use(h, a) {
           if (!h.auth) return; // the host raises them (it counts the souls) and tells everyone
@@ -342,7 +343,8 @@
         const hp = NK_KNIGHT.hp * (o ? o.stats.maxHp : 100);
         s.decoy = { kind: 'knight', id: s.id, x: s.x, z: s.z, y: s.y, r: NK_KNIGHT.taunt, t: s.dur, hp, hpMax: hp, alive: true, vx: 0, vz: 0, isDecoy: true, stealthT: 0, by: o,
           takeDamage(n) {
-            this.hp -= n * NK_KNIGHT.taken;
+            const arm = NK_KNIGHT.armor + (this.by && this.by.stats ? this.by.stats.armor : 0);
+            this.hp -= n * (30 / (30 + arm)) * G.Game.diffDamage();
             G.FX.spark(this.x, this.y + 1.8, this.z, 0xe8e2cc, 4, 4);
             if (this.hp <= 0 && this.alive) { this.alive = false; G.Net.vis('sumEnd', this.id, 1); }
             return true;
