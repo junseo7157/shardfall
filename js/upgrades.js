@@ -44,7 +44,7 @@
     D('meteor', '큰 별똥별', 'meteor', 'rare', 3, () => '운석 피해 <b>+40%</b>, 범위 <b>+15%</b>', (s) => { s.meteorMult += 0.4; s.meteorRadius += 0.15; }),
     D('glacial', '얼음 심장', 'ice', 'rare', 3, () => '서리 노바 대기 <b>-15%</b>, 빙결 <b>+0.5초</b>', (s) => { s.novaCdMult *= 0.85; s.freezeDur += 0.5; }),
     D('lance', '창 다루기', 'spear', 'rare', 3, () => '파편 창 피해 <b>+45%</b>, 굵기 <b>+20%</b>', (s) => { s.lanceMult += 0.45; s.lanceWidth += 0.2; }),
-    D('overcharge', '과충전', 'battery', 'rare', 3, () => '궁극기 충전 <b>+30%</b>', (s) => { s.ultGain += 0.3; }),
+    D('overcharge', '과충전', 'battery', 'rare', 3, () => '궁극기가 차는 속도 <b>+20%</b>', (s) => { s.ultGain += 0.2; }),
 
     D('chain', '번개 사슬', 'chain', 'epic', 4, (l) => `<b>${15 + l * 7}%</b> 확률로 번개가 <b>${2 + l}명</b>에게 튐`, (s) => { s.chain += 1; }),
     D('volatile', '터지는 탄', 'burst', 'epic', 3, (l) => `<b>${12 + l * 8}%</b> 확률로 맞은 자리에서 폭발`, (s) => { s.explode += 1; }),
