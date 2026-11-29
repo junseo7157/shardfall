@@ -878,7 +878,7 @@
         view: (h) => (h.form === 1 ? DR_BEAR_S3 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearQuake(h, a); else grove(h, a); } },
     ],
-    ult: { name: '세계수 강림', icon: 'worldtree', desc: '그 자리에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고 매초 가시 뿌리 둘이 적을 꿰뚫음' },
+    ult: { name: '세계수 강림', icon: 'worldtree', desc: '조준한 곳(최대 16m)에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고 매초 가시 뿌리 둘이 적을 꿰뚫음' },
     // which form cast it travels with the cast (so the host runs the same one); the change carries the new form
     castArgs(h, i, a) { a.ch = i === 2 ? (h.form ? 0 : 1) : h.form ? 1 : 0; },
     flags: (h) => (h.form ? 1 : 0),
@@ -891,9 +891,10 @@
     takenK: (h) => (h.form === 1 ? (0.75 * (30 + h.stats.armor)) / (30 + h.stats.armor + DRS.bearArmor) : 1),
     onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },
     reset(h) { setForm(h, 0); },
+    // the world tree rises where the druid aims (no further than 16 m), like the other ultimates
     ultStart(h) {
-      const s = h.stats, x = R1(h.x), z = R1(h.z);
-      G.Net.vis('ultFx', 'druid', x, z, h.key);
+      const s = h.stats, p = ultSpot(h, 16, 0), x = R1(p.x), z = R1(p.z);
+      G.Net.vis('ultFx', 'druid', R1(h.x), R1(h.z), h.key);
       G.Net.vis('drTree', uid(h), x, z, 9, 8, h.key);
       C.forEachTarget(x, z, 9, (t) => { C.damage(t, 75 * s.dmgMult, { source: 'ult', by: h }); if (t.isBoss) slow(t, 0.5, 2); else if (t.rootFor) t.rootFor(2); });
     },
