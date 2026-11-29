@@ -837,9 +837,11 @@
   // bleed 12, the grove 5, the slam 70, the bound 50, the vines left behind 25), and the bear's own
   // armour on top of taking 25% less.
   const DRS = (CL.DRS = { leap: 6, leapT: 0.45, slamR: 4, slam: 45, stun: 0.8, hop: 5, rootR: 4, root: 1.2, vine: 22, healR: 6, heal: 0.08,
-    vines: 36, rush: 63, rushBleed: 11, grove: 4.5, quake: 63, bearArmor: 5 });
+    vines: 36, rush: 63, rushBleed: 11, grove: 4.5, quake: 63, bearArmor: 5, dealt: 0.95 });
   const DR_BEAR_S1 = { name: '할퀴기 돌진', icon: 'claw', desc: '조준한 쪽으로 7m 돌진하며 할퀴어 지나간 적에게 피해와 3초 출혈' };
   const DR_BEAR_S3 = { name: '대지 강타', icon: 'quake', desc: '땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적이 2.5초 동안 곰만 노리게 도발' };
+  // cards that only touch the thorn seeds (bolt speed, piercing, homing, ricochets): the bear's claws don't use them
+  const DR_PERSON_ONLY = ['velocity', 'pierce', 'seeker', 'ricochet'];
   // the shift as it shows on the bar: what it turns into, and what that change does
   const DR_TO_BEAR = { name: '곰으로 변신', icon: 'paw', desc: '조준한 쪽으로 최대 6m 뛰어올라(공중에서 무적) 곰이 되어 내려찍음: 4m 안의 적에게 피해, 0.8초 기절, 밀쳐 냄' };
   const DR_TO_PERSON = { name: '사람으로 변신', icon: 'shift', desc: '곰이 잎사귀로 흩어지며 조준 반대쪽으로 5m 물러남: 떠난 자리에 덩굴이 솟아 4m 안의 적을 1.2초 묶고 피해, 자신과 그 자리 6m 안의 동료 체력 8% 회복' };
@@ -849,6 +851,14 @@
     basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
     bear: { name: '곰 발톱', icon: 'claw', desc: '앞쪽을 넓게 할퀴어 밀쳐 내는 곰의 발톱', melee: { r: 3.3, arc: 2.2 }, knock: 7, sfx: 'swingHeavy', dmgK: 2.3, color: 0xe8c890 },
     basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
+    // which form a card works for, shown on the card: the bolt-only cards are the person's alone;
+    // everything else works for both (the three below do something different for the bear, so say so)
+    cardForm: (d) => (DR_PERSON_ONLY.includes(d.id) ? { t: '사람만', k: 'one' } : { t: '사람·곰 모두', k: 'both' }),
+    cardAlt: {
+      multishot: { desc: (l, h) => `한 번에 쏘는 탄 <b>+1</b> (지금 ${h ? h.stats.projCount : 2}발) · 곰: 발톱이 더 넓고 세짐` },
+      enlarge: { desc: '탄 크기 <b>+25%</b>, 피해 <b>+6%</b> · 곰: 발톱이 조금 길어짐' },
+      echo: { desc: '<b>30%</b> 확률로 한 번 더 발사 · 곰: 한 번 더 할큄' },
+    },
     stats(s) { s.maxHp = 115; s.armor += 1; s.dmg = 11; s.fireRate = 3.6; s.projSpeed = 30; s.projLife = 0.7; s.projCount = 2; s.projSize = 0.9; },
     skills: [
       { name: '가시 덩굴', icon: 'thorn', kind: 'aim', cd: 7, range: 14,
@@ -875,6 +885,8 @@
     applyFlags(h, f) { setForm(h, f & 1); },
     viewKey: (h) => h.form,
     rateK: (h) => (h.form === 1 ? 0.66 : 1),
+    // everything the druid deals (seeds, claws, skills, the world tree) is trimmed a touch, on request
+    dealtK: () => DRS.dealt,
     // the bear takes 25% less, and its armour counts as `bearArmor` more than the druid's own
     takenK: (h) => (h.form === 1 ? (0.75 * (30 + h.stats.armor)) / (30 + h.stats.armor + DRS.bearArmor) : 1),
     onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },

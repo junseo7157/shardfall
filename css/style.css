@@ -405,6 +405,9 @@ input:focus { border-color: var(--amber); }
 .c-desc { font-size: 13.5px; line-height: 1.45; color: #3a2f25; flex: 1; }
 .c-desc b { color: var(--ink); }
 .c-level { font-size: 11.5px; color: #6b5c48; font-weight: 600; }
+/* which of a character's forms the card works for (the druid's person and bear): a tab on the plate's top edge */
+.c-form { position: absolute; left: 50%; top: 179px; transform: translateX(-50%); z-index: 2; white-space: nowrap; font-size: 11.5px; font-weight: 800; padding: 1px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #d6f0bf; color: #22361a; }
+.c-form-one { background: #f6ddaa; color: #4a3410; }
 .c-arm { position: absolute; left: 16px; right: 16px; bottom: 6px; height: 4px; background: rgba(21, 17, 13, 0.6); overflow: hidden; }
 .c-arm div { height: 100%; width: 0; background: var(--paper); }
 .card.arming { cursor: default; }
@@ -607,6 +610,7 @@ input:focus { border-color: var(--amber); }
   .help-grid, #forge-list, #go-stats { grid-template-columns: minmax(0, 1fr); }
   .card { width: 200px; height: 310px; }
   .c-plate { top: 172px; }
+  .c-form { top: 159px; }
   .c-medal { top: 32px; width: 92px; height: 92px; margin-left: -46px; }
 }
 @media (prefers-reduced-motion: reduce) {

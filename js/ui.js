@@ -731,8 +731,9 @@
   UI.renderUpgradeList = function () {
     const P = G.Player, UP = G.Upgrades;
     const html = P ? P.up.order.map((id) => {
-      const d = UP.byId[id];
-      return `<div class="upg r-${d.rarity}" title="${U.esc(G.Upgrades.nameOf(d, P))}">${G.Icons.svg(cardIcon(d, P))}<b>${P.up.levels[id]}</b></div>`;
+      const d = UP.byId[id], fm = P.cls.cardForm ? P.cls.cardForm(d) : null;
+      const tip = G.Upgrades.nameOf(d, P) + (fm ? ' · ' + fm.t : '');
+      return `<div class="upg r-${d.rarity}" title="${U.esc(tip)}">${G.Icons.svg(cardIcon(d, P))}<b>${P.up.levels[id]}</b></div>`;
     }).join('') : '';
     E['upgrade-list'].innerHTML = html;
     $('pause-build').innerHTML = html || '<span class="muted small">아직 고른 카드가 없어요</span>';
@@ -755,10 +756,13 @@
     E['levelup-cards'].innerHTML = cards.map((d, i) => {
       const lv = UP.level(P, d.id), fb = d.id[0] === '_';
       const lvTxt = fb ? '' : lv === 0 ? '처음 얻는 카드' : `${lv} → ${lv + 1}단계 · 최대 ${d.max}`;
+      // a character with more than one form says which of them the card works for (the druid)
+      const fm = !fb && P.cls.cardForm ? P.cls.cardForm(d) : null;
       return `<div class="card arming r-${d.rarity}" data-i="${i}" data-cls="${cid}" style="--cc:${P.cls.css}">
         <svg class="card-art" viewBox="0 0 230 340" preserveAspectRatio="none" aria-hidden="true">${G.Icons.window(cid, { side: true, rim: true })}</svg>
         <div class="c-medal">${G.Icons.svg(cardIcon(d, P))}</div>
         <div class="c-key">${i + 1}</div>
+        ${fm ? `<div class="c-form c-form-${fm.k}">${fm.t}</div>` : ''}
         <div class="c-plate"><div class="c-rarity">${UP.RARITY[d.rarity].kr}</div><div class="c-name">${UP.nameOf(d, P)}</div><div class="c-desc">${UP.descOf(d, lv + 1, P)}</div><div class="c-level">${lvTxt}</div></div>
         <div class="c-arm"><div></div></div>
       </div>`;
