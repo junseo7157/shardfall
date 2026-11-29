@@ -238,6 +238,9 @@
     vine(t) { noise(t, 0.01, 0.3, 0.12, 'bandpass', 380, 900, 1.5); tone('triangle', 190, 360, t, 0.01, 0.25, 0.05); },
     roar(t) { tone('sawtooth', 170, 70, t, 0.02, 0.6, 0.18, sfxBus, { f: 900 }); noise(t, 0.02, 0.55, 0.25, 'lowpass', 1000, 260, 0.8); tone('sine', 75, 45, t, 0.02, 0.5, 0.3); },
     transform(t) { tone('sine', 300, 950, t, 0.02, 0.3, 0.06); noise(t, 0.02, 0.35, 0.1, 'bandpass', 700, 2600, 1.2); },
+    // the druid's wolf: a long rising howl that falls away, and jaws snapping shut
+    howl(t) { tone('sine', 360, 720, t, 0.12, 0.55, 0.09); tone('sine', 720, 560, t + 0.5, 0.02, 0.7, 0.08); tone('triangle', 720, 1080, t, 0.15, 0.5, 0.025); noise(t, 0.05, 0.9, 0.03, 'bandpass', 600, 900, 3); },
+    bite(t) { noise(t, 0.002, 0.06, 0.13, 'bandpass', 1600, 3400, 2); tone('square', 240, 110, t, 0.002, 0.07, 0.05); },
     treeGrow(t) { tone('sine', 110, 230, t, 0.1, 1.0, 0.2); [60, 64, 67, 72, 76].forEach((m, i) => tone('triangle', mtof(m), mtof(m), t + 0.2 + i * 0.1, 0.02, 0.9, 0.05)); noise(t, 0.1, 0.8, 0.1, 'bandpass', 300, 900, 1); },
     bell(t) { [1, 2.76, 5.4].forEach((k, i) => tone('sine', 660 * k, 660 * k, t, 0.002, 1.6 - i * 0.4, 0.07 / (i + 1))); },
     chord(t) { [72, 76, 79, 84].forEach((m, i) => tone('triangle', mtof(m), mtof(m), t + i * 0.05, 0.005, 0.35, 0.05)); },
