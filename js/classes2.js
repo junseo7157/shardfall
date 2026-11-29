@@ -35,7 +35,9 @@
   // (attack-speed cards) and set off its on-hit cards; the soul bolt itself is the weaker part.
   // (the necromancer's own cards '전사 소집' and '궁수 소집' raise one more of their kind per level
   // and let two more stay; '세 갈래' only adds a soul bolt, as it does for everyone)
-  const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12,
+  // (every skeleton's blow is 25% lighter than it was: warriors 11.5, arrows 12.5, the knight 30 /
+  // 50 / 40, the mage 20 / 45; the gate's dead follow the warriors)
+  const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 8.6, archers: 2, archerMax: 4, shot: 1.1, arrow: 9.4, archerDur: 12,
     // bone armour: the shield and the burst, each a base plus so much per soul burnt
     armor: { shield: 25, shieldPer: 6, burst: 20, burstPer: 4 },
     // the gate of the dead: its warriors' blows (× a warrior's) and the closing burst (+ so much per soul)
@@ -46,18 +48,19 @@
   // included) behind `armor` plus its master's own armour (the armour cards count). It cleaves
   // everything within `reach` m in front, charges with its shield (a line that stuns) and slams the
   // ground (stuns around it, heals itself).
-  const NK_KNIGHT = (CL.NK_KNIGHT = { need: 10, cost: 5, dur: 14, hp: 3, armor: 70, taunt: 7, swing: 1.1, dmg: 30, reach: 2.6, arc: 1.0, size: 1.6,
-    dashCd: 6, dashLen: 5, dashDmg: 40, slamCd: 8, slamR: 3.5, slamDmg: 50, slamHeal: 0.15 });
+  const NK_KNIGHT = (CL.NK_KNIGHT = { need: 10, cost: 5, dur: 14, hp: 3, armor: 70, taunt: 7, swing: 1.1, dmg: 22.5, reach: 2.6, arc: 1.0, size: 1.6,
+    dashCd: 6, dashLen: 5, dashDmg: 30, slamCd: 8, slamR: 3.5, slamDmg: 37.5, slamHeal: 0.15 });
   // The skeleton mage (S3) floats where it rose: homing soul bolts, a corpse blast on the thickest
   // crowd (after a short warning) and a call that raises two warriors beside an enemy.
-  const NK_MAGE = (CL.NK_MAGE = { need: 10, cost: 5, dur: 14, size: 1.15, range: 18, shot: 1.2, bolt: 20,
-    blastCd: 5, blastR: 3.5, blastDmg: 45, blastDelay: 0.5, callCd: 7, call: 2, callDur: 6 });
+  const NK_MAGE = (CL.NK_MAGE = { need: 10, cost: 5, dur: 14, size: 1.15, range: 18, shot: 1.2, bolt: 15,
+    blastCd: 5, blastR: 3.5, blastDmg: 34, blastDelay: 0.5, callCd: 7, call: 2, callDur: 6 });
   // what the summon cards and the skill cards do to every hit (knights and warriors follow the S1
   // card, archers and mages the S3 card)
   const sumK = (st) => st.dmgMult * (1 + st.sumDmg);
-  // the cards that build the army (the summon cards and its own two) come up less often for it
+  // the cards that build the army come up less often for it: the summon cards, its own two, and the
+  // two skill cards that make the raised harder and last longer
   const NK_CARD_W = (CL.NK_CARD_W = {});
-  for (const id of ['nkraise', 'nkarcher', 'sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom']) NK_CARD_W[id] = 0.65;
+  for (const id of ['nkraise', 'nkarcher', 'sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom', 'lance', 'meteor']) NK_CARD_W[id] = 0.4;
   const knightHit = (st, base) => base * st.lanceMult * sumK(st);
   const mageHit = (st, base) => base * st.meteorMult * sumK(st);
   // one skeleton's blow (or arrow, or bolt)
