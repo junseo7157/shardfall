@@ -833,7 +833,11 @@
   // druid springs `hop` m away from the aim, while vines burst up where it stood: everything within
   // `rootR` m is rooted `root` s and hurt for `vine`, and the druid and every ally within `healR` m of
   // that spot heal `heal` of their health. ('변신 숙련' lengthens the stun and the roots.)
-  const DRS = (CL.DRS = { leap: 6, leapT: 0.45, slamR: 4, slam: 50, stun: 0.8, hop: 5, rootR: 4, root: 1.2, vine: 25, healR: 6, heal: 0.08 });
+  // The other skills' damage (each trimmed by about a tenth on request: vines 40, charge 70 and its
+  // bleed 12, the grove 5, the slam 70, the bound 50, the vines left behind 25), and the bear's own
+  // armour on top of taking 25% less.
+  const DRS = (CL.DRS = { leap: 6, leapT: 0.45, slamR: 4, slam: 45, stun: 0.8, hop: 5, rootR: 4, root: 1.2, vine: 22, healR: 6, heal: 0.08,
+    vines: 36, rush: 63, rushBleed: 11, grove: 4.5, quake: 63, bearArmor: 5 });
   const DR_BEAR_S1 = { name: '할퀴기 돌진', icon: 'claw', desc: '조준한 쪽으로 7m 돌진하며 할퀴어 지나간 적에게 피해와 3초 출혈' };
   const DR_BEAR_S3 = { name: '대지 강타', icon: 'quake', desc: '땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적이 2.5초 동안 곰만 노리게 도발' };
   // the shift as it shows on the bar: what it turns into, and what that change does
@@ -841,7 +845,7 @@
   const DR_TO_PERSON = { name: '사람으로 변신', icon: 'shift', desc: '곰이 잎사귀로 흩어지며 조준 반대쪽으로 5m 물러남: 떠난 자리에 덩굴이 솟아 4m 안의 적을 1.2초 묶고 피해, 자신과 그 자리 6m 안의 동료 체력 8% 회복' };
   def({
     id: 'druid', tier: 3, name: '드루이드', role: '변신하는 순간마다 싸움을 뒤집는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
-    trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유하며, 곰일 때는 받는 피해가 25% 줄고 발톱으로 싸웁니다. 모습을 바꾸는 순간이 곧 기술입니다: 곰이 될 때는 조준한 곳으로 뛰어들어 내려찍고(기절), 사람이 될 때는 뒤로 물러나며 떠난 자리를 덩굴로 묶고 동료와 함께 회복합니다.' },
+    trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유하며, 곰일 때는 받는 피해가 25% 줄고 방어력이 5 오르며 발톱으로 싸웁니다. 모습을 바꾸는 순간이 곧 기술입니다: 곰이 될 때는 조준한 곳으로 뛰어들어 내려찍고(기절), 사람이 될 때는 뒤로 물러나며 떠난 자리를 덩굴로 묶고 동료와 함께 회복합니다.' },
     basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
     bear: { name: '곰 발톱', icon: 'claw', desc: '앞쪽을 넓게 할퀴어 밀쳐 내는 곰의 발톱', melee: { r: 3.3, arc: 2.2 }, knock: 7, sfx: 'swingHeavy', dmgK: 2.3, color: 0xe8c890 },
     basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
@@ -871,7 +875,8 @@
     applyFlags(h, f) { setForm(h, f & 1); },
     viewKey: (h) => h.form,
     rateK: (h) => (h.form === 1 ? 0.66 : 1),
-    takenK: (h) => (h.form === 1 ? 0.75 : 1),
+    // the bear takes 25% less, and its armour counts as `bearArmor` more than the druid's own
+    takenK: (h) => (h.form === 1 ? (0.75 * (30 + h.stats.armor)) / (30 + h.stats.armor + DRS.bearArmor) : 1),
     onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },
     reset(h) { setForm(h, 0); },
     ultStart(h) {
@@ -1006,7 +1011,7 @@
     if (shows(h)) vb(h, 'drVines', R1(x0), R1(z0), R2(ang), R1(w));
     if (!h.auth) return;
     G.Enemies.later(0.2, () => C.line(x0, z0, ang, 14, w, (t) => {
-      C.damage(t, 40 * s.lanceMult * s.dmgMult, { source: 'skill', by: h });
+      C.damage(t, DRS.vines * s.lanceMult * s.dmgMult, { source: 'skill', by: h });
       if (t.isBoss) slow(t, 0.5, 1.8); else if (t.rootFor) t.rootFor(1.8);
     }));
   }
@@ -1019,8 +1024,8 @@
     if (shows(h)) vb(h, 'drRush', R1(x0), R1(z0), R1(x1), R1(z1));
     if (!h.auth) return;
     C.line(x0, z0, ang, len + 1, 3, (t) => {
-      C.damage(t, 70 * s.lanceMult * s.dmgMult, { kx: Math.cos(ang), kz: Math.sin(ang), knock: 8, source: 'skill', by: h });
-      if (t.applyStatus) t.applyStatus('burn', 12 * s.lanceMult, 3);
+      C.damage(t, DRS.rush * s.lanceMult * s.dmgMult, { kx: Math.cos(ang), kz: Math.sin(ang), knock: 8, source: 'skill', by: h });
+      if (t.applyStatus) t.applyStatus('burn', DRS.rushBleed * s.lanceMult, 3);
     });
   }
   function grove(h) {
@@ -1029,14 +1034,14 @@
     if (!h.auth) return;
     CL.zones.push({ x, z, r, t: 6, every: 0.5, tick: 0.2, by: h, fn(zn) {
       for (const o of HS.list) if (o.alive && U.dist2(o.x, o.z, zn.x, zn.z) < zn.r * zn.r) o.heal(3 * s.meteorMult, true, h);
-      C.forEachTarget(zn.x, zn.z, zn.r, (t) => { C.damage(t, 5 * s.meteorMult * s.dmgMult, { canCrit: false, source: 'zone', by: h }); slow(t, 0.3, 0.7); });
+      C.forEachTarget(zn.x, zn.z, zn.r, (t) => { C.damage(t, DRS.grove * s.meteorMult * s.dmgMult, { canCrit: false, source: 'zone', by: h }); slow(t, 0.3, 0.7); });
     } });
   }
   function bearQuake(h) {
     const s = h.stats, r = 5 * s.meteorRadius;
     if (shows(h)) vb(h, 'drQuake', R1(h.x), R1(h.z), R1(r), h.key);
     if (!h.auth) return;
-    C.forEachTarget(h.x, h.z, r, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, 70 * s.meteorMult * s.dmgMult, { kx, kz, knock: 8, source: 'skill', by: h }); stun(t, 1); });
+    C.forEachTarget(h.x, h.z, r, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, DRS.quake * s.meteorMult * s.dmgMult, { kx, kz, knock: 8, source: 'skill', by: h }); stun(t, 1); });
     // everything near wants the bear now
     for (const e of G.Enemies.list) if (e.alive && !e.isBoss && U.dist2(e.x, e.z, h.x, h.z) < 64) { e.target = h; e.tgT = 2.5; }
   }
