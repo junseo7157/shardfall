@@ -825,75 +825,55 @@
   V.gvHole = (id, x, z, r, dur, big, key) => { CL.addSummon('hole', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, r: U.clamp(+r || 5, 2, 14), dur: U.clamp(+dur || 4, 1, 8) + 0.3, big: !!big }); };
 
   // ======================================================================
-  // 13. druid: a person of the woods, a great bear, or a wolf
+  // 13. druid: a person of the woods, or a great bear
   // ======================================================================
-  // Three forms, changed in turn by the shift (person → bear → wolf → person). The person shoots thorn
-  // seeds, roots with vines and heals with the grove. The bear takes 25% less, claws wide, charges and
-  // slams. The wolf runs `move` faster and bites `rate` as often, every bite bleeding (`bleed` a second
-  // for `bleedT` s); it pounces on the first enemy within `pounce` m (a kill readies the pounce again)
-  // and howls up a spirit pack for `pack` s: each bite brings a spirit wolf down on another enemy
-  // within `packR` m for `packK` of it (on the same one when it is alone, so the pack hunts bosses
-  // too). The wolf is the hunter: measured on one tough target it out-damages the person and the
-  // bear by a third, while the bear stays the best of the three against a crowd.
-  const DRW = (CL.DRW = { move: 1.3, rate: 1.35, bleed: 10, bleedT: 3, pounce: 9, pounceDmg: 80, pounceBleed: 10, pounceStun: 0.5,
-    pack: 6, packK: 0.6, packR: 6, howlR: 7, howlSlow: 0.4 });
-  const nextForm = (f) => ((f | 0) + 1) % 3;
+  // The change of form is the druid's signature move. Into the bear: it bounds toward the aim (up
+  // to `leap` m, untouchable in the air) and lands as a bear, slamming everything within `slamR` m
+  // (`slam` damage, `stun` s, thrown back). Back into the person: the bear bursts into leaves and the
+  // druid springs `hop` m away from the aim, while vines burst up where it stood: everything within
+  // `rootR` m is rooted `root` s and hurt for `vine`, and the druid and every ally within `healR` m of
+  // that spot heal `heal` of their health. ('변신 숙련' lengthens the stun and the roots.)
+  const DRS = (CL.DRS = { leap: 6, leapT: 0.45, slamR: 4, slam: 50, stun: 0.8, hop: 5, rootR: 4, root: 1.2, vine: 25, healR: 6, heal: 0.08 });
   const DR_BEAR_S1 = { name: '할퀴기 돌진', icon: 'claw', desc: '조준한 쪽으로 7m 돌진하며 할퀴어 지나간 적에게 피해와 3초 출혈' };
   const DR_BEAR_S3 = { name: '대지 강타', icon: 'quake', desc: '땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적이 2.5초 동안 곰만 노리게 도발' };
-  const DR_WOLF_S1 = { name: '도약 물기', icon: 'pounce', desc: '조준한 쪽으로 최대 9m를 덮쳐 처음 닿은 적을 물어뜯음: 큰 피해, 3초 출혈, 0.5초 기절. 물어 쓰러뜨리면 바로 다시 덮칠 수 있음' };
-  const DR_WOLF_S3 = { name: '늑대 무리', icon: 'howl', desc: '울부짖어 7m 안의 적을 2초 동안 40% 느리게 하고, 6초 동안 영혼 늑대 무리를 거느림: 내가 물 때마다 6m 안의 다른 적 하나(없으면 같은 적)를 영혼 늑대가 함께 물어뜯음(그 한 입의 60%와 출혈)' };
-  // what the shift will turn the druid into next, on the skill bar
-  const DR_SHIFT_DESC = '사람 → 곰 → 늑대 → 사람 차례로 모습을 바꿈. 바꿀 때마다 3초 동안 이동 속도 +25%, 체력 5% 회복';
-  const DR_SHIFT = [
-    { name: '곰으로 변신', icon: 'paw', desc: DR_SHIFT_DESC },
-    { name: '늑대로 변신', icon: 'wolf', desc: DR_SHIFT_DESC },
-    { name: '사람으로 변신', icon: 'shift', desc: DR_SHIFT_DESC },
-  ];
+  // the shift as it shows on the bar: what it turns into, and what that change does
+  const DR_TO_BEAR = { name: '곰으로 변신', icon: 'paw', desc: '조준한 쪽으로 최대 6m 뛰어올라(공중에서 무적) 곰이 되어 내려찍음: 4m 안의 적에게 피해, 0.8초 기절, 밀쳐 냄' };
+  const DR_TO_PERSON = { name: '사람으로 변신', icon: 'shift', desc: '곰이 잎사귀로 흩어지며 조준 반대쪽으로 5m 물러남: 떠난 자리에 덩굴이 솟아 4m 안의 적을 1.2초 묶고 피해, 자신과 그 자리 6m 안의 동료 체력 8% 회복' };
   def({
-    id: 'druid', tier: 3, name: '드루이드', role: '사람·곰·늑대 세 모습을 오가는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
-    trait: { name: '세 가지 모습', desc: '사람: 가시 씨앗으로 견제하고 덩굴로 묶고 숲으로 치유 · 곰: 받는 피해 25% 감소, 넓게 할퀴고 적을 끌어모으는 탱커 · 늑대: 이동 속도 +30%, 빠르게 물어뜯어 출혈을 내는 사냥꾼. 변신(Q)은 사람 → 곰 → 늑대 → 사람 차례로 바뀌고, 바꿀 때마다 3초 동안 이동 속도 +25%, 체력 5% 회복.' },
-    basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱 · 늑대: 앞의 적을 빠르게 물어뜯어 3초 출혈', spread: 0.14 },
+    id: 'druid', tier: 3, name: '드루이드', role: '변신하는 순간마다 싸움을 뒤집는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
+    trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유하며, 곰일 때는 받는 피해가 25% 줄고 발톱으로 싸웁니다. 모습을 바꾸는 순간이 곧 기술입니다: 곰이 될 때는 조준한 곳으로 뛰어들어 내려찍고(기절), 사람이 될 때는 뒤로 물러나며 떠난 자리를 덩굴로 묶고 동료와 함께 회복합니다.' },
+    basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
     bear: { name: '곰 발톱', icon: 'claw', desc: '앞쪽을 넓게 할퀴어 밀쳐 내는 곰의 발톱', melee: { r: 3.3, arc: 2.2 }, knock: 7, sfx: 'swingHeavy', dmgK: 2.3, color: 0xe8c890 },
-    wolf: { name: '송곳니', icon: 'fang', desc: '앞의 적을 빠르게 물어뜯어 3초 출혈', melee: { r: 2.7, arc: 0.85 }, knock: 2, sfx: 'bite', dmgK: 1.35, color: 0xd8e4ff },
-    basicOf: (h) => (h.form === 1 ? h.cls.bear : h.form === 2 ? h.cls.wolf : h.cls.basic),
+    basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
     stats(s) { s.maxHp = 115; s.armor += 1; s.dmg = 11; s.fireRate = 3.6; s.projSpeed = 30; s.projLife = 0.7; s.projCount = 2; s.projSize = 0.9; },
     skills: [
       { name: '가시 덩굴', icon: 'thorn', kind: 'aim', cd: 7, range: 14,
-        line: (ch, s, h) => (h && h.form === 1 ? { len: 7, w: 2.8 } : h && h.form === 2 ? { len: DRW.pounce, w: 2.2 } : { len: 14, w: 2.4 * (0.85 + 0.15 * s.lanceWidth) }),
-        desc: '사람: 조준한 쪽 14m에 가시 덩굴이 솟아 적을 1.8초 묶고 피해 · 곰(할퀴기 돌진): 7m 돌진하며 할퀴어 피해와 3초 출혈 · 늑대(도약 물기): 9m를 덮쳐 처음 닿은 적을 물어뜯음, 쓰러뜨리면 바로 다시',
-        up: '덩굴·돌진·도약 피해 <b>+45%</b>, 크기 <b>+20%</b>',
-        view: (h) => (h.form === 1 ? DR_BEAR_S1 : h.form === 2 ? DR_WOLF_S1 : null),
-        use(h, a) { const f = Math.round(a.ch || 0); if (f === 1) bearRush(h, a); else if (f === 2) wolfPounce(h, a); else vineLine(h, a); } },
-      { name: '변신', icon: 'shift', kind: 'self', cd: 1.2,
-        desc: DR_SHIFT_DESC,
-        up: '변신 대기시간 <b>-15%</b>, 빨라지는 시간 <b>+0.5초</b>',
-        view: (h) => DR_SHIFT[h.form | 0],
-        use(h, a) { setForm(h, Math.round(a.ch || 0), true); } },
+        line: (ch, s, h) => (h && h.form === 1 ? { len: 7, w: 2.8 } : { len: 14, w: 2.4 * (0.85 + 0.15 * s.lanceWidth) }),
+        desc: '사람: 조준한 쪽 14m에 가시 덩굴이 솟아 적을 1.8초 묶고 피해 · 곰(할퀴기 돌진): 조준한 쪽으로 7m 돌진하며 할퀴어 피해와 3초 출혈',
+        up: '덩굴·돌진 피해 <b>+45%</b>, 크기 <b>+20%</b>',
+        view: (h) => (h.form === 1 ? DR_BEAR_S1 : null),
+        use(h, a) { if ((a.ch || 0) >= 0.5) bearRush(h, a); else vineLine(h, a); } },
+      { name: '변신', icon: 'shift', kind: 'self', cd: 4,
+        desc: '사람일 때: 조준한 쪽으로 최대 6m 뛰어올라 곰이 되어 내려찍음(4m 피해, 0.8초 기절) · 곰일 때: 조준 반대쪽으로 5m 물러나 사람이 되고, 떠난 자리에 덩굴(4m 1.2초 속박과 피해), 자신과 그 자리 6m 안의 동료 체력 8% 회복',
+        up: '변신 대기시간 <b>-15%</b>, 기절·속박 <b>+0.5초</b>',
+        view: (h) => (h.form === 1 ? DR_TO_PERSON : DR_TO_BEAR),
+        use(h, a) { if ((a.ch || 0) >= 0.5) bearLeap(h, a); else bloomBack(h, a); } },
       { name: '치유의 숲', icon: 'grove', kind: 'self', cd: 13,
-        desc: '사람: 발밑에 6초 동안 치유의 숲(반지름 5m): 동료는 초당 체력 6 회복, 적은 느려짐 · 곰(대지 강타): 5m 안의 적에게 피해와 1초 기절, 8m 안의 적 도발 · 늑대(늑대 무리): 울부짖어 적을 느리게 하고, 6초 동안 영혼 늑대들이 함께 물어뜯음',
-        up: '숲·강타·무리 효과 <b>+40%</b>, 범위 <b>+15%</b>',
-        view: (h) => (h.form === 1 ? DR_BEAR_S3 : h.form === 2 ? DR_WOLF_S3 : null),
-        use(h, a) { const f = Math.round(a.ch || 0); if (f === 1) bearQuake(h, a); else if (f === 2) wolfPack(h, a); else grove(h, a); } },
+        desc: '사람: 발밑에 6초 동안 치유의 숲(반지름 5m): 안의 동료는 초당 체력 6 회복, 적은 느려짐 · 곰(대지 강타): 땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적을 도발',
+        up: '숲·강타 효과 <b>+40%</b>, 범위 <b>+15%</b>',
+        view: (h) => (h.form === 1 ? DR_BEAR_S3 : null),
+        use(h, a) { if ((a.ch || 0) >= 0.5) bearQuake(h, a); else grove(h, a); } },
     ],
     ult: { name: '세계수 강림', icon: 'worldtree', desc: '그 자리에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고 매초 가시 뿌리 둘이 적을 꿰뚫음' },
-    // which form cast it travels with the cast (so the host runs the same one); the shift carries the form it turns into
-    castArgs(h, i, a) { a.ch = i === 2 ? nextForm(h.form) : h.form | 0; },
-    flags: (h) => (h.form | 0) & 3,
-    applyFlags(h, f) { setForm(h, f & 3, false); },
+    // which form cast it travels with the cast (so the host runs the same one); the change carries the new form
+    castArgs(h, i, a) { a.ch = i === 2 ? (h.form ? 0 : 1) : h.form ? 1 : 0; },
+    flags: (h) => (h.form ? 1 : 0),
+    applyFlags(h, f) { setForm(h, f & 1); },
     viewKey: (h) => h.form,
-    rateK: (h) => (h.form === 1 ? 0.66 : h.form === 2 ? DRW.rate : 1),
+    rateK: (h) => (h.form === 1 ? 0.66 : 1),
     takenK: (h) => (h.form === 1 ? 0.75 : 1),
-    moveK: (h) => (h.formT > 0 ? 1.25 : 1) * (h.form === 2 ? DRW.move : 1),
-    onHitK(h, t, dealt, crit, killed, o) {
-      if (o.source === 'bolt' && !h.form && !killed) slow(t, 0.25, 1.2);
-      if (h.form !== 2 || o.source !== 'melee') return;
-      // every bite bleeds; with the pack out, a spirit wolf bites another
-      if (!killed && t.applyStatus) t.applyStatus('burn', DRW.bleed, DRW.bleedT);
-      // one spirit wolf a bite, however many the jaws caught
-      if (h.packT > 0 && !o.pack && h.packAt !== G.Game.time) { h.packAt = G.Game.time; packBite(h, t, dealt); }
-    },
-    timers(h, dt) { if (h.packT > 0) h.packT = Math.max(0, h.packT - dt); },
-    reset(h) { setForm(h, 0, false); h.packT = 0; },
+    onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },
+    reset(h) { setForm(h, 0); },
     ultStart(h) {
       const s = h.stats, x = R1(h.x), z = R1(h.z);
       G.Net.vis('ultFx', 'druid', x, z, h.key);
@@ -943,85 +923,82 @@
       b.visible = false;
       h.group.add(b);
       h.parts.bear = b;
-      // the wolf: lean and grey with a dark ruff, long snout, pricked ears and a brush of a tail
-      const grey = skin(h, 0x8e939e, { roughness: 0.9 }), ruff = skin(h, 0x4c505a, { roughness: 0.92 });
-      const w = new THREE.Group();
-      const wp = (gm, m, x, y, z, shadow = true) => { const me = new THREE.Mesh(gm, m); me.position.set(x, y, z); me.castShadow = shadow; w.add(me); h.geos.push(gm); return me; };
-      wp(new THREE.SphereGeometry(0.4, 12, 9).scale(0.82, 0.78, 1.7), grey, 0, 0.98, 0.12);
-      wp(new THREE.SphereGeometry(0.36, 10, 8).scale(1, 1, 0.95), ruff, 0, 1.08, -0.42);
-      wp(new THREE.SphereGeometry(0.25, 10, 8).scale(0.9, 0.85, 1.1), grey, 0, 1.3, -0.84);
-      wp(new THREE.ConeGeometry(0.12, 0.44, 8).rotateX(-Math.PI / 2), grey, 0, 1.22, -1.16);
-      wp(new THREE.SphereGeometry(0.05, 6, 4), dark, 0, 1.23, -1.38, false);
-      for (const sx of [-1, 1]) {
-        const ear = wp(new THREE.ConeGeometry(0.075, 0.24, 4), ruff, sx * 0.13, 1.54, -0.8);
-        ear.rotation.z = sx * -0.22;
-        wp(new THREE.SphereGeometry(0.04, 6, 4), eye, sx * 0.1, 1.36, -1.03, false);
-      }
-      h.parts.wolfTail = wp(new THREE.ConeGeometry(0.11, 0.62, 6).rotateX(Math.PI / 2 - 0.5), ruff, 0, 1.08, 0.82);
-      h.parts.wolfLegs = [];
-      for (const [lx, lz] of [[-0.19, -0.45], [0.19, -0.45], [-0.19, 0.5], [0.19, 0.5]]) {
-        const l = new THREE.Group();
-        l.position.set(lx, 0.74, lz);
-        w.add(l);
-        const gm = new THREE.CylinderGeometry(0.075, 0.055, 0.74, 6).translate(0, -0.37, 0);
-        const me = new THREE.Mesh(gm, grey);
-        me.castShadow = true;
-        l.add(me);
-        h.geos.push(gm);
-        h.parts.wolfLegs.push(l);
-      }
-      w.visible = false;
-      w.scale.setScalar(1.15); // a big wolf, readable from the camera's height
-      h.group.add(w);
-      h.parts.wolf = w;
     },
     anim(h, dt, t) {
-      const b = h.parts.bear, w = h.parts.wolf;
-      if (!b || !w) return;
-      const f = h.form | 0;
-      b.visible = f === 1;
-      w.visible = f === 2;
-      h.body.visible = f === 0;
-      if (!f) return;
+      const b = h.parts.bear;
+      if (!b) return;
+      const bear = h.form === 1;
+      b.visible = bear;
+      h.body.visible = !bear;
+      if (!bear) return;
       const sp = Math.hypot(h.vx, h.vz);
-      if (f === 1) {
-        h.bearWalk = (h.bearWalk || 0) + dt * Math.min(12, sp * 1.4);
-        h.parts.bearLegs.forEach((l, i) => { l.rotation.x = sp > 0.8 ? Math.sin(h.bearWalk + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.5 : 0; });
-        b.position.y = sp > 0.8 ? Math.abs(Math.sin(h.bearWalk)) * 0.05 : Math.sin(t * 2) * 0.02;
-        b.rotation.x = U.damp(b.rotation.x, h.chan || h.dashT > 0 ? 0.15 : 0, 10, dt);
-        return;
-      }
-      // a loping run, a lean into the pounce, a wagging tail; the spirit pack trails pale light
-      h.wolfRun = (h.wolfRun || 0) + dt * Math.min(17, sp * 1.7);
-      h.parts.wolfLegs.forEach((l, i) => { l.rotation.x = sp > 0.8 ? Math.sin(h.wolfRun + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI * 0.6 : 0)) * 0.75 : 0; });
-      w.position.y = sp > 0.8 ? Math.abs(Math.sin(h.wolfRun)) * 0.09 : Math.sin(t * 2.5) * 0.015;
-      w.rotation.x = U.damp(w.rotation.x, h.dashT > 0 ? -0.25 : 0, 12, dt);
-      h.parts.wolfTail.rotation.y = Math.sin(t * (sp > 0.8 ? 11 : 3)) * 0.35;
-      if (h.packT > 0 && Math.random() < 0.6) {
-        const a = Math.random() * TAU, r = U.rand(0.8, 1.6);
-        G.FX.trail(h.x + Math.cos(a) * r, h.y + U.rand(0.4, 1.2), h.z + Math.sin(a) * r, 0xc8d8ff, 0.5, 0.35, 2.2);
-      }
+      h.bearWalk = (h.bearWalk || 0) + dt * Math.min(12, sp * 1.4);
+      h.parts.bearLegs.forEach((l, i) => { l.rotation.x = sp > 0.8 ? Math.sin(h.bearWalk + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.5 : 0; });
+      b.position.y = sp > 0.8 ? Math.abs(Math.sin(h.bearWalk)) * 0.05 : Math.sin(t * 2) * 0.02;
+      // forelegs out and head down in the air; a lean into a charge
+      b.rotation.x = U.damp(b.rotation.x, h.leap ? -0.35 : h.chan || h.dashT > 0 ? 0.15 : 0, 10, dt);
     },
     look(h) { if (Math.random() < 0.5) G.FX.P.emit(h.x + U.rand(-1, 1), h.y + U.rand(1.5, 3), h.z + U.rand(-1, 1), U.rand(-0.5, 0.5), -U.rand(0.5, 1.5), U.rand(-0.5, 0.5), 1.2, 0.3, 0.05, 1.4, 2.8, 1.2, 1, 0.3, 0); },
   });
-  // the change of form: every machine runs it (the caster and the host from the cast, the others
-  // from the presence flag), so each plays the leaves and the roar (or the howl) once
-  function setForm(h, f, cast) {
-    f = ((f | 0) % 3 + 3) % 3;
+  // the form itself: every machine runs it (the caster and the host from the cast, the others from
+  // the presence flag), so each plays the burst of leaves once
+  function setForm(h, f) {
+    f = f ? 1 : 0;
     if ((h.form || 0) === f) return;
     h.form = f;
-    h.formT = 3 + (cast ? extra(h.stats) : 0);
-    if (f !== 2) h.packT = 0; // the pack leaves with the wolf
-    if (h.auth && cast) h.heal(h.stats.maxHp * 0.05, true);
     if (h.chan) h.endChannel(true);
     if (h.alive && h.group && h.group.visible) {
-      const col = f === 2 ? 0xc8d8ff : 0x9fe86a;
-      G.FX.burst(h.x, h.y + 1.2, h.z, { count: 26, color: col, intensity: 2.4, speed: [3, 8], life: [0.3, 0.6], size: [0.4, 0.04], drag: 2 });
-      G.FX.smoke(h.x, h.y + 0.8, h.z, 6, f === 2 ? 0x5a5e6a : 0x4a5a3a, 1.8, 3);
-      G.FX.ring(h.x, h.y + 0.3, h.z, 0.5, 3, 0.35, col, 2.2);
-      if (near(h.x, h.z) > 0.35) { G.Audio.play('transform'); G.Audio.play(f === 1 ? 'roar' : f === 2 ? 'howl' : 'vine'); }
+      G.FX.burst(h.x, h.y + 1.2, h.z, { count: 26, color: 0x9fe86a, intensity: 2.4, speed: [3, 8], life: [0.3, 0.6], size: [0.4, 0.04], drag: 2 });
+      G.FX.smoke(h.x, h.y + 0.8, h.z, 6, 0x4a5a3a, 1.8, 3);
+      if (near(h.x, h.z) > 0.35) G.Audio.play('transform');
     }
     if (h === G.Player) { G.UI.setHero(h); G.Touch.setHero(h); }
+  }
+  // into the bear: a bound toward the aim and a slam where it lands (the caster picks the spot, the
+  // host deals the slam when the bear comes down)
+  function bearLeap(h, a) {
+    const s = h.stats, x0 = h.x, z0 = h.z, dur = DRS.leapT;
+    if (h.drive === 'input') {
+      const ang = Math.atan2(h.aimZ - h.z, h.aimX - h.x), d = Math.min(DRS.leap, U.dist(h.x, h.z, h.aimX, h.aimZ));
+      const p = freeSpot(x0 + Math.cos(ang) * d, z0 + Math.sin(ang) * d, 0.6);
+      a.x = p.x; a.z = p.z;
+      h.facing = ang;
+      h.leap = { x0, z0, x1: p.x, z1: p.z, t: 0, dur };
+      h.invuln = Math.max(h.invuln, dur + 0.2);
+    }
+    const x1 = a.x, z1 = a.z;
+    setForm(h, 1);
+    if (shows(h)) vb(h, 'drLeap', R1(x0), R1(z0), R1(x1), R1(z1), R2(dur), h.key);
+    if (!h.auth) return;
+    G.Enemies.later(dur, () => {
+      const st = DRS.stun + extra(s) * 0.6;
+      C.forEachTarget(x1, z1, DRS.slamR, (t) => {
+        const [kx, kz] = outward(t, x1, z1);
+        C.damage(t, DRS.slam * s.dmgMult, { kx, kz, knock: 10, source: 'skill', by: h });
+        stun(t, st);
+      });
+    });
+  }
+  // back into the person: a spring away from the aim, and the spot it leaves bursts with vines
+  function bloomBack(h, a) {
+    const s = h.stats;
+    if (h.drive === 'input') {
+      a.x = h.x; a.z = h.z;
+      const ang = Math.atan2(h.aimZ - h.z, h.aimX - h.x) + Math.PI;
+      const [x1, z1] = reach(h.x, h.z, ang, DRS.hop, 0.5), len = U.dist(h.x, h.z, x1, z1);
+      if (len > 0.3) { h.dashDir = { x: Math.cos(ang), z: Math.sin(ang) }; h.dashT = len / 46; }
+      h.invuln = Math.max(h.invuln, 0.35);
+    }
+    const x0 = a.x, z0 = a.z;
+    setForm(h, 0);
+    if (shows(h)) vb(h, 'drBloom', R1(x0), R1(z0), R1(DRS.rootR));
+    if (!h.auth) return;
+    const rt = DRS.root + extra(s);
+    C.forEachTarget(x0, z0, DRS.rootR, (t) => {
+      C.damage(t, DRS.vine * s.dmgMult, { source: 'skill', by: h });
+      if (t.isBoss) slow(t, 0.5, rt); else if (t.rootFor) t.rootFor(rt);
+    });
+    for (const o of HS.list) if (o.alive && (o === h || U.dist2(o.x, o.z, x0, z0) < DRS.healR * DRS.healR)) o.heal(o.stats.maxHp * DRS.heal, false, h);
   }
   function vineLine(h, a) {
     const s = h.stats, ang = a.ang, w = 2.4 * (0.85 + 0.15 * s.lanceWidth), x0 = h.x, z0 = h.z;
@@ -1063,48 +1040,6 @@
     // everything near wants the bear now
     for (const e of G.Enemies.list) if (e.alive && !e.isBoss && U.dist2(e.x, e.z, h.x, h.z) < 64) { e.target = h; e.tgT = 2.5; }
   }
-  // the wolf's pounce: the caster leaps to just short of the first enemy down the aim (or the full
-  // length), the host bites whatever it meets there
-  function wolfPounce(h, a) {
-    const s = h.stats, ang = a.ang, x0 = h.x, z0 = h.z;
-    if (h.drive === 'input') {
-      let fp = 1e9;
-      C.line(x0, z0, ang, DRW.pounce, 2.2, (t, p) => { if (p < fp) fp = p; });
-      const [x1, z1] = reach(x0, z0, ang, fp < 1e9 ? Math.max(0.5, fp - 1) : DRW.pounce, 0.5);
-      a.x = x1; a.z = z1;
-    }
-    const x1 = a.x, z1 = a.z, len = Math.max(0.5, U.dist(x0, z0, x1, z1)), dur = Math.max(0.05, len / 46);
-    if (h.drive === 'input') { h.facing = ang; h.dashDir = { x: Math.cos(ang), z: Math.sin(ang) }; h.dashT = dur; h.invuln = Math.max(h.invuln, dur + 0.15); }
-    if (shows(h)) vb(h, 'drPounce', R1(x0), R1(z0), R1(x1), R1(z1));
-    if (!h.auth) return;
-    G.Enemies.later(dur, () => {
-      let tgt = null, bp = 1e9;
-      C.line(x0, z0, ang, len + 1.8, 2.4, (t, p) => { if (p < bp) { bp = p; tgt = t; } });
-      if (!tgt) return;
-      G.Net.vis('drBite', R1(tgt.x), R1(tgt.z));
-      C.damage(tgt, DRW.pounceDmg * s.lanceMult * s.dmgMult, { kx: Math.cos(ang), kz: Math.sin(ang), knock: 4, source: 'skill', procs: true, by: h });
-      if (!tgt.alive) { G.Net.vis('cdReset', h.key, 1); return; } // a kill: the next pounce is ready at once
-      if (tgt.applyStatus) tgt.applyStatus('burn', DRW.pounceBleed * s.lanceMult, 3);
-      stun(tgt, DRW.pounceStun);
-    });
-  }
-  // the howl: what is near slows, and the spirit pack runs with the wolf for a while
-  function wolfPack(h) {
-    const s = h.stats;
-    h.packT = DRW.pack;
-    if (shows(h)) vb(h, 'drHowl', R1(h.x), R1(h.z), R1(DRW.howlR * s.meteorRadius), h.key);
-    if (!h.auth) return;
-    C.forEachTarget(h.x, h.z, DRW.howlR * s.meteorRadius, (t) => slow(t, DRW.howlSlow, 2));
-  }
-  // a spirit wolf lunges at another enemy near the druid, or at the same one when it is alone (host)
-  function packBite(h, t, dealt) {
-    const s = h.stats, skip = new Set([t]);
-    if (t.boss) for (const q of t.boss.targets) skip.add(q);
-    const q = C.nearest(h.x, h.z, DRW.packR * s.meteorRadius, skip) || (t.alive ? t : null);
-    if (!q) return;
-    G.Net.vis('drPack', R1(h.x), R1(h.z), R1(q.x), R1(q.z));
-    C.damage(q, dealt * DRW.packK * s.meteorMult, { kx: q.x - h.x, kz: q.z - h.z, knock: 2, source: 'melee', pack: true, by: h });
-  }
   V.drVines = (x, z, a, w) => {
     w = U.clamp(+w || 2.4, 1, 6);
     G.FX.telegraph({ shape: 'rect', x, z, angle: a, length: 14, width: w, dur: 0.2, color: 0x7adf4a, k: 1.6 });
@@ -1132,35 +1067,38 @@
     G.Audio.play('slam'); G.Audio.play('roar');
     if (mine(key)) G.Render.shake(0.45);
   };
-  // the pounce: a pale streak along the leap and dust where it took off
-  V.drPounce = (x0, z0, x1, z1) => {
-    const a = Math.atan2(z1 - z0, x1 - x0), len = Math.max(0.5, U.dist(x0, z0, x1, z1)), y = hy(x0, z0) + 0.9;
-    G.FX.beam(x0, y, z0, a, len, 0.55, 0xc8d8ff, 0.3);
-    G.FX.smoke(x0, y - 0.5, z0, 4, 0x6a6a72, 1.4, 3);
-    if (near(x0, z0) > 0.3) G.Audio.play('dash');
+  // the bound into the bear: leaves spray where it springs from, a warning ring where it will land,
+  // and the landing itself (on every machine, when the bear comes down)
+  V.drLeap = (x0, z0, x1, z1, dur, key) => {
+    dur = U.clamp(+dur || 0.45, 0.1, 1);
+    const y0 = hy(x0, z0);
+    G.FX.burst(x0, y0 + 0.6, z0, { count: 16, color: 0x9fe86a, intensity: 2.2, spread: 'up', speed: [3, 7], life: [0.3, 0.6], size: [0.35, 0.03] });
+    G.FX.telegraph({ shape: 'circle', x: x1, z: z1, r: DRS.slamR, dur, color: 0xd8b070, k: 1.4 });
+    G.Audio.play('roar');
+    later(dur, () => {
+      const y = hy(x1, z1);
+      G.FX.explosion(x1, y, z1, DRS.slamR * 0.8, 0xb89060, 0.4 * near(x1, z1));
+      G.FX.gibs(x1, y + 0.4, z1, 0x6a5a48, 12, 0.3, 9);
+      G.FX.ring(x1, y + 0.3, z1, 0.5, DRS.slamR, 0.4, 0xffd890, 2.4);
+      if (near(x1, z1) > 0.3) G.Audio.play('slam');
+      if (mine(key)) G.Render.shake(0.4);
+    });
   };
-  // jaws closing: a white snap of light and a spray of red
-  V.drBite = (x, z) => {
-    const y = hy(x, z) + 1;
-    G.FX.burst(x, y, z, { count: 14, color: 0xffffff, intensity: 2.6, spread: 'ring', speed: [3, 7], life: [0.12, 0.25], size: [0.35, 0.03] });
-    G.FX.burst(x, y, z, { count: 10, color: 0xd03040, intensity: 2, speed: [2, 5], life: [0.25, 0.5], size: [0.3, 0.03], drag: 2 });
-    if (near(x, z) > 0.3) G.Audio.play('bite');
-  };
-  // the howl: pale rings rolling out and a column of spirit light
-  V.drHowl = (x, z, r, key) => {
-    r = U.clamp(+r || 7, 2, 14);
+  // the bear scattering into leaves: vines burst up in a ring where it stood, and a green bloom of light
+  V.drBloom = (x, z, r) => {
+    r = U.clamp(+r || 4, 1, 10);
     const y = hy(x, z);
-    G.FX.ring(x, y + 0.3, z, 0.5, r, 0.5, 0xc8d8ff, 2.4);
-    later(0.15, () => G.FX.ring(x, y + 0.3, z, 0.5, r * 0.7, 0.45, 0x9fb8ff, 2.2));
-    G.FX.burst(x, y + 1.6, z, { count: 30, color: 0xc8d8ff, intensity: 2.4, spread: 'up', speed: [2, 6], life: [0.4, 0.8], size: [0.4, 0.04] });
-    G.Audio.play('howl');
-    if (mine(key)) G.Render.shake(0.15);
-  };
-  // a spirit wolf of the pack: a pale streak from the druid onto its prey
-  V.drPack = (x0, z0, x1, z1) => {
-    const a = Math.atan2(z1 - z0, x1 - x0), len = Math.max(0.5, U.dist(x0, z0, x1, z1)), y = hy(x1, z1) + 0.9;
-    G.FX.beam(x0, y, z0, a, len, 0.4, 0xb8ccff, 0.22);
-    G.FX.burst(x1, y, z1, { count: 8, color: 0xc8d8ff, intensity: 2.4, spread: 'ring', speed: [2, 5], life: [0.15, 0.3], size: [0.3, 0.03] });
+    G.FX.burst(x, y + 1, z, { count: 34, color: 0x9fe86a, intensity: 2.4, spread: 'ring', speed: [4, 9], life: [0.35, 0.7], size: [0.4, 0.04], drag: 2 });
+    G.FX.ring(x, y + 0.2, z, 0.5, r, 0.45, 0x7adf4a, 2.4);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU, d = r * 0.7, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      later(0.04 * (i % 3), () => {
+        G.FX.burst(px, hy(px, pz) + 0.3, pz, { count: 6, color: 0x6ad84a, intensity: 2, spread: 'up', speed: [3, 7], life: [0.3, 0.6], size: [0.35, 0.03] });
+        G.FX.gibs(px, hy(px, pz) + 0.3, pz, 0x3a6a2a, 2, 0.18, 4);
+      });
+    }
+    G.FX.pillar(x, z, 0xd8ff9a, 30, 6);
+    G.Audio.play('vine');
   };
   // the world tree
   SUM.tree = {
