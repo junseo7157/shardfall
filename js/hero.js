@@ -59,6 +59,8 @@
     const h = o.by || G.Player, s = h.stats;
     let dmg = base;
     if (t.elite || t.isBoss) dmg *= 1 + s.hunter;
+    // '첫 일격': harder on whatever is still (nearly) whole
+    if (s.opener > 0) { const src = t.boss || t; if (src.maxHp > 0 && src.hp >= src.maxHp * 0.9) dmg *= 1 + s.opener; }
     if (s.berserk > 0) dmg *= 1 + s.berserk * (1 - h.hp / s.maxHp);
     if (h.cls) dmg *= G.Classes.dealtMult(h, t, o);
     let crit = o.crit === true;
@@ -198,7 +200,7 @@
       return {
         maxHp: 100, regen: 0, armor: 0, speed: 7.4, dmg: 13, dmgMult: 1, fireRate: 4.6, projSpeed: 34, projLife: 0.72, projSize: 1,
         projCount: 1, pierce: 0, crit: 0.06, critMult: 2, dashCharges: 1, dashCd: 2.0, pickup: 3.2, xpMult: 1, cdMult: 1,
-        lifestealKill: 0, burn: 0, frost: 0, chain: 0, explode: 0, homing: 0, ricochet: 0, blades: 0, drones: 0, thorns: 0,
+        killHeal: 0, firstAid: 0, opener: 0, resolve: 0, barrier: 0, corpse: 0, starfall: 0, burn: 0, frost: 0, chain: 0, explode: 0, homing: 0, ricochet: 0, blades: 0, drones: 0, thorns: 0,
         hunter: 0, berserk: 0, blinkNova: 0, meteorMult: 1, meteorRadius: 1, novaCdMult: 1, freezeDur: 1.3, lanceMult: 1,
         lanceWidth: 1, ultGain: 1, echo: 0, phoenix: 0, chrono: 0, storm: 0, avatar: 0, luck: 0, rerolls: 2, startBonus: 0,
         sweep: 0, reach: 0,
@@ -315,7 +317,7 @@
       this.chan = 0; this.chanT = 0; this.leap = null; this.hop = 0; this.leapVis = false; this.leapVisT = 0; this.stealthVis = false;
       this.cd = { s1: 0, s2: 0, s3: 0 };
       this.ult = 0; this.ultT = 0; this.ultTick = 0; this.ultReq = 0;
-      this.bladeA = Math.random() * 6; this.stormT = 0; this.heartT = 0;
+      this.bladeA = Math.random() * 6; this.stormT = 0; this.heartT = 0; this.aidT = 0; this.barT = 0; this.sfT = null;
       this.echoQ = [];
       this.rerolls = s.rerolls;
       this.seq = { s1: 0, s2: 0, s3: 0, us: 0 };
@@ -355,6 +357,8 @@
       if (G.Classes.onTaken(this, amount, sx, sz)) return true;
       const s = this.stats;
       let dmg = amount * (30 / (30 + s.armor)) * G.Game.diffDamage() * G.Classes.takenMult(this, sx, sz, amount);
+      // '결의': the lower the health, the harder to hurt
+      if (s.resolve > 0 && this.hp < s.maxHp * 0.5) dmg *= Math.max(0.3, 1 - s.resolve);
       dmg = G.Classes.absorb(this, dmg);
       if (dmg <= 0.5) {
         // all of it on the holy shield
@@ -380,6 +384,12 @@
       if (sx !== undefined && this.drive === 'input' && this.chan === 0) {
         const dx = this.x - sx, dz = this.z - sz, d = Math.hypot(dx, dz) || 1;
         this.vx += (dx / d) * 9; this.vz += (dz / d) * 9;
+      }
+      // '응급 처치': dropping below 35% patches the hero up once every 30 s
+      if (s.firstAid > 0 && this.hp > 0 && this.hp < s.maxHp * 0.35 && !(this.aidT > 0)) {
+        this.aidT = 30;
+        this.heal(s.maxHp * (0.1 + 0.1 * s.firstAid));
+        G.Net.vis('ring', U.r1(this.x), U.r1(this.z), 0.4, 2.2, 0.4, 0x7aff9a);
       }
       if (this.hp <= 0) {
         if (s.phoenix > 0) {
@@ -463,7 +473,7 @@
       for (let i = 0; i < n; i++) {
         const a = base + (i - (n - 1) / 2) * spread + U.rand(-0.02, 0.02);
         G.Proj.spawnPlayer({ x: ox, z: oz, y: this.y + 1.4, angle: a, speed: s.projSpeed, life: s.projLife, dmg: s.dmg * s.dmgMult * (mod.dmgK || 1) * (shot.dmgK || 1),
-          size: s.projSize * (mod.sizeK || 1), pierce: s.pierce, ricochet: s.ricochet, homing: s.homing + (mod.homing || 0), boom: mod.boom || 0, crit: !!shot.crit,
+          size: s.projSize * (mod.sizeK || 1), pierce: s.pierce, ricochet: s.ricochet, homing: s.homing + (mod.homing || 0), boom: mod.boom || shot.boom || 0, crit: !!shot.crit,
           knock: b.knock, color: col, source: 'bolt', procs: true, by: this, cos: !this.auth });
       }
       G.FX.burst(ox, this.y + 1.4, oz, { count: 3, color: col, intensity: 2.4, speed: [2, 5], life: [0.08, 0.15], size: [0.28, 0.02], dir: { x: Math.cos(base), y: 0, z: Math.sin(base) }, cone: 0.5 });
@@ -498,7 +508,8 @@
         });
       }
     }
-    castMeteor(tx, tz) {
+    // k: how hard this one hits (the shard mage's twin meteor falls at 70%)
+    castMeteor(tx, tz, k = 1) {
       const s = this.stats;
       const lim = G.World.ARENA_R + 3;
       tx = U.clamp(tx, -lim, lim); tz = U.clamp(tz, -lim, lim);
@@ -508,7 +519,7 @@
         if (!G.auth()) return;
         C.forEachTarget(tx, tz, r, (t) => {
           const dx = t.x - tx, dz = t.z - tz, dd = Math.hypot(dx, dz) || 1;
-          C.damage(t, 100 * s.meteorMult * s.dmgMult * (1 - 0.5 * Math.min(1, dd / r)), { kx: dx / dd, kz: dz / dd, knock: 14, source: 'meteor', by: this });
+          C.damage(t, 100 * k * s.meteorMult * s.dmgMult * (1 - 0.5 * Math.min(1, dd / r)), { kx: dx / dd, kz: dz / dd, knock: 14, source: 'meteor', by: this });
         });
         if (this === G.Player) G.Game.hitstop(0.06);
         HS.zones.push({ x: tx, z: tz, r: r * 0.75, t: 3, tick: 0, by: this });
@@ -518,7 +529,8 @@
     // ---------------- skills, whatever the character ----------------
     skillCd(i) {
       const s = this.stats, sk = this.cls.skills[i - 1];
-      return sk.cd * s.cdMult * (i === 2 ? s.novaCdMult : 1);
+      // a character's own cards may shorten one of its skills (cls.cdK)
+      return sk.cd * s.cdMult * (i === 2 ? s.novaCdMult : 1) * (this.cls.cdK ? this.cls.cdK(this, i) : 1);
     }
     // run a skill on this machine (the caster's, and the host's for everyone's damage)
     useSkill(i, a) {
@@ -613,7 +625,10 @@
           if (s.blinkNova > 0) {
             G.Net.vis('ring', U.r1(this.x), U.r1(this.z), 0.4, 4.5, 0.3, this.energy);
             G.Audio.play('blade');
-            if (this.auth) C.forEachTarget(this.x, this.z, 4.5, (tg) => C.damage(tg, 25 * s.blinkNova * s.dmgMult, { kx: tg.x - this.x, kz: tg.z - this.z, knock: 10, source: 'blink', by: this }));
+            if (this.auth) C.forEachTarget(this.x, this.z, 4.5, (tg) => {
+              C.damage(tg, 40 * s.blinkNova * s.dmgMult, { kx: tg.x - this.x, kz: tg.z - this.z, knock: 10, source: 'blink', by: this });
+              if (tg.applyStatus) tg.applyStatus('slow', 0.5, 1.5);
+            });
           }
         }
       } else {
@@ -677,7 +692,7 @@
       if (kind === 'channel') {
         if (this.chan === i) {
           this.chanT += dt;
-          if (!held || this.chanT >= (sk.max || 3)) this.endChannel(false);
+          if (!held || this.chanT >= (sk.maxOf ? sk.maxOf(this) : sk.max || 3)) this.endChannel(false);
         } else if (held && ready && !this.chan && !this.charging) this.startChannel(i);
         return;
       }
@@ -803,7 +818,7 @@
         if (this.echoQ[i] <= 0) { this.echoQ.splice(i, 1); this.fire(); }
       }
       if (this.auth) {
-        if (!picking) { this.updateUlt(dt); this.updateStorm(dt); }
+        if (!picking) { this.updateUlt(dt); this.updateStorm(dt); this.updateCards(dt); }
         G.Classes.tick(this, dt);
       }
       G.Classes.ultLook(this, dt, t);
@@ -831,7 +846,38 @@
         if (!tg) break;
         hit.add(tg);
         G.Net.vis('strike', U.r1(tg.x), U.r1(tg.z), 0xc8b8ff);
-        C.damage(tg, 35 * s.dmgMult, { canCrit: true, source: 'storm', cls: 'chain', by: this });
+        C.damage(tg, 26 * s.dmgMult, { canCrit: true, source: 'storm', cls: 'chain', by: this });
+      }
+    }
+    // the cards that work on a clock (authoritative machine): first aid's wait, the barrier, the starfall
+    updateCards(dt) {
+      const s = this.stats;
+      if (this.aidT > 0) this.aidT -= dt;
+      if (s.barrier > 0) {
+        this.barT = (this.barT || 0) - dt;
+        if (this.barT <= 0) {
+          this.barT = 10;
+          this.shieldHp = Math.max(this.shieldHp || 0, 10 + 10 * s.barrier);
+          this.shieldT = Math.max(this.shieldT || 0, 5);
+          G.Net.vis('ring', U.r1(this.x), U.r1(this.z), 0.5, 1.6, 0.35, 0xa8d8ff);
+        }
+      }
+      if (s.starfall) {
+        this.sfT = (this.sfT == null ? 3 : this.sfT) - dt;
+        if (this.sfT > 0) return;
+        this.sfT = 6;
+        // where the enemies are thickest within 14 m: two stars, the second a step off
+        let best = null, bn = 0;
+        C.forEachTarget(this.x, this.z, 14, (q) => { let n = 0; C.forEachTarget(q.x, q.z, 3, () => { n++; }); if (n > bn) { bn = n; best = q; } });
+        if (!best) { this.sfT = 1; return; }
+        const bx = best.x, bz = best.z, a = Math.random() * U.TAU;
+        for (const [x, z] of [[bx, bz], [bx + Math.cos(a) * 2.2, bz + Math.sin(a) * 2.2]]) {
+          G.Net.vis('meteor', U.r1(x), U.r1(z), 3);
+          G.Enemies.later(0.7, () => C.forEachTarget(x, z, 3, (t) => {
+            const dx = t.x - x, dz = t.z - z, d = Math.hypot(dx, dz) || 1;
+            C.damage(t, 40 * s.dmgMult, { kx: dx / d, kz: dz / d, knock: 10, source: 'starfall', by: this });
+          }));
+        }
       }
     }
     // spinning blades and drones; idle while their hero picks a card
@@ -865,8 +911,8 @@
         if (d.t > 0 || idle) continue;
         const tg = C.nearest(d.x, d.z, 16);
         if (!tg) { d.t = 0.2; continue; }
-        d.t = 0.75;
-        G.Proj.spawnPlayer({ x: d.x, z: d.z, y: this.y + 1.8, angle: Math.atan2(tg.z - d.z, tg.x - d.x), speed: 30, life: 0.7, dmg: s.dmg * s.dmgMult * 0.6,
+        d.t = 0.5;
+        G.Proj.spawnPlayer({ x: d.x, z: d.z, y: this.y + 1.8, angle: Math.atan2(tg.z - d.z, tg.x - d.x), speed: 30, life: 0.7, dmg: s.dmg * s.dmgMult * 0.8,
           size: 0.75, pierce: 0, ricochet: 0, homing: 1, color: this.energy, source: 'drone', procs: true, by: this, cos: !this.auth });
       }
     }

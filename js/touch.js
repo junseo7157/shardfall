@@ -314,7 +314,7 @@
       const k = BTN_OF[i], sk = P.cls.skills[i - 1], b = btn[k];
       const charging = P.charging && P.chgSlot === i, chan = P.chan === i;
       setCd(k, P.cd['s' + i], charging || chan || !!gest[i]);
-      b.charge.style.width = (charging ? P.lanceCharge * 100 : chan ? (1 - P.chanT / (sk.max || 3)) * 100 : 0) + '%';
+      b.charge.style.width = (charging ? P.lanceCharge * 100 : chan ? (1 - P.chanT / (sk.maxOf ? sk.maxOf(P) : sk.max || 3)) * 100 : 0) + '%';
     }
     const d = btn.dash;
     if (d.pips.children.length !== s.dashCharges) d.pips.innerHTML = '<i></i>'.repeat(s.dashCharges);

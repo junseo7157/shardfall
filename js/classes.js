@@ -89,6 +89,29 @@
     G.Net.vis('mark', eid(t), R1(dur), kind);
   }
   CL.mark = markEnemy;
+  // a character's own cards (upgrades.js UP.addClassCards): each one keeps its level in a stat of
+  // its own, read here with cv (0 without the card)
+  const UPD = G.Upgrades.D;
+  const cards = (cls, list) => G.Upgrades.addClassCards(cls, list);
+  const cv = (h, k) => (h && h.stats && h.stats[k]) || 0;
+  const addStat = (k, n) => (s) => { s[k] = (s[k] || 0) + n; };
+  // the thickest crowd near a spot: the enemy within R of (x, z) with the most others within r of it
+  function densest(x, z, R, r) {
+    const list = [];
+    C.forEachTarget(x, z, R, (q) => list.push(q));
+    let best = null, bn = -1;
+    for (const q of list) {
+      let n = 0;
+      for (const e of list) if (U.dist2(e.x, e.z, q.x, q.z) < r * r) n++;
+      if (n > bn) { bn = n; best = q; }
+    }
+    return best;
+  }
+  const strongestNear = (x, z, r) => {
+    let best = null, bk = -1;
+    C.forEachTarget(x, z, r, (q) => { const v = (q.isBoss ? 1e7 : 0) + (q.elite ? 1e5 : 0) + (q.hp || 0); if (v > bk) { bk = v; best = q; } });
+    return best;
+  };
   // visual timers on every machine (host timers live in G.Enemies.later)
   const fxq = [];
   const later = (t, fn) => fxq.push({ t, fn });
@@ -133,11 +156,17 @@
         use(h, a) { h.facing = a.ang; h.fireLance(a.ch); } },
       { name: '서리 노바', icon: 'snow', kind: 'self', cd: 9, desc: '주변 7.5m의 적을 얼리고 밀어냄', use(h) { h.nova(); } },
       { name: '운석', icon: 'meteor', kind: 'place', cd: 12, range: 22, ring: (s) => 5 * s.meteorRadius, desc: '정한 자리에 떨어져 불바다를 남김',
-        use(h, a) { if (h.auth) h.castMeteor(a.x, a.z); } },
+        use(h, a) {
+          if (!h.auth) return;
+          h.castMeteor(a.x, a.z);
+          // '쌍둥이 운석': a second one on the thickest crowd near the first (or on the same spot)
+          if (cv(h, 'shTwin')) G.Enemies.later(0.5, () => { const q = densest(a.x, a.z, 9, 3); h.castMeteor(q ? q.x : a.x, q ? q.z : a.z, 0.7); });
+        } },
     ],
     ult: { name: '파편 강림', icon: 'crystal', desc: '조준한 곳에 하늘에서 거대한 마력 수정을 떨어뜨림: 6.5m 안의 적에게 큰 피해와 1.2초 빙결. 수정은 5초 동안 땅에 박혀 주변 적에게 파편을 쏘아대고, 마지막에 산산이 부서지며 폭발' },
-    onSkill(h) { h.surgeT = 2; },
-    rateK: (h) => (h.surgeT > 0 ? 1.4 : 1),
+    // '끝없는 순환' lengthens the surge and makes it faster
+    onSkill(h) { h.surgeT = 2 + 0.7 * cv(h, 'shSurge'); },
+    rateK: (h) => (h.surgeT > 0 ? 1.4 + 0.05 * cv(h, 'shSurge') : 1),
     ultStart(h) {
       const p = ultSpot(h, 18, 3);
       G.Net.vis('ultFx', 'shard', R1(h.x), R1(h.z), h.key);
@@ -146,6 +175,24 @@
     ultTick(h) { h.ultTick = 1; },
     look(h) { if (Math.random() < 0.5) G.FX.trail(h.x + U.rand(-0.8, 0.8), h.y + U.rand(0.2, 2), h.z + U.rand(-0.8, 0.8), 0x9fd0ff, 0.5, 0.5, 2.2); },
   });
+  cards('shard', [
+    UPD('shSurge', '끝없는 순환', 'rune', 'common', 3, (l) => `마력 순환이 <b>${(2 + 0.7 * l).toFixed(1)}초</b> 동안 이어지고, 그동안 공격 속도 <b>+${40 + 5 * l}%</b>`, addStat('shSurge', 1)),
+    UPD('shShards', '얼음 파편', 'ice', 'epic', 2, (l) => `서리 노바가 얼음 파편 <b>${4 + 4 * l}개</b>를 흩뿌림: 하나당 피해 18, 적 둘을 꿰뚫음`, addStat('shShards', 1)),
+    UPD('shTwin', '쌍둥이 운석', 'meteor', 'legendary', 1, () => '운석 뒤로, 둘레에서 적이 가장 많은 곳에 운석이 <b>하나 더</b> 떨어짐(피해 70%)', addStat('shTwin', 1)),
+  ]);
+  // '얼음 파편': every machine throws the nova's shards out (the host's are the real ones)
+  const baseNova = G.Vis.nova;
+  G.Vis.nova = (x, z, key) => {
+    baseNova(x, z, key);
+    const h = HS.get(String(key)), n = cv(h, 'shShards');
+    if (!h || !n) return;
+    const s = h.stats, k = 4 + 4 * n, y = hy(x, z) + 1.2;
+    for (let i = 0; i < k; i++) {
+      const a = (i / k) * TAU + 0.2;
+      G.Proj.spawnPlayer({ x: x + Math.cos(a) * 0.8, z: z + Math.sin(a) * 0.8, y, angle: a, speed: 30, life: 0.42, dmg: 18 * s.dmgMult, size: 0.95, pierce: 2,
+        color: 0xbfe4ff, source: 'skill', procs: true, by: h, cos: !G.auth() });
+    }
+  };
 
   // ---------- 2. guardian: holds the line ----------
   def({
@@ -164,10 +211,10 @@
           const ch = throwChain(h, a.ang);
           if (shows(h)) vb(h, 'gdThrow', ch.pts.map(R1), h.key);
           if (!h.auth) return;
-          const s = h.stats, d = 1 + extra(s) * 0.6;
+          const s = h.stats, d = 1 + extra(s) * 0.6, up = cv(h, 'gdBounce') ? 0.1 : 0;
           ch.targets.forEach((t, k) => G.Enemies.later(0.08 + k * 0.13, () => {
             if (!t.alive) return;
-            C.damage(t, 60 * s.dmgMult, { kx: t.x - h.x, kz: t.z - h.z, knock: 6, source: 'skill', by: h });
+            C.damage(t, 60 * s.dmgMult * (1 + up * k), { kx: t.x - h.x, kz: t.z - h.z, knock: 6, source: 'skill', by: h });
             stun(t, d);
           }));
         } },
@@ -197,7 +244,7 @@
       if (shows(h)) vb(h, 'gdBash', R1(h.x), R1(h.z), R2(a), R1(range), store > 30 ? 1 : 0, h.key);
       h.bStore = 0;
       if (!h.auth) return;
-      const dmg = (60 + store * 1.6) * s.lanceMult * s.dmgMult;
+      const dmg = (60 + store * 1.6) * s.lanceMult * s.dmgMult * (1 + cv(h, 'gdBash'));
       C.forEachTarget(h.x, h.z, range, (t) => {
         if (!inCone(h, t, a, 0.75)) return;
         C.damage(t, dmg, { kx: Math.cos(a), kz: Math.sin(a), knock: 14, source: 'skill', by: h });
@@ -216,6 +263,17 @@
       });
     },
     ultTick(h) { h.ultTick = 1; },
+    // '불굴의 성벽' (host): the hit that would take it under 30% raises the wall first; for 3 s it
+    // takes a tenth, and allies within 6 m half (CL.takenMult)
+    takenK(h, sx, sz, amount) {
+      const now = G.Game.time;
+      if (cv(h, 'gdHold') && now >= (h.holdReady || 0) && h.hp - (amount || 0) < h.stats.maxHp * 0.3) {
+        h.holdUntil = now + 3; h.holdReady = now + 40;
+        G.Net.vis('gdHold', h.key);
+      }
+      return now < (h.holdUntil || 0) ? 0.1 : 1;
+    },
+    reset(h) { h.holdUntil = 0; h.holdReady = 0; },
     model(h, add, M) {
       add(new THREE.SphereGeometry(0.29, 14, 10), M.steel, 0, 1.8, 0).scale.set(1, 1.05, 1.05);
       add(new THREE.BoxGeometry(0.06, 0.26, 0.46), M.gold, 0, 2.06, 0.02);
@@ -245,6 +303,25 @@
       }
     },
   });
+  cards('guardian', [
+    UPD('gdBash', '두꺼운 방패', 'shield', 'common', 3, (l) => `방어력 <b>+2</b>, 방패 강타 피해 <b>+${20 * l}%</b>`, (s) => { s.armor += 2; s.gdBash = (s.gdBash || 0) + 0.2; }),
+    UPD('gdBounce', '되돌아오는 방패', 'disc', 'epic', 2, (l) => `방패 던지기가 <b>${5 + 2 * l}번</b>까지 튕기고, 한 번 튕길 때마다 피해 <b>+10%</b>`, addStat('gdBounce', 1)),
+    UPD('gdHold', '불굴의 성벽', 'castle', 'legendary', 1, () => '체력이 30% 아래로 떨어지면 3초 동안 받는 피해 <b>-90%</b>, 곁의 동료 -50% (40초마다)', addStat('gdHold', 1)),
+  ]);
+  // the wall going up: a pillar of gold, and a shell of sparks round the guardian while it holds
+  G.Vis.gdHold = (key) => {
+    const h = HS.get(String(key));
+    if (!h) return;
+    G.FX.pillar(h.x, h.z, 0xffd98a, 70, 10);
+    G.FX.ring(h.x, h.y + 0.3, h.z, 0.5, 6, 0.5, 0xffd98a, 2.8);
+    G.FX.emitter(3, () => {
+      if (!h.alive) return;
+      const a = Math.random() * TAU;
+      G.FX.P.emit(h.x + Math.cos(a) * 1.1, h.y + U.rand(0.3, 2.2), h.z + Math.sin(a) * 1.1, 0, 0.6, 0, 0.35, 0.45, 0.03, 3, 2.5, 1.2, 1, 0, 0);
+    });
+    G.Audio.play('holyShield');
+    if (h === G.Player) { G.UI.toast('불굴의 성벽 · 3초', 'gold', 1.6); G.Render.shake(0.3); }
+  };
   // the shield's path: the first enemy down the throw (or in a forgiving cone), then the nearest
   // unhit one each bounce
   function throwChain(h, ang) {
@@ -259,8 +336,10 @@
         if (d < bd) { bd = d; first = t; }
       });
     }
+    // ('되돌아오는 방패' adds two bounces a level)
     let cur = first;
-    while (cur && targets.length < 5) {
+    const most = 5 + 2 * cv(h, 'gdBounce');
+    while (cur && targets.length < most) {
       targets.push(cur);
       hit.add(cur);
       if (cur.boss) for (const q of cur.boss.targets) hit.add(q);
@@ -304,8 +383,16 @@
       { name: '매 사냥', icon: 'bird', kind: 'place', cd: 12, range: 24, ring: (s) => 5 * s.meteorRadius,
         desc: '매를 보내 정한 자리 반지름 5m를 5초 동안 맴돌며 적에게 급강하(0.45초마다 피해와 표식)',
         up: '매 피해 <b>+40%</b>, 사냥 범위 <b>+15%</b>',
-        use(h, a) { if (shows(h)) vb(h, 'rgHawk', sid(h, 3, a.q), R1(a.x), R1(a.z), R1(5 * h.stats.meteorRadius), 5, h.key); } },
+        use(h, a) {
+          if (!shows(h)) return;
+          const id = sid(h, 3, a.q), r = R1(5 * h.stats.meteorRadius);
+          vb(h, 'rgHawk', id, R1(a.x), R1(a.z), r, 5, h.key);
+          if (cv(h, 'rgTwin')) vb(h, 'rgHawk', id + 'b', R1(a.x), R1(a.z), r, 5, h.key); // '두 마리 매'
+        } },
     ],
+    // '날카로운 화살촉': marked enemies take more from the falconer
+    dealtK: (h, t) => ((t.markUntil || 0) > G.Game.time ? 1 + cv(h, 'rgMark') : 1),
+    cdK: (h, i) => (i === 3 && cv(h, 'rgTwin') ? 0.85 : 1),
     ult: { name: '천공의 맹금', icon: 'eagle', desc: '거대한 영혼의 독수리를 불러냄: 조준한 곳을 세 방향으로 가르며 낮게 날아 지나가는 길의 적을 모두 베고 표식. 마지막엔 하늘 높이 솟구쳤다가 가장 강한 적에게 내리꽂혀 큰 피해와 1.5초 기절' },
     ultStart(h) {
       const p = ultSpot(h, 22, 6), a = Math.atan2(p.z - h.z, p.x - h.x);
@@ -338,11 +425,20 @@
     },
     look(h) { if (Math.random() < 0.4) G.FX.trail(h.x + U.rand(-0.6, 0.6), h.y + U.rand(0.5, 2), h.z + U.rand(-0.6, 0.6), 0xb8f07a, 0.4, 0.4, 2.2); },
   });
+  cards('ranger', [
+    UPD('rgMark', '날카로운 화살촉', 'arrow', 'common', 4, (l) => `표식된 적에게 주는 피해 <b>+${8 * l}%</b> (표식의 10%와 따로)`, addStat('rgMark', 0.08)),
+    UPD('rgTwin', '두 마리 매', 'bird', 'epic', 1, () => '매 사냥에 매가 <b>한 마리 더</b> 날아가 함께 사냥하고, 매 사냥 대기시간 <b>-15%</b>', addStat('rgTwin', 1)),
+    UPD('rgVolley', '세 발 저격', 'bow', 'legendary', 1, () => '끝까지 당긴 저격 화살이 <b>세 갈래</b>로 나감(양옆 두 발은 피해 60%)', addStat('rgVolley', 1)),
+  ]);
+  // ('세 발 저격': a full draw looses two more, a little to each side, at 60%)
   function snipeArrow(h, x, z, ang, ch, cos) {
-    const s = h.stats, full = ch > 0.95;
-    G.Proj.spawnPlayer({ x: x + Math.cos(ang) * 0.8, z: z + Math.sin(ang) * 0.8, y: hy(x, z) + 1.35, angle: ang, speed: 92, life: 0.5,
-      dmg: (28 + 96 * ch) * s.lanceMult * s.dmgMult, size: (1.5 + ch * 0.8) * (0.85 + 0.15 * s.lanceWidth), pierce: 99, color: full ? 0xffffff : 0xd8ffb0,
-      source: 'snipe', procs: full, by: h, cos, knock: 5 + 8 * ch, grow: 0.012, crit: full, mark: full ? 4 : 0 });
+    const s = h.stats, full = ch > 0.95, k = full && cv(h, 'rgVolley') ? 3 : 1;
+    for (let i = 0; i < k; i++) {
+      const b = ang + (i === 0 ? 0 : i === 1 ? 0.13 : -0.13);
+      G.Proj.spawnPlayer({ x: x + Math.cos(b) * 0.8, z: z + Math.sin(b) * 0.8, y: hy(x, z) + 1.35, angle: b, speed: 92, life: 0.5,
+        dmg: (28 + 96 * ch) * s.lanceMult * s.dmgMult * (i ? 0.6 : 1), size: (1.5 + ch * 0.8) * (0.85 + 0.15 * s.lanceWidth), pierce: 99, color: full ? 0xffffff : 0xd8ffb0,
+        source: 'snipe', procs: full, by: h, cos, knock: 5 + 8 * ch, grow: 0.012, crit: full, mark: full ? 4 : 0 });
+    }
   }
 
   // ---------- 4. pyromancer: sets everything alight ----------
@@ -355,22 +451,23 @@
       { name: '화염 방사', icon: 'fire', kind: 'channel', cd: 5, max: 3, moveK: 0.7, line: (ch, s) => ({ len: 8 * (0.85 + 0.15 * s.lanceWidth), w: 5.2 }),
         desc: '누르는 동안 앞쪽 부채꼴(8m)로 불길을 뿜어 적을 계속 태움. 최대 3초',
         up: '화염 방사 피해 <b>+45%</b>, 거리 <b>+20%</b>' },
-      { name: '불꽃 질주', icon: 'dashfire', kind: 'aim', cd: 7, range: 9, line: () => ({ len: 9, w: 2.4 }),
+      { name: '불꽃 질주', icon: 'dashfire', kind: 'aim', cd: 7, range: 9, line: (ch, s) => ({ len: 9 + 3 * ((s && s.pyTrail) || 0), w: 2.4 }),
         desc: '조준한 쪽으로 9m 돌진(무적)하며 4초 동안 불타는 길을 남김',
         up: '불꽃 질주 대기시간 <b>-15%</b>, 불길 <b>+0.5초</b>',
         use(h, a) {
-          const s = h.stats, ang = a.ang, x0 = h.x, z0 = h.z;
-          const [x1, z1] = h.drive === 'input' ? reach(x0, z0, ang, 9, 0.5) : [a.x, a.z];
+          // ('불길의 길': 3 m further, a second longer and half as hot again, a level)
+          const s = h.stats, ang = a.ang, x0 = h.x, z0 = h.z, L = cv(h, 'pyTrail');
+          const [x1, z1] = h.drive === 'input' ? reach(x0, z0, ang, 9 + 3 * L, 0.5) : [a.x, a.z];
           a.x = x1; a.z = z1;
           const len = Math.max(0.5, U.dist(x0, z0, x1, z1));
           if (h.drive === 'input') { h.facing = ang; h.dashDir = { x: Math.cos(ang), z: Math.sin(ang) }; h.dashT = Math.max(0.05, len / 46); h.invuln = Math.max(h.invuln, h.dashT + 0.2); }
-          const dur = 4 + extra(s);
+          const dur = 4 + extra(s) + L, hot = 1 + 0.5 * L;
           if (shows(h)) vb(h, 'pyTrail', R1(x0), R1(z0), R1(x1), R1(z1), R1(dur));
           if (!h.auth) return;
           CL.zones.push({ x: x0, z: z0, t: dur, every: 0.3, tick: 0.12, by: h, fn() {
             C.line(x0, z0, ang, len, 2.6, (t) => {
-              C.damage(t, 6 * s.dmgMult, { canCrit: false, source: 'zone', cls: 'burn', by: h });
-              if (t.applyStatus) t.applyStatus('burn', 7, 2);
+              C.damage(t, 6 * hot * s.dmgMult, { canCrit: false, source: 'zone', cls: 'burn', by: h });
+              if (t.applyStatus) t.applyStatus('burn', 7 * hot, 2);
             });
           } });
         } },
@@ -398,6 +495,8 @@
         } },
     ],
     ult: { name: '불사조 강림', icon: 'phoenix', desc: '몸에서 불사조가 날아올라 조준한 곳 하늘을 맴돌며 화염탄을 퍼붓고(맞은 자리마다 폭발), 끝에 그 한가운데로 내리꽂혀 7m를 날려 버리는 대폭발. 떨어진 자리엔 4초 동안 불바다' },
+    // '불의 심장': whatever is burning takes more from the pyromancer
+    dealtK: (h, t) => (cv(h, 'pyHeart') && (t.boss || t).burn > 0 ? 1.25 : 1),
     channel(h, i, dt) {
       const s = h.stats, a = h.facing, range = 8 * (0.85 + 0.15 * s.lanceWidth), y = h.y + 1.15;
       const ox = h.x + Math.cos(a) * 0.8, oz = h.z + Math.sin(a) * 0.8, n = G.Settings.quality === 'low' ? 3 : 6;
@@ -436,6 +535,11 @@
       if (Math.random() < 0.7) G.FX.P.emit(h.x + U.rand(-0.4, 0.4), h.y + U.rand(0.5, 2), h.z + U.rand(-0.4, 0.4), 0, U.rand(2, 4), 0, 0.4, 0.7, 0.1, 3, 1, 0.2, 1, 1, 0);
     },
   });
+  cards('pyro', [
+    UPD('pyBurn', '뜨거운 불길', 'flame', 'common', 4, (l) => `화상 피해 <b>+${15 * l}%</b> (잿불·화염 방사·불길·연소가 붙인 불 모두)`, addStat('burnK', 0.15)),
+    UPD('pyTrail', '불길의 길', 'dashfire', 'epic', 2, (l) => `불꽃 질주 거리 <b>+${3 * l}m</b>, 불길이 <b>${l}초</b> 더 타고 피해 <b>+${50 * l}%</b>`, addStat('pyTrail', 1)),
+    UPD('pyHeart', '불의 심장', 'phoenix', 'legendary', 1, () => '불타는 적에게 주는 피해 <b>+25%</b>, 잿불 폭발이 <b>두 배</b>로 아프고 더 넓게 퍼짐', addStat('pyHeart', 1)),
+  ]);
 
   // ---------- 5. cleric: keeps the party standing ----------
   def({
@@ -453,8 +557,13 @@
         use(h) {
           if (shows(h)) vb(h, 'clShield', R1(h.x), R1(h.z), h.key);
           if (!h.auth) return;
-          const dur = 5 + extra(h.stats);
-          for (const o of HS.list) if (o.alive && U.dist2(o.x, o.z, h.x, h.z) < 100) { o.shieldHp = Math.max(o.shieldHp || 0, 30); o.shieldT = dur; }
+          // ('빛의 반격': a thicker shield that bursts with light when it breaks or runs out)
+          const dur = 5 + extra(h.stats), L = cv(h, 'clBurst');
+          for (const o of HS.list) {
+            if (!o.alive || U.dist2(o.x, o.z, h.x, h.z) >= 100) continue;
+            o.shieldHp = Math.max(o.shieldHp || 0, 30 + 15 * L); o.shieldT = dur;
+            o.clBurst = L ? { by: h, n: L } : null;
+          }
         } },
       { name: '치유의 샘', icon: 'leaf', kind: 'place', cd: 14, range: 18, tap: 'feet', ring: (s) => 4.5 * s.meteorRadius,
         desc: '6초 동안 빛의 샘: 안의 동료는 초당 체력 7 회복, 적은 느려지며 빛에 탐',
@@ -532,6 +641,11 @@
     },
     look(h) { if (Math.random() < 0.5) G.FX.trail(h.x + U.rand(-0.8, 0.8), h.y + U.rand(0.5, 2.4), h.z + U.rand(-0.8, 0.8), 0xffeebb, 0.45, 0.5, 2.2); },
   });
+  cards('cleric', [
+    UPD('clAura', '넓은 은총', 'feather', 'common', 3, (l) => `은총이 <b>${8 + 2 * l}m</b>까지 닿고, 1초마다 체력 <b>${(1.5 + 0.5 * l).toFixed(1)}</b> 회복`, addStat('clAura', 1)),
+    UPD('clBurst', '빛의 반격', 'halo', 'epic', 2, (l) => `신성한 보호막 <b>${30 + 15 * l}</b>, 보호막이 깨지거나 끝나면 빛이 터져 4m 피해 <b>${40 * l}</b>`, addStat('clBurst', 1)),
+    UPD('clJudge', '심판의 빛', 'angel', 'legendary', 1, () => '은총이 닿을 때마다(1초) 10m 안 가장 강한 적에게 빛기둥: 피해 <b>45</b>, 둔화', addStat('clJudge', 1)),
+  ]);
   // whom the healing beam reaches: an ally near the aim first, else an enemy
   function beamTarget(h) {
     const a = h.facing, R = 16;
@@ -564,7 +678,8 @@
     skills: [
       { name: '소용돌이', icon: 'whirl', kind: 'channel', cd: 7, max: 3, moveK: 0.85,
         desc: '누르는 동안 도끼를 휘두르며 회전: 주변 3.6m의 적을 초당 5번 베고, 받는 피해 25% 감소',
-        up: '소용돌이 피해 <b>+45%</b>, 범위 <b>+20%</b>' },
+        up: '소용돌이 피해 <b>+45%</b>, 범위 <b>+20%</b>',
+        maxOf: (h) => 3 + cv(h, 'bzSpin') }, // ('끝없는 회전')
       { name: '도약 강타', icon: 'leap', kind: 'place', cd: 9, range: 12, ring: () => 4,
         desc: '정한 자리로 뛰어올라 내려찍음: 착지 4m 안의 적에게 큰 피해와 1초 기절. 공중에서는 무적',
         up: '도약 강타 대기시간 <b>-15%</b>, 기절 <b>+0.3초</b>',
@@ -600,8 +715,10 @@
     ],
     ult: { name: '피의 대참격', icon: 'cleave', desc: '1초 동안 두 도끼를 치켜들고 피를 끌어모음(그동안 쓰러지지 않고 받는 피해 절반). 그다음 조준한 쪽 8.5m를 반원보다 넓게 베어 가르는 핏빛 대참격(1초 기절)과 앞으로 18m 뻗어 나가는 피의 파도. 잃은 체력이 많을수록 강하고, 준 피해의 25%만큼 회복' },
     rateK: (h) => 1 + 0.5 * lost(h),
-    // winding up the great cleave: slow, unkillable, half the harm
-    moveK: (h) => (h.windT > 0 ? 0.35 : 1),
+    // winding up the great cleave: slow, unkillable, half the harm ('끝없는 회전' spins faster on its feet)
+    moveK: (h) => (h.windT > 0 ? 0.35 : 1) * (h.chan === 1 ? 1 + 0.15 * cv(h, 'bzSpin') : 1),
+    // '죽음의 문턱': at 30% health or less it hits much harder (and drinks twice as deep: CL.onHit)
+    dealtK: (h) => (cv(h, 'bzBrink') && h.hp <= h.stats.maxHp * 0.3 ? 1.4 : 1),
     takenK: (h) => (h.windT > 0 ? 0.5 : 1),
     undying: (h) => h.ultT > 0,
     ultStill: true,
@@ -683,6 +800,11 @@
       if (Math.random() < 0.7) G.FX.trail(h.x + U.rand(-0.7, 0.7), h.y + U.rand(0.4, 2.2), h.z + U.rand(-0.7, 0.7), 0xff3a2a, 0.5, 0.45, 2.4);
     },
   });
+  cards('berserker', [
+    UPD('bzLeech', '피에 굶주림', 'drop', 'common', 3, (l) => `근접 공격과 소용돌이로 준 피해의 <b>${6 + 2 * l}%</b>만큼 체력 회복`, addStat('bzLeech', 0.02)),
+    UPD('bzSpin', '끝없는 회전', 'whirl', 'epic', 2, (l) => `소용돌이를 <b>${3 + l}초</b>까지 이어 가고, 도는 동안 이동 속도 <b>+${15 * l}%</b>`, addStat('bzSpin', 1)),
+    UPD('bzBrink', '죽음의 문턱', 'skull', 'legendary', 1, () => '체력이 30% 이하일 때 주는 피해 <b>+40%</b>, 피의 갈증 회복 <b>두 배</b>', addStat('bzBrink', 1)),
+  ]);
 
   // ---------- 7. engineer: its machines do the fighting ----------
   // A turret shoots like the rivet gun with every attack card the engineer has picked. The gun is
@@ -716,6 +838,16 @@
       h.engMarkSent = now + 1.2;
       G.Net.vis('enMark', h.key, id);
     },
+    // '자동 생산 라인' (host): a turret of its own every 12 s, beside the engineer
+    tick(h, dt) {
+      if (!cv(h, 'enFactory') || !h.alive) return;
+      h.facT = (h.facT == null ? 3 : h.facT) - dt;
+      if (h.facT > 0) return;
+      h.facT = 12;
+      const n = (h.facN = (h.facN || 0) + 1), a = h.facing + (n % 2 ? 2.3 : -2.3), p = freeSpot(h.x + Math.cos(a) * 2.2, h.z + Math.sin(a) * 2.2, 0.8);
+      G.Net.vis('enTurret', h.slot + '-f-' + n, R1(p.x), R1(p.z), R1(14 * (1 + h.stats.sumDur)), h.key);
+    },
+    reset(h) { h.facT = null; h.facN = 0; },
     // the attack cards say that the turrets get them too
     cardAlt: {
       rapid: ALSO_TURRET(() => '리벳건과 포탑의 공격 속도 <b>+12%</b>'),
@@ -746,7 +878,7 @@
           const id = sid(h, 2, a.q), x = R1(h.x), z = R1(h.z), ang = R2(a.ang), life = R1(20 + extra(h.stats) * 4);
           if (shows(h)) vb(h, 'enMines', id, x, z, ang, life, h.key);
           if (!h.auth) return;
-          for (const m of minePoints(x, z, ang)) CL.mines.push({ id: id + '-' + m.k, x: m.x, z: m.z, arm: 0.6, t: life, by: h });
+          for (const m of minePoints(x, z, ang, 5 + 2 * cv(h, 'enMine'))) CL.mines.push({ id: id + '-' + m.k, x: m.x, z: m.z, arm: 0.6, t: life, by: h });
         } },
       { name: '과부하', icon: 'overclock', kind: 'self', cd: 14,
         desc: '6초 동안 내 포탑이 60% 더 빠르게 쏘고, 포탑 탄이 맞은 자리에서 터짐. 포탑의 남은 시간 +4초. 포탑이 하나도 없으면 바로 앞에 하나를 세움',
@@ -791,11 +923,19 @@
     anim(h, dt, t) { if (h.parts.tip) h.parts.tip.visible = Math.sin(t * 6) > -0.3; },
     look(h) { if (Math.random() < 0.3) G.FX.spark(h.x + U.rand(-0.6, 0.6), h.y + U.rand(0.8, 2), h.z + U.rand(-0.6, 0.6), 0x6fe8ff, 2, 3); },
   });
-  // five mines in a fan: worked out from rounded numbers so every machine puts them in the same spots
-  function minePoints(x, z, ang) {
-    const out = [];
-    for (let k = 0; k < 5; k++) {
-      const b = ang + (k - 2) * 0.3, d = 3.5 + (k % 2) * 2 + Math.abs(k - 2) * 0.4;
+  cards('engineer', [
+    UPD('enMine', '집속 지뢰', 'mine', 'rare', 2, (l) => `지뢰 살포로 뿌리는 지뢰 <b>${5 + 2 * l}개</b>, 지뢰 피해 <b>+${20 * l}%</b>`, addStat('enMine', 1)),
+    // (one only: two made the whole set clear a wave 41% faster, against 3–32% for the others)
+    UPD('enTwin', '쌍열 포탑', 'turret', 'epic', 1, () => '포탑이 한 번에 <b>1발</b> 더 쏨', addStat('enTwin', 1)),
+    UPD('enFactory', '자동 생산 라인', 'gear', 'legendary', 1, () => '12초마다 곁에 포탑이 <b>저절로</b> 세워짐(포탑 최대 수와 따로, 한 번에 하나)', addStat('enFactory', 1)),
+  ]);
+  // five mines in a fan, and '집속 지뢰''s extra ones in a wider row past them: worked out from
+  // rounded numbers so every machine puts them in the same spots
+  function minePoints(x, z, ang, n = 5) {
+    const out = [], m = n - 5;
+    for (let k = 0; k < n; k++) {
+      const j = k - 5, b = k < 5 ? ang + (k - 2) * 0.3 : ang + (m > 1 ? (j / (m - 1) - 0.5) * 1.3 : 0);
+      const d = k < 5 ? 3.5 + (k % 2) * 2 + Math.abs(k - 2) * 0.4 : 7.6 + (j % 2) * 0.8;
       const px = x + Math.cos(b) * d, pz = z + Math.sin(b) * d;
       if (G.World.isFree(px, pz, 0.5)) out.push({ k, x: px, z: pz });
     }
@@ -825,10 +965,11 @@
             h.invuln = Math.max(h.invuln, 0.25);
           }
           h.critNextT = 2.5;
+          h.chainT = 3; // '연쇄 암살': a kill within 3 s brings the step back
           if (shows(h)) vb(h, 'asStep', R1(x0), R1(z0), R1(x1), R1(z1), h.key);
           if (!h.auth) return;
-          const ang = Math.atan2(z1 - z0, x1 - x0), d = Math.max(0.6, U.dist(x0, z0, x1, z1));
-          C.line(x0, z0, ang, d, 2.2, (t) => C.damage(t, 34 * s.lanceMult * s.dmgMult, { source: 'skill', by: h, kx: Math.cos(ang), kz: Math.sin(ang), knock: 4 }));
+          const ang = Math.atan2(z1 - z0, x1 - x0), d = Math.max(0.6, U.dist(x0, z0, x1, z1)), up = 1 + 0.15 * cv(h, 'asStep');
+          C.line(x0, z0, ang, d, 2.2, (t) => C.damage(t, 34 * up * s.lanceMult * s.dmgMult, { source: 'skill', by: h, kx: Math.cos(ang), kz: Math.sin(ang), knock: 4 }));
         } },
       { name: '그림자 은신', icon: 'mask', kind: 'self', cd: 13,
         desc: '3초 동안 모습을 감춤: 적이 나를 놓치고 이동 속도 +35%. 공격하면 풀리지만 그 공격은 2.5배 치명타',
@@ -865,6 +1006,10 @@
       h.stabT = Math.max(0, (h.stabT || 0) - dt);
       const k = h.stabT > 0 ? Math.sin((1 - h.stabT / 0.13) * Math.PI) : 0, side = (h.swingSide || 1) > 0 ? 1 : 0;
       for (let i = 0; i < 2; i++) d[i].position.z = -0.15 - (i === side ? k * 0.6 : 0);
+    },
+    cdK: (h, i) => (i === 1 ? 1 - 0.1 * cv(h, 'asStep') : 1),
+    onHitK(h, t, dealt, crit, killed) {
+      if (killed && h.chainT > 0 && cv(h, 'asChain')) { h.chainT = 0; G.Net.vis('cdReset', h.key, 1); }
     },
     // the shadow is untouchable for the whole star, and unseen until it lands in the middle
     immune: (h) => h.ultT > 0,
@@ -920,6 +1065,11 @@
       if (Math.random() < 0.6) G.FX.smoke(h.x + U.rand(-0.5, 0.5), h.y + U.rand(0.3, 1.4), h.z + U.rand(-0.5, 0.5), 1, 0x2a1a3a, 1.2, 1);
     },
   });
+  cards('assassin', [
+    UPD('asStep', '그림자 발걸음', 'blink', 'common', 3, (l) => `그림자 걸음 대기시간 <b>-${10 * l}%</b>, 지나간 길의 피해 <b>+${15 * l}%</b>`, addStat('asStep', 1)),
+    UPD('asChain', '연쇄 암살', 'dagger', 'epic', 1, () => '그림자 걸음 뒤 3초 안에 적을 쓰러뜨리면 그림자 걸음 대기시간이 <b>바로</b> 돌아옴', addStat('asChain', 1)),
+    UPD('asExec', '처형자의 눈', 'skull', 'legendary', 1, () => '급소가 체력 <b>45%</b> 아래인 적에게 통하고, 피해 <b>1.8배</b>(보스 1.4배)', addStat('asExec', 1)),
+  ]);
   // the pentagram: five points on a circle, joined every second one (0, 2, 4, 1, 3, back to 0);
   // worked out from rounded numbers so every machine draws the same star
   const STAR_T0 = 0.2, STAR_STEP = 0.16, STAR_BOOM = 0.2 + 0.16 * 5 + 0.35;
@@ -949,7 +1099,7 @@
         desc: '6초 동안 1초 전의 내가 잔상으로 나타나 내가 지나온 길을 그대로 따라오며, 내 기본 공격을 1초 늦게 똑같이 쏨(피해 40%, 둔화와 카드 효과도 그대로). 잔상이 나타날 때와 사라질 때 시간 파문이 터져 4m 안의 적에게 피해를 주고 1.5초 동안 느리게 함',
         up: '잔상 피해 <b>+45%</b>, 유지 <b>+20%</b>',
         use(h, a) {
-          if (shows(h)) vb(h, 'chEcho', sid(h, 1, a.q), R1(6 * h.stats.lanceWidth), h.key);
+          if (shows(h)) vb(h, 'chEcho', sid(h, 1, a.q), R1(6 * h.stats.lanceWidth + 1.5 * cv(h, 'chEcho')), h.key);
         } },
       { name: '시간 역행', icon: 'rewind', kind: 'self', cd: 14,
         desc: '3초 전의 자리와 체력으로 되돌아감(지금 체력이 더 높으면 그대로). 떠난 자리의 잔상이 터지며 적을 밀쳐냄',
@@ -990,9 +1140,14 @@
       if (s && !s.dead) s.q.push({ at: G.Game.time, ang: Math.atan2(h.aimZ - h.z, h.aimX - h.x) });
       return null;
     },
+    // '무거운 시간': whatever is slowed takes more from the chronomancer (bosses keep their slow apart)
+    dealtK: (h, t) => {
+      const L = cv(h, 'chSlow');
+      return L && (t.slow > 0 || (t.boss && t.boss.slowT > 0)) ? 1 + 0.05 * L : 1;
+    },
     ultStart(h) {
       G.Net.vis('ultFx', 'chrono', R1(h.x), R1(h.z), h.key);
-      G.Net.vis('chStop', 4, R1(h.x), R1(h.z), h.key);
+      G.Net.vis('chStop', 4 + cv(h, 'chDebt'), R1(h.x), R1(h.z), h.key); // ('시간의 빚': a second longer)
       CL.stopBy = h;
       for (const e of G.Enemies.list) e.stopAcc = 0;
       for (const t of G.Bosses.targets) if (t.boss) t.boss.stopAcc = 0;
@@ -1037,6 +1192,11 @@
     },
     look(h) { if (Math.random() < 0.4) G.FX.trail(h.x + U.rand(-0.8, 0.8), h.y + U.rand(0.4, 2.2), h.z + U.rand(-0.8, 0.8), 0x7fffe0, 0.4, 0.6, 2); },
   });
+  cards('chrono', [
+    UPD('chSlow', '무거운 시간', 'hourglass', 'common', 3, (l) => `시간 구슬의 둔화가 <b>${30 + 10 * l}%</b>, <b>${(1.5 + 0.5 * l).toFixed(1)}초</b>로 늘고, 느려진 적에게 주는 피해 <b>+${5 * l}%</b>`, addStat('chSlow', 1)),
+    UPD('chEcho', '짙은 잔상', 'pastself', 'epic', 2, (l) => `과거의 잔상이 내 공격을 <b>${40 + 20 * l}%</b> 피해로 따라 쏘고, <b>${(1.5 * l).toFixed(1)}초</b> 더 머묾`, addStat('chEcho', 1)),
+    UPD('chDebt', '시간의 빚', 'clock', 'legendary', 1, () => '멈춘 시간 <b>+1초</b>, 쌓인 피해가 75% 대신 <b>120%</b>로 터짐', addStat('chDebt', 1)),
+  ]);
 
   // ---------- 10. gunslinger: six shots, then reload ----------
   def({
@@ -1081,12 +1241,13 @@
     ],
     ult: { name: '동전 도탄', icon: 'coin', desc: '금화 여섯 닢을 공중에 튕겨 올린 뒤 하나씩 쏘아 맞힘: 동전에 맞은 총알이 적에게 튕겨 나가고, 적과 적 사이를 세 번 더 튕겨 다님. 모든 탄이 반드시 치명타이고 튕길수록 30%씩 강해짐' },
     canFire: (h) => !(h.reloadT > 0),
+    // ('마지막 두 발': the round before the last is a big one too; '폭발 탄두': the last one bursts)
     onShot(h) {
       h.ammo = Math.max(0, (h.ammo == null ? 6 : h.ammo) - 1);
-      if (h.ammo > 0) return null;
+      if (h.ammo > 0) return h.ammo === 1 && cv(h, 'gsLast2') ? GS_BIG2 : null;
       h.reloadT = reloadTime(h);
       if (h === G.Player) G.Audio.play('reloadStart');
-      return { dmgK: 2, crit: true, color: 0xffffff };
+      return cv(h, 'gsBoom') ? GS_LAST_BOOM : GS_LAST;
     },
     // the gun reloads only once the cylinder is empty (rolling and fanning refill it on purpose);
     // rounds left over stay where they are, however long you wait
@@ -1169,7 +1330,15 @@
     },
     look(h) { if (Math.random() < 0.3) G.FX.trail(h.x + U.rand(-0.6, 0.6), h.y + U.rand(0.6, 2), h.z + U.rand(-0.6, 0.6), 0xffc46a, 0.4, 0.4, 2); },
   });
-  const reloadTime = (h) => U.clamp(1.1 * (5.2 / h.stats.fireRate), 0.45, 1.3);
+  // ('빠른 장전' takes 15% off a level)
+  const reloadTime = (h) => U.clamp(1.1 * (5.2 / h.stats.fireRate), 0.45, 1.3) * (1 - 0.15 * cv(h, 'gsReload'));
+  const GS_LAST = { dmgK: 2, crit: true, color: 0xffffff }, GS_LAST_BOOM = { dmgK: 2, crit: true, color: 0xffe0a0, boom: 3.5 };
+  const GS_BIG2 = { dmgK: 2, crit: true, color: 0xfff0d0 };
+  cards('gunslinger', [
+    UPD('gsReload', '빠른 장전', 'roll', 'common', 3, (l) => `재장전 시간 <b>-${15 * l}%</b>`, addStat('gsReload', 1)),
+    UPD('gsLast2', '마지막 두 발', 'gun', 'epic', 1, () => '탄창의 끝에서 두 번째 탄도 <b>마지막 한 발</b>처럼 피해 2배에 반드시 치명타', addStat('gsLast2', 1)),
+    UPD('gsBoom', '폭발 탄두', 'burst', 'legendary', 1, () => '마지막 한 발이 맞은 자리에서 <b>폭발</b>: 3.5m 안의 적에게 그 탄 피해의 60%', addStat('gsBoom', 1)),
+  ]);
   // the six coins hang in a fan in front of the gunslinger, where every machine can find them
   const COIN_T0 = 0.55, COIN_STEP = 0.13;
   const coinAt = (x, z, a0, i) => { const b = a0 + (i - 2.5) * 0.42, r = 2.2 + (i % 2) * 0.5; return [x + Math.cos(b) * r, z + Math.sin(b) * r]; };
@@ -1179,7 +1348,7 @@
       const b = ang + (n > 1 ? (k / (n - 1) - 0.5) * 0.55 : 0), last = k === n - 1;
       G.Proj.spawnPlayer({ x: x + Math.cos(b) * 0.7, z: z + Math.sin(b) * 0.7, y: hy(x, z) + 1.35, angle: b, speed: s.projSpeed, life: s.projLife,
         dmg: s.dmg * s.dmgMult * 1.3 * s.lanceMult * (last ? 2 : 1), size: s.projSize, pierce: s.pierce, ricochet: s.ricochet, homing: s.homing,
-        color: last ? 0xffffff : 0xffd27a, source: 'bolt', procs: true, by: h, cos, crit: last });
+        color: last ? 0xffffff : 0xffd27a, source: 'bolt', procs: true, by: h, cos, crit: last, boom: last && cv(h, 'gsBoom') ? 3.5 : 0 });
     }
   }
   // a lasso on a boss pulls the gunslinger to it instead
@@ -1198,14 +1367,15 @@
     h.bStore = 0; h.fTick = 0; h.bTick = 0; h.wTick = 0; h.spinA = 0; h.ultExt = 0; h.hist = []; h.histT = 0; h.auraT = 0;
     h.ammo = h.cls.ammo || 0; h.reloadT = 0; h.netAmmo = null; h.swingSide = 1; h.combo = 0; h.res = 0;
     h.form = 0; h.song = 0; h.parryT = 0; h.formT = 0; h.ultAng = 0; h.windT = 0; h.hideT = 0; h.ultHeal = 0;
+    h.clBurst = null; h.chainT = 0; h.encoreT = 0; h.prevSong = 0;
     if (h.cls.reset) h.cls.reset(h);
   };
   // every machine: the timers of buffs that the caster and the host both set
-  const TIMERS = ['stealthT', 'hasteT', 'rageT', 'critNextT', 'surgeT', 'speedT', 'parryT', 'formT', 'windT', 'hideT', 'ocT'];
+  const TIMERS = ['stealthT', 'hasteT', 'rageT', 'critNextT', 'surgeT', 'speedT', 'parryT', 'formT', 'windT', 'hideT', 'ocT', 'chainT', 'encoreT'];
   CL.TIMERS = TIMERS;
   CL.timers = function (h, dt) {
     for (const k of TIMERS) if (h[k] > 0) h[k] = Math.max(0, h[k] - dt);
-    if (h.shieldT > 0) { h.shieldT -= dt; if (h.shieldT <= 0 && h.auth) { h.shieldT = 0; h.shieldHp = 0; } }
+    if (h.shieldT > 0) { h.shieldT -= dt; if (h.shieldT <= 0 && h.auth) { h.shieldT = 0; h.shieldHp = 0; lightBurst(h); } }
     if (h.cls.timers) h.cls.timers(h, dt);
     // where the chronomancer was, for the rewind (kept by the caster and the host)
     if (h.cls.id === 'chrono' && (h.drive === 'input' || h.auth)) {
@@ -1220,7 +1390,17 @@
     h.auraT = (h.auraT || 0) - dt;
     if (h.auraT > 0) return;
     h.auraT = 1;
-    for (const o of HS.list) if (o.alive && U.dist2(o.x, o.z, h.x, h.z) < 64) o.heal(1.5, true, h);
+    // ('넓은 은총' reaches further and mends more; '심판의 빛' smites the strongest near with each pulse)
+    const L = cv(h, 'clAura'), r = 8 + 2 * L;
+    for (const o of HS.list) if (o.alive && U.dist2(o.x, o.z, h.x, h.z) < r * r) o.heal(1.5 + 0.5 * L, true, h);
+    if (cv(h, 'clJudge') && h.alive) {
+      const t = strongestNear(h.x, h.z, 10);
+      if (t) {
+        G.Net.vis('clSmite', R1(t.x), R1(t.z));
+        C.damage(t, 45 * h.stats.dmgMult, { source: 'skill', cls: 'burn', by: h });
+        slow(t, 0.4, 1);
+      }
+    }
   };
   // what other heroes' auras give this one (the bard's songs): multipliers for attack pace,
   // walking pace and how fast cooldowns run
@@ -1270,7 +1450,7 @@
     }
     if (id === 'berserker' && h.chan === 1) m *= 0.75;
     if (h.cls.takenK) m *= h.cls.takenK(h, sx, sz, amount);
-    for (const g of HS.list) if (g !== h && g.alive && g.cls.id === 'guardian' && U.dist2(g.x, g.z, h.x, h.z) < 36) { m *= 0.9; break; }
+    for (const g of HS.list) if (g !== h && g.alive && g.cls.id === 'guardian' && U.dist2(g.x, g.z, h.x, h.z) < 36) { m *= G.Game.time < (g.holdUntil || 0) ? 0.5 : 0.9; break; }
     for (const d of CL.decoys) if (d.alive && d.kind === 'banner' && U.dist2(d.x, d.z, h.x, h.z) < 25) { m *= 0.75; break; }
     for (const s of CL.summons) if (s.guard && !s.dead && U.dist2(s.x, s.z, h.x, h.z) < s.r * s.r) { m *= s.guard; break; }
     return Math.max(0.12, m);
@@ -1280,9 +1460,17 @@
     if (!(h.shieldHp > 0)) return dmg;
     const a = Math.min(h.shieldHp, dmg);
     h.shieldHp -= a;
-    if (h.shieldHp <= 0.5) { h.shieldHp = 0; h.shieldT = 0; G.Net.vis('ring', R1(h.x), R1(h.z), 0.5, 2, 0.3, 0xffeebb); }
+    if (h.shieldHp <= 0.5) { h.shieldHp = 0; h.shieldT = 0; G.Net.vis('ring', R1(h.x), R1(h.z), 0.5, 2, 0.3, 0xffeebb); lightBurst(h); }
     return dmg - a;
   };
+  // '빛의 반격' (host): a cleric's shield going, by a blow or by time, bursts round whoever wore it
+  function lightBurst(o) {
+    const b = o.clBurst;
+    o.clBurst = null;
+    if (!b || !b.by || !b.by.stats) return;
+    G.Net.vis('boom', R1(o.x), R1(o.z), 4, 0xfff0b0, 0.05);
+    C.forEachTarget(o.x, o.z, 4, (t) => { const dx = t.x - o.x, dz = t.z - o.z, d = Math.hypot(dx, dz) || 1; C.damage(t, 40 * b.n * b.by.stats.dmgMult, { kx: dx / d, kz: dz / d, knock: 8, source: 'skill', cls: 'burn', by: b.by }); });
+  }
   // untouchable, unseen, unkillable: whatever a character's moment says (the assassin's star, a
   // berserker winding up its blow, a blademaster mid-cut)
   CL.immune = (h) => !!(h.cls.immune && h.cls.immune(h));
@@ -1295,7 +1483,11 @@
     if ((t.markUntil || 0) > G.Game.time) m *= 1.1;
     if (id === 'ranger' && U.dist2(h.x, h.z, t.x, t.z) > 196) m *= 1.2;
     else if (id === 'berserker') m *= 1 + 0.5 * lost(h);
-    else if (id === 'assassin' && hpFrac(t) < 0.3) m *= t.isBoss ? 1.25 : 1.5;
+    else if (id === 'assassin') {
+      // ('처형자의 눈' widens the weak spot and hits it harder)
+      const ex = cv(h, 'asExec');
+      if (hpFrac(t) < (ex ? 0.45 : 0.3)) m *= t.isBoss ? (ex ? 1.4 : 1.25) : ex ? 1.8 : 1.5;
+    }
     if (h.cls.dealtK) m *= h.cls.dealtK(h, t, o || NOOPT);
     for (const q of HS.list) if (q.cls.id === 'cleric' && q.ultT > 0) { m *= 1.2; break; }
     // the engineer's turrets hit their named target harder
@@ -1313,9 +1505,13 @@
     if (CL.stopT > 0 && !killed) { const src = t.boss || t; src.stopAcc = (src.stopAcc || 0) + dealt; }
     if (h.cls.onHitK) h.cls.onHitK(h, t, dealt, crit, killed, o);
     if (id === 'ranger' && crit && !killed) markEnemy(t, 4, 1);
-    else if (id === 'chrono' && o.source === 'bolt' && !killed) slow(t, 0.3, 1.5);
-    // the berserker drinks 6% of its melee damage; trimmed from 8% on request
-    else if (id === 'berserker' && (o.source === 'melee' || o.source === 'whirl')) h.heal(dealt * 0.06, true);
+    else if (id === 'chrono' && o.source === 'bolt' && !killed) { const L = cv(h, 'chSlow'); slow(t, 0.3 + 0.1 * L, 1.5 + 0.5 * L); }
+    // the berserker drinks 6% of its melee damage (trimmed from 8% on request); '피에 굶주림' adds to
+    // it, '죽음의 문턱' doubles it at low health
+    else if (id === 'berserker' && (o.source === 'melee' || o.source === 'whirl')) {
+      const brink = cv(h, 'bzBrink') && h.hp <= h.stats.maxHp * 0.3 ? 2 : 1;
+      h.heal(dealt * (0.06 + cv(h, 'bzLeech')) * brink, true);
+    }
   };
   // the hit about to land on a hero: true when the character dealt with it itself (a parry)
   CL.onTaken = (h, amount, sx, sz) => !!(h.cls.onTaken && h.cls.onTaken(h, amount, sx, sz));
@@ -1331,10 +1527,12 @@
     if (!h || !h.cls) return;
     // the pyromancer's burning dead burst and pass the fire on
     if (h.cls.id === 'pyro' && e.burn > 0) {
-      G.Net.vis('boom', R1(e.x), R1(e.z), 2.5, 0xff7a2a, 0.05);
-      C.forEachTarget(e.x, e.z, 2.6, (t) => {
+      // ('불의 심장': twice as hard, a metre wider)
+      const hot = cv(h, 'pyHeart'), r = hot ? 3.6 : 2.6;
+      G.Net.vis('boom', R1(e.x), R1(e.z), r - 0.1, 0xff7a2a, 0.05);
+      C.forEachTarget(e.x, e.z, r, (t) => {
         if (t === e) return;
-        C.damage(t, 7 * h.stats.dmgMult, { canCrit: false, source: 'explosion', by: h });
+        C.damage(t, (hot ? 14 : 7) * h.stats.dmgMult, { canCrit: false, source: 'explosion', by: h });
         if (t.applyStatus) t.applyStatus('burn', 5, 3);
       });
     }
@@ -1498,7 +1696,7 @@
       const s = m.by.stats;
       C.forEachTarget(m.x, m.z, 3, (t) => {
         const dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz) || 1;
-        C.damage(t, ENG.mine * s.dmgMult, { kx: dx / d, kz: dz / d, knock: 9, source: 'explosion', by: m.by });
+        C.damage(t, ENG.mine * s.dmgMult * (1 + 0.2 * cv(m.by, 'enMine')), { kx: dx / d, kz: dz / d, knock: 9, source: 'explosion', by: m.by });
       });
     }
   }
@@ -1556,9 +1754,11 @@
       g.scale.setScalar(0.01);
       scene().add(g);
       s.cd = 0.5; s.ang = 0; s.tg = null; s.rt = 0;
-      // one engineer keeps two ('추가 생산' adds more): one past that retires the oldest
-      const ow = HS.get(s.owner), cap = 2 + (ow ? ow.stats.sumCount || 0 : 0);
-      const own = CL.summons.filter((q) => q.kind === 'turret' && q.owner === s.owner && !q.dead);
+      // one engineer keeps two ('추가 생산' adds more): one past that retires the oldest. The ones
+      // '자동 생산 라인' puts up count apart, one at a time
+      s.fac = s.id.indexOf('-f-') >= 0;
+      const ow = HS.get(s.owner), cap = s.fac ? 1 : 2 + (ow ? ow.stats.sumCount || 0 : 0);
+      const own = CL.summons.filter((q) => q.kind === 'turret' && q.owner === s.owner && !q.dead && q !== s && !!q.fac === s.fac);
       if (own.length >= cap) own[0].dead = true;
       G.FX.ring(s.x, s.y + 0.1, s.z, 0.3, 2, 0.35, 0x6fe8ff, 2.2);
       G.FX.burst(s.x, s.y + 0.5, s.z, { count: 14, color: 0x9ff4ff, intensity: 2.2, speed: [2, 5], life: [0.2, 0.4], size: [0.3, 0.02], spread: 'up' });
@@ -1582,7 +1782,7 @@
       // Overclocked, it fires twice as fast and its shots burst where they land
       s.cd = ENG.turretCd / Math.max(0.2, st.fireRate / ENG.rate) / (oc ? ENG.ocRate : 1) / st.sumRate;
       if (st.echo && Math.random() < st.echo) s.cd = Math.min(s.cd, 0.09);
-      const a = s.ang, mx = s.x + Math.cos(a) * 1.0, mz = s.z + Math.sin(a) * 1.0, n = Math.max(1, st.projCount);
+      const a = s.ang, mx = s.x + Math.cos(a) * 1.0, mz = s.z + Math.sin(a) * 1.0, n = Math.max(1, st.projCount) + cv(o, 'enTwin');
       const dmg = turretShot(st, oc);
       for (let i = 0; i < n; i++) {
         G.Proj.spawnPlayer({ x: mx, z: mz, y: s.y + 1.0, angle: a + (i - (n - 1) / 2) * 0.1, speed: 46, life: range / 46 + 0.05, dmg,
@@ -1804,7 +2004,7 @@
         const n = Math.max(1, st.projCount), ox = s.x + Math.cos(sh.ang) * 0.6, oz = s.z + Math.sin(sh.ang) * 0.6;
         for (let i = 0; i < n; i++) {
           G.Proj.spawnPlayer({ x: ox, z: oz, y: y + 1.4, angle: sh.ang + (i - (n - 1) / 2) * 0.12, speed: st.projSpeed, life: st.projLife,
-            dmg: st.dmg * st.dmgMult * CH.k * st.lanceMult, size: st.projSize, pierce: st.pierce, ricochet: st.ricochet, homing: st.homing,
+            dmg: st.dmg * st.dmgMult * (CH.k + 0.2 * cv(o, 'chEcho')) * st.lanceMult, size: st.projSize, pierce: st.pierce, ricochet: st.ricochet, homing: st.homing,
             procs: true, color: 0xbffff4, source: 'bolt', by: o, cos: !G.auth() });
         }
         G.FX.burst(ox, y + 1.4, oz, { count: 3, color: 0xbffff4, intensity: 2.4, speed: [2, 5], life: [0.08, 0.15], size: [0.28, 0.02] });
@@ -1980,7 +2180,7 @@
     if (bits & 2) h.cd.s2 = 0;
     if (bits & 4) h.cd.s3 = 0;
     G.FX.ring(h.x, h.y + 0.3, h.z, 0.5, 2.4, 0.35, 0xb07aff, 2.4);
-    if (h === G.Player) { G.UI.toast('표식 처치 · 그림자 걸음과 은신 준비됨', 'gold', 1.8); G.Audio.play('chest'); }
+    if (h === G.Player) { G.UI.toast(bits === 1 ? '연쇄 암살 · 그림자 걸음 준비됨' : '표식 처치 · 그림자 걸음과 은신 준비됨', 'gold', 1.8); G.Audio.play('chest'); }
   };
   const ownerOf = (key) => HS.get(String(key));
 
@@ -1998,7 +2198,7 @@
   };
   V.gdThrow = (pts, key) => {
     if (!Array.isArray(pts) || pts.length < 4) return;
-    CL.addSummon('flyer', { owner: String(key), pts: pts.slice(0, 14).map((v) => +v || 0), x: +pts[0] || 0, z: +pts[1] || 0 });
+    CL.addSummon('flyer', { owner: String(key), pts: pts.slice(0, 22).map((v) => +v || 0), x: +pts[0] || 0, z: +pts[1] || 0 });
   };
   V.gdBanner = (id, x, z, r, dur, key) => { CL.addSummon('banner', { id: String(id), owner: String(key), x, z, r: U.clamp(+r || 9, 3, 20), dur: U.clamp(+dur || 6, 1, 12) }); };
   V.gdDome = (id, x, z, r, dur, key) => {
@@ -2085,7 +2285,7 @@
   V.enMines = (id, x, z, ang, life, key) => {
     id = String(id);
     life = U.clamp(+life || 20, 1, 60) + 0.5;
-    const pts = minePoints(+x || 0, +z || 0, +ang || 0);
+    const pts = minePoints(+x || 0, +z || 0, +ang || 0, 5 + 2 * cv(ownerOf(key), 'enMine'));
     for (const m of pts) {
       later(0.05 + m.k * 0.06, () => {
         CL.addSummon('mine', { id: id + '-' + m.k, owner: String(key), x: m.x, z: m.z, dur: life });
@@ -2198,7 +2398,7 @@
     let n = 0;
     for (const [t, amt] of owed) {
       if (n++ < 14) G.Net.vis('chDebt', R1(t.x), R1(t.z));
-      C.damage(t, amt * 0.75, { canCrit: false, source: 'ult', cls: 'chain', by: h });
+      C.damage(t, amt * (cv(h, 'chDebt') ? 1.2 : 0.75), { canCrit: false, source: 'ult', cls: 'chain', by: h });
     }
     if (at) C.forEachTarget(at.x, at.z, 12, (t) => {
       const dx = t.x - at.x, dz = t.z - at.z, d = Math.hypot(dx, dz) || 1;
@@ -2960,7 +3160,7 @@
 
   // what the second book of characters (classes2.js) borrows from this one
   CL.kit = { def, scene, hy, vb, shows, mine, near, extra, eid, sid, stun, slow, lost, hpFrac, inCone, reach, freeSpot, markEnemy, later, mat, geo, std, glowM, addM, face, flap,
-    grow, dropMesh, addMat, ownMat, dropAll, outward, ultSpot, uid, ownerOf, SUM, V, fx, swingFx, R1, R2, TAU, NOOPT };
+    grow, dropMesh, addMat, ownMat, dropAll, outward, ultSpot, uid, ownerOf, SUM, V, fx, swingFx, R1, R2, TAU, NOOPT, UPD, cards, cv, addStat, densest };
 
   CL.clear = function () {
     CL.zones.length = 0; CL.decoys.length = 0; CL.traps.length = 0; CL.mines.length = 0; CL.dmarks.length = 0;

@@ -129,7 +129,7 @@
       this.burn -= dt; this.burnTick -= dt;
       if (this.burnTick <= 0) {
         this.burnTick = 0.5;
-        const d = this.burnDps * 0.5 * (this.lastBy ? this.lastBy.stats.dmgMult : 1);
+        const d = this.burnDps * 0.5 * (this.lastBy ? this.lastBy.stats.dmgMult * (1 + (this.lastBy.stats.burnK || 0)) : 1);
         this.hurt(d);
         G.Game.stats.damage += this.lastDealt || 0;
         G.FX.dmgNumber(this.x, this.y + 3, this.z, Math.round(this.lastDealt || d), 'burn');

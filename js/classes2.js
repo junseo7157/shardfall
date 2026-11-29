@@ -12,7 +12,7 @@
 (() => {
   const G = window.G, U = G.U, C = G.Combat, HS = G.Heroes, CL = G.Classes, K = CL.kit;
   const { def, scene, hy, vb, shows, mine, near, extra, sid, stun, slow, inCone, reach, freeSpot, later, mat, geo, std, glowM, addM, face, flap, grow, dropMesh,
-    addMat, ownMat, dropAll, outward, ultSpot, uid, ownerOf, SUM, V, R1, R2, TAU } = K;
+    addMat, ownMat, dropAll, outward, ultSpot, uid, ownerOf, SUM, V, R1, R2, TAU, UPD, cards, cv, addStat } = K;
   CL.order.push('necro', 'gravity', 'druid', 'blademaster', 'bard');
 
   // a model's own materials: lit ones join the hero's (they flash when hit, fade in stealth, and
@@ -97,11 +97,13 @@
           if (!h.auth) return; // the host raises them (it counts the souls) and tells everyone
           const s = h.stats, n = NK.warriors + ((h.res || 0) >= 5 ? 1 : 0) + s.nkRaise + s.sumCount, dur = (10 + (s.lanceWidth - 1) * 10) * (1 + s.sumDur);
           raiseSkels(h, sid(h, 1, a.q), a.x, a.z, n, dur, 0);
-          // full of souls: five of them make a knight, in the middle of the raised
-          if ((h.res || 0) >= NK_KNIGHT.need) {
-            h.res -= NK_KNIGHT.cost;
+          // full of souls: five of them make a knight, in the middle of the raised ('죽음의 군주': seven
+          // are enough and four go in, and it stays longer)
+          const lord = cv(h, 'nkLord');
+          if ((h.res || 0) >= (lord ? 7 : NK_KNIGHT.need)) {
+            h.res -= lord ? 4 : NK_KNIGHT.cost;
             const p = freeSpot(a.x, a.z, 0.6);
-            G.Net.vis('nkSkel', sid(h, 1, a.q) + '-k', R1(p.x), R1(p.z), R1(NK_KNIGHT.dur * (1 + s.sumDur)), 3, h.key);
+            G.Net.vis('nkSkel', sid(h, 1, a.q) + '-k', R1(p.x), R1(p.z), R1(NK_KNIGHT.dur * (1 + s.sumDur) * (lord ? 1.3 : 1)), 3, h.key);
           }
         } },
       { name: '뼈 갑옷', icon: 'ribs', kind: 'self', cd: 12,
@@ -122,19 +124,22 @@
           if (!h.auth) return;
           const s = h.stats, n = NK.archers + ((h.res || 0) >= 5 ? 1 : 0) + s.nkArcher + s.sumCount, dur = NK.archerDur * s.meteorRadius * (1 + s.sumDur);
           raiseSkels(h, sid(h, 3, a.q), a.x, a.z, n, dur, 2);
-          // full of souls: five of them make a mage, among the archers
-          if ((h.res || 0) >= NK_MAGE.need) {
-            h.res -= NK_MAGE.cost;
+          // full of souls: five of them make a mage, among the archers (the same lord's bargain)
+          const lord = cv(h, 'nkLord');
+          if ((h.res || 0) >= (lord ? 7 : NK_MAGE.need)) {
+            h.res -= lord ? 4 : NK_MAGE.cost;
             const p = freeSpot(a.x, a.z, 0.6);
-            G.Net.vis('nkSkel', sid(h, 3, a.q) + '-m', R1(p.x), R1(p.z), R1(NK_MAGE.dur * (1 + s.sumDur)), 4, h.key);
+            G.Net.vis('nkSkel', sid(h, 3, a.q) + '-m', R1(p.x), R1(p.z), R1(NK_MAGE.dur * (1 + s.sumDur) * (lord ? 1.3 : 1)), 4, h.key);
           }
         } },
     ],
     ult: { name: '망자의 문', icon: 'gate', desc: '조준한 곳에 거대한 뼈의 문을 세움: 6초 동안 해골 전사 10구가 줄지어 쏟아져 나와 적에게 달려들고, 문이 닫히는 순간 모은 영혼을 모두 터뜨려 7m를 휩쓰는 영혼 폭발(영혼 하나당 +15%)' },
     // a soul for every death close by (the host counts them; the gauge reaches the player with its hero)
+    // ('영혼 착취' reaches further and sometimes reaps two)
     onNearKill(h, e) {
-      if ((h.res || 0) >= 10 || U.dist2(h.x, h.z, e.x, e.z) > NK_SOUL_R * NK_SOUL_R) return;
-      CL.gain(h, 1);
+      const L = cv(h, 'nkReap'), R = NK_SOUL_R + 4 * L;
+      if ((h.res || 0) >= 10 || U.dist2(h.x, h.z, e.x, e.z) > R * R) return;
+      CL.gain(h, L && Math.random() < 0.25 * L ? 2 : 1);
       G.Net.vis('nkSoul', R1(e.x), R1(e.z), h.key);
     },
     ultStart(h) {
@@ -186,6 +191,11 @@
     },
     look(h) { if (Math.random() < 0.5) G.FX.trail(h.x + U.rand(-0.8, 0.8), h.y + U.rand(0.3, 2.2), h.z + U.rand(-0.8, 0.8), 0x9fff6a, 0.45, 0.5, 2.2); },
   });
+  // (its two commons, '전사 소집' and '궁수 소집', live in upgrades.js)
+  cards('necro', [
+    UPD('nkReap', '영혼 착취', 'wisp', 'epic', 2, (l) => `영혼을 거두는 거리 <b>${12 + 4 * l}m</b>, 적이 쓰러질 때 <b>${25 * l}%</b> 확률로 영혼을 둘 거둠`, addStat('nkReap', 1)),
+    UPD('nkLord', '죽음의 군주', 'gate', 'legendary', 1, () => '영혼 <b>7개</b>로 해골 기사·마법사를 부르고(4개 소모), 그들이 <b>30%</b> 더 오래 머묾', addStat('nkLord', 1)),
+  ]);
 
   // ---- skeleton warriors: every machine walks them the same way, toward where the host points them ----
   const moveQ = [];
@@ -592,11 +602,15 @@
             n++;
             stun(t, GV_LIFT.t); // (tough ones shake it off sooner: enemies.js applyStatus)
           });
-          const k = 1 + Math.min(0.5, 0.1 * Math.max(0, n - 1));
-          G.Enemies.later(GV_LIFT.t, () => C.forEachTarget(x, z, r + 0.5, (t) => {
-            const [kx, kz] = outward(t, x, z);
-            C.damage(t, GV_LIFT.dmg * k * s.meteorMult * s.dmgMult, { kx, kz, knock: 4, source: 'skill', by: h });
-          }));
+          const k = 1 + Math.min(0.5, 0.1 * Math.max(0, n - 1)), id = sid(h, 3, a.q);
+          G.Enemies.later(GV_LIFT.t, () => {
+            C.forEachTarget(x, z, r + 0.5, (t) => {
+              const [kx, kz] = outward(t, x, z);
+              C.damage(t, GV_LIFT.dmg * k * s.meteorMult * s.dmgMult, { kx, kz, knock: 4, source: 'skill', by: h });
+            });
+            // '붕괴': where they came down, a small black hole opens for 3 s
+            if (cv(h, 'gvCollapse')) G.Net.vis('gvHole', id + 'h', x, z, 4, 3, 0, h.key);
+          });
         } },
     ],
     ult: { name: '사건의 지평선', icon: 'horizon', desc: '조준한 곳에 거대한 특이점을 엶: 3.5초 동안 9m 안의 모든 것을 빨아들이며 갈아 대고(보스·정예에겐 1.5배), 끝에 초신성으로 폭발해 10m를 날려 버림' },
@@ -609,10 +623,13 @@
       C.forEachTarget(h.x, h.z, 6, () => { n++; });
       h.press = Math.min(8, n);
     },
-    dealtK: (h) => 1 + 0.04 * (h.press || 0),
+    // ('압축 강화': more a head; it measured +98% with room for more heads as well, so only this)
+    dealtK: (h) => 1 + (0.04 + 0.01 * cv(h, 'gvPress')) * (h.press || 0),
+    // ('강한 인력': from further, harder)
     onHitK(h, t, dealt, crit, killed, o) {
       if (o.source !== 'bolt') return;
-      C.forEachTarget(t.x, t.z, 3, (q) => { if (q !== t) pullIn(q, t.x, t.z, 4.5); });
+      const L = cv(h, 'gvPull');
+      C.forEachTarget(t.x, t.z, 3 + L, (q) => { if (q !== t) pullIn(q, t.x, t.z, 4.5 * (1 + 0.3 * L)); });
     },
     fireMod: () => GV_SHOT,
     ultStart(h) {
@@ -649,6 +666,11 @@
     },
   });
   const GV_SHOT = { color: 0xd8a0ff };
+  cards('gravity', [
+    UPD('gvPress', '압축 강화', 'planet', 'common', 3, (l) => `압축이 6m 안의 적 하나당 피해 <b>+${4 + l}%</b> (최대 <b>+${(4 + l) * 8}%</b>)`, addStat('gvPress', 1)),
+    UPD('gvPull', '강한 인력', 'gravorb', 'epic', 2, (l) => `중력탄이 둘레 <b>${3 + l}m</b>의 적을 끌어오고, 중력탄·구체가 <b>${30 * l}%</b> 더 세게 당김`, addStat('gvPull', 1)),
+    UPD('gvCollapse', '붕괴', 'blackhole', 'legendary', 1, () => '부양 추락이 내리꽂힌 자리에 3초 동안 <b>작은 블랙홀</b>이 열림(4m, 끝에 폭발)', addStat('gvCollapse', 1)),
+  ]);
 
   // the gravity orb rolls out slowly along a straight line, so every machine has it in the same place
   // (how fast it rolls, how far past its body it pulls, how hard, how much it slows what it holds)
@@ -699,7 +721,7 @@
         // drag toward the orb (or a point just ahead of it), and slow whatever is in the well so the
         // pull wins over walking
         s.pull = 0.12;
-        const lx = s.px + Math.cos(s.a) * GORB.lead, lz = s.pz + Math.sin(s.a) * GORB.lead, f = GORB.pull + GORB.pullCh * s.ch;
+        const lx = s.px + Math.cos(s.a) * GORB.lead, lz = s.pz + Math.sin(s.a) * GORB.lead, f = (GORB.pull + GORB.pullCh * s.ch) * (1 + 0.3 * cv(o, 'gvPull'));
         C.forEachTarget(s.px, s.pz, R, (q) => { pullIn(q, lx, lz, f); if (GORB.slow > 0 && !q.isBoss) slow(q, GORB.slow, 0.25); });
       }
       s.tick -= dt;
@@ -840,8 +862,12 @@
     vines: 36, rush: 63, rushBleed: 11, grove: 4.5, quake: 63, bearArmor: 5, dealt: 0.95 });
   const DR_BEAR_S1 = { name: '할퀴기 돌진', icon: 'claw', desc: '조준한 쪽으로 7m 돌진하며 할퀴어 지나간 적에게 피해와 3초 출혈' };
   const DR_BEAR_S3 = { name: '대지 강타', icon: 'quake', desc: '땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적이 2.5초 동안 곰만 노리게 도발' };
-  // cards that only touch the thorn seeds (bolt speed, piercing, homing, ricochets): the bear's claws don't use them
-  const DR_PERSON_ONLY = ['velocity', 'pierce', 'seeker', 'ricochet'];
+  // cards that only touch the thorn seeds (piercing, homing, ricochets): the bear's claws don't use them
+  const DR_PERSON_ONLY = ['pierce', 'seeker', 'ricochet'];
+  // the druid's own cards ('야생의 가죽' toughens the bear, '뿌리 깊은 귀환' the change back,
+  // '자연의 화신' every change: half the wait, a little healing, a wider slam)
+  const slamR = (h) => DRS.slamR + (cv(h, 'drAvatar') ? 1.5 : 0);
+  const rootR = (h) => DRS.rootR + cv(h, 'drRoot');
   // the shift as it shows on the bar: what it turns into, and what that change does
   const DR_TO_BEAR = { name: '곰으로 변신', icon: 'paw', desc: '조준한 쪽으로 최대 6m 뛰어올라(공중에서 무적) 곰이 되어 내려찍음: 4m 안의 적에게 피해, 0.8초 기절, 밀쳐 냄' };
   const DR_TO_PERSON = { name: '사람으로 변신', icon: 'shift', desc: '곰이 잎사귀로 흩어지며 조준 반대쪽으로 5m 물러남: 떠난 자리에 덩굴이 솟아 4m 안의 적을 1.2초 묶고 피해, 자신과 그 자리 6m 안의 동료 체력 8% 회복' };
@@ -853,7 +879,7 @@
     basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
     // which form a card works for, shown on the card: the bolt-only cards are the person's alone;
     // everything else works for both (the three below do something different for the bear, so say so)
-    cardForm: (d) => (DR_PERSON_ONLY.includes(d.id) ? { t: '사람만', k: 'one' } : { t: '사람·곰 모두', k: 'both' }),
+    cardForm: (d) => d.form || (DR_PERSON_ONLY.includes(d.id) ? { t: '사람만', k: 'one' } : { t: '사람·곰 모두', k: 'both' }),
     cardAlt: {
       multishot: { desc: (l, h) => `한 번에 쏘는 탄 <b>+1</b> (지금 ${h ? h.stats.projCount : 2}발) · 곰: 발톱이 더 넓고 세짐` },
       enlarge: { desc: '탄 크기 <b>+25%</b>, 피해 <b>+6%</b> · 곰: 발톱이 조금 길어짐' },
@@ -886,9 +912,15 @@
     viewKey: (h) => h.form,
     rateK: (h) => (h.form === 1 ? 0.66 : 1),
     // everything the druid deals (seeds, claws, skills, the world tree) is trimmed a touch, on request
-    dealtK: () => DRS.dealt,
+    // ('야생의 가죽' sharpens the claws)
+    dealtK: (h, t, o) => DRS.dealt * (h.form === 1 && o.source === 'melee' ? 1 + 0.06 * cv(h, 'drHide') : 1),
     // the bear takes 25% less, and its armour counts as `bearArmor` more than the druid's own
-    takenK: (h) => (h.form === 1 ? (0.75 * (30 + h.stats.armor)) / (30 + h.stats.armor + DRS.bearArmor) : 1),
+    takenK: (h) => {
+      if (h.form !== 1) return 1;
+      const a = h.stats.armor, b = DRS.bearArmor + 3 * cv(h, 'drHide');
+      return (0.75 * (30 + a)) / (30 + a + b);
+    },
+    cdK: (h, i) => (i === 2 && cv(h, 'drAvatar') ? 0.5 : 1),
     onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },
     reset(h) { setForm(h, 0); },
     ultStart(h) {
@@ -957,6 +989,12 @@
     },
     look(h) { if (Math.random() < 0.5) G.FX.P.emit(h.x + U.rand(-1, 1), h.y + U.rand(1.5, 3), h.z + U.rand(-1, 1), U.rand(-0.5, 0.5), -U.rand(0.5, 1.5), U.rand(-0.5, 0.5), 1.2, 0.3, 0.05, 1.4, 2.8, 1.2, 1, 0.3, 0); },
   });
+  // (form: the tag the card shows, which form it works for)
+  cards('druid', [
+    Object.assign(UPD('drHide', '야생의 가죽', 'paw', 'common', 3, (l) => `곰일 때 방어력 <b>+${3 * l}</b>, 곰 발톱 피해 <b>+${6 * l}%</b>`, addStat('drHide', 1)), { form: { t: '곰만', k: 'one' } }),
+    Object.assign(UPD('drRoot', '뿌리 깊은 귀환', 'thorn', 'epic', 2, (l) => `사람으로 돌아올 때 덩굴이 <b>${4 + l}m</b>까지 솟아 <b>${(1.2 + 0.5 * l).toFixed(1)}초</b> 묶고, 회복이 <b>${8 + 4 * l}%</b>로 늘어남`, addStat('drRoot', 1)), { form: { t: '곰 → 사람 변신', k: 'one' } }),
+    Object.assign(UPD('drAvatar', '자연의 화신', 'worldtree', 'legendary', 1, () => '변신 대기시간 <b>절반</b>, 변신마다 체력 4% 회복, 곰 착지 범위 <b>+1.5m</b>', addStat('drAvatar', 1)), { form: { t: '사람·곰 모두', k: 'both' } }),
+  ]);
   // the form itself: every machine runs it (the caster and the host from the cast, the others from
   // the presence flag), so each plays the burst of leaves once
   function setForm(h, f) {
@@ -987,9 +1025,10 @@
     setForm(h, 1);
     if (shows(h)) vb(h, 'drLeap', R1(x0), R1(z0), R1(x1), R1(z1), R2(dur), h.key);
     if (!h.auth) return;
+    if (cv(h, 'drAvatar')) h.heal(s.maxHp * 0.04, true);
     G.Enemies.later(dur, () => {
       const st = DRS.stun + extra(s) * 0.6;
-      C.forEachTarget(x1, z1, DRS.slamR, (t) => {
+      C.forEachTarget(x1, z1, slamR(h), (t) => {
         const [kx, kz] = outward(t, x1, z1);
         C.damage(t, DRS.slam * s.dmgMult, { kx, kz, knock: 10, source: 'skill', by: h });
         stun(t, st);
@@ -1006,16 +1045,16 @@
       if (len > 0.3) { h.dashDir = { x: Math.cos(ang), z: Math.sin(ang) }; h.dashT = len / 46; }
       h.invuln = Math.max(h.invuln, 0.35);
     }
-    const x0 = a.x, z0 = a.z;
+    const x0 = a.x, z0 = a.z, L = cv(h, 'drRoot'), R = rootR(h);
     setForm(h, 0);
-    if (shows(h)) vb(h, 'drBloom', R1(x0), R1(z0), R1(DRS.rootR));
+    if (shows(h)) vb(h, 'drBloom', R1(x0), R1(z0), R1(R));
     if (!h.auth) return;
-    const rt = DRS.root + extra(s);
-    C.forEachTarget(x0, z0, DRS.rootR, (t) => {
+    const rt = DRS.root + extra(s) + 0.5 * L, heal = DRS.heal + 0.04 * L, self = cv(h, 'drAvatar') ? 0.04 : 0;
+    C.forEachTarget(x0, z0, R, (t) => {
       C.damage(t, DRS.vine * s.dmgMult, { source: 'skill', by: h });
       if (t.isBoss) slow(t, 0.5, rt); else if (t.rootFor) t.rootFor(rt);
     });
-    for (const o of HS.list) if (o.alive && (o === h || U.dist2(o.x, o.z, x0, z0) < DRS.healR * DRS.healR)) o.heal(o.stats.maxHp * DRS.heal, false, h);
+    for (const o of HS.list) if (o.alive && (o === h || U.dist2(o.x, o.z, x0, z0) < DRS.healR * DRS.healR)) o.heal(o.stats.maxHp * (heal + (o === h ? self : 0)), false, h);
   }
   function vineLine(h, a) {
     const s = h.stats, ang = a.ang, w = 2.4 * (0.85 + 0.15 * s.lanceWidth), x0 = h.x, z0 = h.z;
@@ -1090,13 +1129,14 @@
     dur = U.clamp(+dur || 0.45, 0.1, 1);
     const y0 = hy(x0, z0);
     G.FX.burst(x0, y0 + 0.6, z0, { count: 16, color: 0x9fe86a, intensity: 2.2, spread: 'up', speed: [3, 7], life: [0.3, 0.6], size: [0.35, 0.03] });
-    G.FX.telegraph({ shape: 'circle', x: x1, z: z1, r: DRS.slamR, dur, color: 0xd8b070, k: 1.4 });
+    const R = slamR(ownerOf(key));
+    G.FX.telegraph({ shape: 'circle', x: x1, z: z1, r: R, dur, color: 0xd8b070, k: 1.4 });
     G.Audio.play('roar');
     later(dur, () => {
       const y = hy(x1, z1);
-      G.FX.explosion(x1, y, z1, DRS.slamR * 0.8, 0xb89060, 0.4 * near(x1, z1));
+      G.FX.explosion(x1, y, z1, R * 0.8, 0xb89060, 0.4 * near(x1, z1));
       G.FX.gibs(x1, y + 0.4, z1, 0x6a5a48, 12, 0.3, 9);
-      G.FX.ring(x1, y + 0.3, z1, 0.5, DRS.slamR, 0.4, 0xffd890, 2.4);
+      G.FX.ring(x1, y + 0.3, z1, 0.5, R, 0.4, 0xffd890, 2.4);
       if (near(x1, z1) > 0.3) G.Audio.play('slam');
       if (mine(key)) G.Render.shake(0.4);
     });
@@ -1259,11 +1299,21 @@
     ],
     ult: { name: '삼연 일섬', icon: 'triple', desc: '눈에 보이지 않는 속도로 조준한 곳을 세 방향에서 가로지르며 벰(그동안 무적): 세 일섬이 한가운데서 별 모양으로 겹쳐 그 자리의 적은 세 번 모두 맞고, 마지막 일섬은 반드시 치명타. 칼을 거두는 순간 베인 적 모두에게 한 번 더 피해를 주고, 별 한가운데의 가장 강한 적에게는 반드시 치명타인 마무리 일격. 기세가 많을수록 강함' },
     dealtK: (h) => 1 + 0.025 * (h.res || 0),
-    // every third swing is the big one
-    swingMod(h) { h.combo = ((h.combo || 0) + 1) % 3; h.swingN = (h.swingN || 0) + 1; return h.combo === 0 ? BM_BIG : null; },
+    // every third swing is the big one ('검풍': and it throws a small wind blade, a real one from the
+    // host and a copy everywhere else)
+    swingMod(h) {
+      h.combo = ((h.combo || 0) + 1) % 3; h.swingN = (h.swingN || 0) + 1;
+      if (h.combo !== 0) return null;
+      if (cv(h, 'bmWind')) windBlade(h, h.x, h.z, Math.atan2(h.aimZ - h.z, h.aimX - h.x), h.res || 0, !h.auth, 0.5);
+      return BM_BIG;
+    },
+    // ('연속 발도': the draw comes back sooner, and skills build more momentum; '흔들림 없는 마음': it
+    // keeps longer before cooling)
+    cdK: (h, i) => (i === 1 ? 1 - 0.15 * cv(h, 'bmChain') : 1),
     onHitK(h, t, dealt, crit, killed, o) {
-      if (o.source === 'melee') { if (h.gainSwing !== h.swingN) { h.gainSwing = h.swingN; CL.gain(h, 1); h.calmT = 4; } }
-      else if (o.source === 'skill' && G.Game.time - (h.skGainT || 0) > 0.4) { h.skGainT = G.Game.time; CL.gain(h, 2); h.calmT = 4; }
+      const calm = 4 + cv(h, 'bmCalm');
+      if (o.source === 'melee') { if (h.gainSwing !== h.swingN) { h.gainSwing = h.swingN; CL.gain(h, 1); h.calmT = calm; } }
+      else if (o.source === 'skill' && G.Game.time - (h.skGainT || 0) > 0.4) { h.skGainT = G.Game.time; CL.gain(h, 2 + cv(h, 'bmChain')); h.calmT = calm; }
     },
     tick(h, dt) {
       h.calmT = (h.calmT || 0) - dt;
@@ -1278,10 +1328,11 @@
         const s = h.stats;
         G.Net.vis('bmParry', R1(h.x), R1(h.z), h.key);
         C.forEachTarget(h.x, h.z, 4.5, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, 80 * s.dmgMult, { kx, kz, knock: 10, source: 'skill', by: h }); stun(t, 1); });
-        CL.gain(h, 3); h.calmT = 4;
+        CL.gain(h, 3); h.calmT = 4 + cv(h, 'bmCalm');
         return true;
       }
-      if (h.res > 0) h.res = Math.floor(h.res / 2);
+      // a real hit halves it ('흔들림 없는 마음': takes 35%, then 20%)
+      if (h.res > 0) h.res = Math.floor(h.res * (0.5 + 0.15 * cv(h, 'bmCalm')));
       return false;
     },
     immune: (h) => h.ultT > 0,
@@ -1348,10 +1399,16 @@
     },
     look(h) { if (h.hideT > 0) return; if (Math.random() < 0.5) G.FX.trail(h.x + U.rand(-0.5, 0.5), h.y + U.rand(0.5, 2), h.z + U.rand(-0.5, 0.5), 0xffd8a0, 0.4, 0.4, 2.2); },
   });
-  function windBlade(h, x, z, ang, res, cos) {
+  cards('blademaster', [
+    UPD('bmCalm', '흔들림 없는 마음', 'parry', 'common', 2, (l) => `맞아도 기세가 절반 대신 <b>${50 - 15 * l}%</b>만 줄고, 기세가 식기 시작하는 시간 <b>+${l}초</b>`, addStat('bmCalm', 1)),
+    UPD('bmChain', '연속 발도', 'iai', 'epic', 2, (l) => `발도 대기시간 <b>-${15 * l}%</b>, 스킬로 벨 때 기세 <b>+${l}</b> 더`, addStat('bmChain', 1)),
+    UPD('bmWind', '검풍', 'windblade', 'legendary', 1, () => '세 번째 큰 베기마다 <b>작은 질풍참</b>이 날아감(질풍참 피해의 50%)', addStat('bmWind', 1)),
+  ]);
+  // (pw: how much of a full wind blade this is; '검풍''s small ones are half, and smaller)
+  function windBlade(h, x, z, ang, res, cos, pw = 1) {
     const s = h.stats, k = 1 + 0.03 * U.clamp(res, 0, 10);
-    G.Proj.spawnPlayer({ x: x + Math.cos(ang) * 0.9, z: z + Math.sin(ang) * 0.9, y: hy(x, z) + 1.2, angle: ang, speed: 32, life: 0.56, dmg: 32 * s.meteorMult * s.dmgMult * k,
-      size: 2.1 * s.meteorRadius * k, pierce: 99, color: 0xffe0b0, source: 'skill', by: h, cos, knock: 6 });
+    G.Proj.spawnPlayer({ x: x + Math.cos(ang) * 0.9, z: z + Math.sin(ang) * 0.9, y: hy(x, z) + 1.2, angle: ang, speed: 32, life: 0.56 * (pw < 1 ? 0.75 : 1), dmg: 32 * s.meteorMult * s.dmgMult * k * pw,
+      size: 2.1 * s.meteorRadius * k * (pw < 1 ? 0.7 : 1), pierce: 99, color: 0xffe0b0, source: pw < 1 ? 'melee' : 'skill', by: h, cos, knock: 6 });
   }
   V.bmDraw = (x0, z0, x1, z1, full, key) => {
     const a = Math.atan2(z1 - z0, x1 - x0), len = Math.max(0.5, U.dist(x0, z0, x1, z1)), y = hy(x0, z0) + 1.1;
@@ -1431,11 +1488,14 @@
     { name: '바람의 노래', color: 0x7ac8ff, desc: '이동 속도 +15%, 스킬 대기시간 20% 빨리 돎' },
   ];
   const SONG_AURA = [{ rate: 1.18 }, null, { move: 1.15, cd: 1.2 }], SYM_AURA = { rate: 1.18, move: 1.15, cd: 1.2 };
+  // two songs at once ('앙코르'): ENCORE[now][before]
+  const mergeAura = (a, b) => (!a ? b : !b ? a : { rate: (a.rate || 1) * (b.rate || 1), move: (a.move || 1) * (b.move || 1), cd: (a.cd || 1) * (b.cd || 1) });
+  const ENCORE = [0, 1, 2].map((a) => [0, 1, 2].map((b) => mergeAura(SONG_AURA[a], SONG_AURA[b])));
   const BD_R = 10, BELL_R = 6;
   const bdShot = SONGS.map((sg) => ({ color: sg.color }));
-  // within reach of a bard's song: near the bard, or near one of its bells
+  // within reach of a bard's song: near the bard ('울림' reaches further), or near one of its bells
   function inSong(o, h) {
-    const R = o.ultT > 0 ? 12 : BD_R;
+    const R = (o.ultT > 0 ? 12 : BD_R) + 2 * cv(o, 'bdRange');
     if (U.dist2(o.x, o.z, h.x, h.z) < R * R) return true;
     for (const s of CL.summons) if (s.kind === 'bell' && s.owner === o.key && !s.dead && U.dist2(s.x, s.z, h.x, h.z) < BELL_R * BELL_R) return true;
     return false;
@@ -1476,7 +1536,7 @@
       { name: '메아리 종', icon: 'bell', kind: 'place', cd: 12, range: 14, tap: 'feet', ring: (s) => 4.5 * s.meteorRadius,
         desc: '정한 자리에 6초 동안 울리는 종을 세움: 1.2초마다 울려 4.5m 안의 적에게 피해를 주고, 종 둘레 6m 안의 동료에게도 지금의 노래가 닿음. 종은 최대 2',
         up: '종 피해 <b>+40%</b>, 범위 <b>+15%</b>',
-        use(h, a) { const p = freeSpot(a.x, a.z, 0.6); if (shows(h)) vb(h, 'bdBell', sid(h, 3, a.q), R1(p.x), R1(p.z), R1(4.5 * h.stats.meteorRadius), 6, h.key); } },
+        use(h, a) { const p = freeSpot(a.x, a.z, 0.6); if (shows(h)) vb(h, 'bdBell', sid(h, 3, a.q), R1(p.x), R1(p.z), R1(4.5 * h.stats.meteorRadius), 6 + 2 * cv(h, 'bdBell'), h.key); } },
     ],
     ult: { name: '교향곡', icon: 'symphony', desc: '7초 동안 음표 여덟 개가 곁을 돌며 세 노래를 한꺼번에 부름(12m 안의 동료가 셋 모두 받음). 1.2초마다 크레센도가 터져 9m 안의 적에게 피해를 주고 밀쳐 내며, 마지막엔 가장 큰 화음이 11m를 휩씀' },
     castArgs(h, i, a) { if (i === 2) a.ch = (((h.song || 0) + 1) % 3) / 2; },
@@ -1484,14 +1544,17 @@
     applyFlags(h, f) { const sg = f & 3; if (sg <= 2 && sg !== h.song) { h.song = sg; if (h === G.Player) { G.UI.setHero(h); G.Touch.setHero(h); } } },
     viewKey: (h) => h.song || 0,
     fireMod: (h) => bdShot[h.song || 0],
-    // the songs reach every hero near (this bard included)
+    // the songs reach every hero near (this bard included); for a while after a change '앙코르' keeps
+    // the song before it going too
     aura(o, h) {
       if (!inSong(o, h)) return null;
-      return o.ultT > 0 ? SYM_AURA : SONG_AURA[o.song || 0];
+      if (o.ultT > 0) return SYM_AURA;
+      const sg = o.song || 0;
+      return o.encoreT > 0 && o.prevSong !== sg ? ENCORE[sg][o.prevSong || 0] : SONG_AURA[sg];
     },
-    // the healing song (and the symphony) mends whoever hears it, on the host
+    // the healing song (and the symphony, and an encore of it) mends whoever hears it, on the host
     tick(h, dt) {
-      if (h.song !== 1 && !(h.ultT > 0)) return;
+      if (h.song !== 1 && !(h.ultT > 0) && !(h.encoreT > 0 && h.prevSong === 1)) return;
       h.songT = (h.songT || 0) - dt;
       if (h.songT > 0) return;
       h.songT = 0.5;
@@ -1544,7 +1607,12 @@
     },
     look() {},
   });
-  const BD_VIEW = SONGS.map((sg, i) => ({ name: '노래 바꾸기 · 지금 ' + sg.name, desc: '지금: ' + sg.name + '(' + sg.desc + '). 누르면 ' + SONGS[(i + 1) % 3].name + '로 바꿔 부름' }));
+  cards('bard', [
+    UPD('bdRange', '울림', 'notes', 'common', 3, (l) => `노래가 <b>${10 + 2 * l}m</b>까지 닿음(교향곡은 ${12 + 2 * l}m)`, addStat('bdRange', 1)),
+    UPD('bdBell', '종소리 공명', 'bell', 'epic', 2, (l) => `함께 세울 수 있는 종 <b>${2 + l}개</b>, 종이 <b>${6 + 2 * l}초</b> 동안 울리고 피해 <b>+${50 * l}%</b>`, addStat('bdBell', 1)),
+    UPD('bdEncore', '앙코르', 'symphony', 'legendary', 1, () => '노래를 바꾼 뒤 4초 동안 <b>앞의 노래도 함께</b> 울림(두 효과 모두)', addStat('bdEncore', 1)),
+  ]);
+  const BD_VIEW =SONGS.map((sg, i) => ({ name: '노래 바꾸기 · 지금 ' + sg.name, desc: '지금: ' + sg.name + '(' + sg.desc + '). 누르면 ' + SONGS[(i + 1) % 3].name + '로 바꿔 부름' }));
   V.bdDiscord = (x, z, a, R) => {
     R = U.clamp(+R || 8, 2, 14);
     const y = hy(x, z) + 1.2;
@@ -1560,12 +1628,15 @@
     G.Audio.play('discord');
   };
   V.bdSong = (x, z, sg, key) => {
-    const s = SONGS[U.clamp(sg | 0, 0, 2)], y = hy(x, z);
-    G.FX.ring(x, y + 0.3, z, 0.5, BD_R, 0.6, s.color, 2.4);
+    sg = U.clamp(sg | 0, 0, 2);
+    const s = SONGS[sg], y = hy(x, z), h = ownerOf(key);
+    G.FX.ring(x, y + 0.3, z, 0.5, BD_R + 2 * cv(h, 'bdRange'), 0.6, s.color, 2.4);
     G.FX.burst(x, y + 1.6, z, { count: 22, color: s.color, intensity: 2.6, spread: 'up', speed: [2, 6], life: [0.4, 0.8], size: [0.4, 0.03], drag: 1.5 });
     G.Audio.play('chord');
-    const h = ownerOf(key);
-    if (h && h === G.Player) G.UI.toast(s.name + ' · ' + s.desc, 'good', 1.6);
+    // '앙코르': the song it changed from (the one before in the turn) keeps going for 4 s
+    const enc = cv(h, 'bdEncore');
+    if (h && enc) { h.prevSong = (sg + 2) % 3; h.encoreT = 4; }
+    if (h && h === G.Player) G.UI.toast(s.name + ' · ' + s.desc + (enc ? ' · 앙코르: ' + SONGS[(sg + 2) % 3].name + ' 4초' : ''), 'good', 1.6);
   };
   // the echo bell
   SUM.bell = {
@@ -1587,9 +1658,9 @@
       g.scale.setScalar(0.01);
       scene().add(g);
       s.ring = 0.6;
-      // one bard keeps two bells
+      // one bard keeps two bells ('종소리 공명' one more a level)
       const own = CL.summons.filter((q) => q.kind === 'bell' && q.owner === s.owner && !q.dead);
-      if (own.length >= 2) own[0].dead = true;
+      if (own.length >= 2 + cv(ownerOf(s.owner), 'bdBell')) own[0].dead = true;
       G.FX.ring(s.x, s.y + 0.2, s.z, 0.3, 2.5, 0.35, 0xff9ad8, 2.2);
       G.Audio.play('deploy');
     },
@@ -1608,7 +1679,7 @@
       if (near(s.x, s.z) > 0.3) G.Audio.play('bell');
       if (!G.auth()) return;
       const st = o.stats;
-      C.forEachTarget(s.x, s.z, s.r, (q) => C.damage(q, 10 * st.meteorMult * st.dmgMult, { canCrit: false, source: 'skill', by: o }));
+      C.forEachTarget(s.x, s.z, s.r, (q) => C.damage(q, 10 * (1 + 0.5 * cv(o, 'bdBell')) * st.meteorMult * st.dmgMult, { canCrit: false, source: 'skill', by: o }));
     },
     end(s) { dropAll(s); },
   };

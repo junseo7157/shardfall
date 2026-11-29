@@ -399,14 +399,14 @@ input:focus { border-color: var(--amber); }
 .c-medal .ico { --ia: var(--g); --ib: var(--paper); }
 .c-key { position: absolute; left: 22px; top: 92px; font: 800 15px/1 var(--font-title); color: var(--paper); text-shadow: 0 2px 0 var(--ink); }
 .c-new { position: absolute; right: 18px; top: 92px; font-size: 11px; font-weight: 700; color: var(--ink); background: var(--paper); padding: 1px 6px; border: 2px solid var(--ink); }
-.c-plate { position: absolute; left: 16px; right: 16px; top: 192px; bottom: 16px; padding: 8px 10px; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); }
+.c-plate { position: absolute; left: 16px; right: 16px; top: 186px; bottom: 16px; padding: 8px 10px; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); }
 .c-rarity { font-size: 12px; font-weight: 700; color: var(--gd); }
 .c-name { font: 800 19px/1.2 var(--font-title); margin: 1px 0 6px; }
-.c-desc { font-size: 13.5px; line-height: 1.45; color: #3a2f25; flex: 1; }
+.c-desc { font-size: 13.5px; line-height: 1.38; color: #3a2f25; flex: 1; }
 .c-desc b { color: var(--ink); }
 .c-level { font-size: 11.5px; color: #6b5c48; font-weight: 600; }
 /* which of a character's forms the card works for (the druid's person and bear): a tab on the plate's top edge */
-.c-form { position: absolute; left: 50%; top: 179px; transform: translateX(-50%); z-index: 2; white-space: nowrap; font-size: 11.5px; font-weight: 800; padding: 1px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #d6f0bf; color: #22361a; }
+.c-form { position: absolute; left: 50%; top: 173px; transform: translateX(-50%); z-index: 2; white-space: nowrap; font-size: 11.5px; font-weight: 800; padding: 1px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #d6f0bf; color: #22361a; }
 .c-form-one { background: #f6ddaa; color: #4a3410; }
 .c-arm { position: absolute; left: 16px; right: 16px; bottom: 6px; height: 4px; background: rgba(21, 17, 13, 0.6); overflow: hidden; }
 .c-arm div { height: 100%; width: 0; background: var(--paper); }
@@ -609,9 +609,11 @@ input:focus { border-color: var(--amber); }
   .menu-col .logo-wrap { width: 86vw; }
   .help-grid, #forge-list, #go-stats { grid-template-columns: minmax(0, 1fr); }
   .card { width: 200px; height: 310px; }
-  .c-plate { top: 172px; }
-  .c-form { top: 159px; }
-  .c-medal { top: 32px; width: 92px; height: 92px; margin-left: -46px; }
+  .c-plate { top: 146px; }
+  .c-form { top: 133px; }
+  .c-medal { top: 26px; width: 84px; height: 84px; margin-left: -42px; padding: 14px; }
+  .c-name { font-size: 17px; }
+  .c-desc { font-size: 12.5px; line-height: 1.32; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

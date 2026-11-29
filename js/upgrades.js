@@ -25,14 +25,19 @@
     D('vitality', '튼튼한 심장', 'heart', 'common', 8, () => '최대 체력 <b>+25</b>, 바로 25 회복', (s, l, h) => { s.maxHp += 25; if (h.auth) h.heal(25); }),
     D('magnet', '자석 반지', 'magnet', 'common', 4, () => '줍는 범위 <b>+35%</b>', (s) => { s.pickup *= 1.35; }),
     D('wisdom', '낡은 마법서', 'book', 'common', 5, () => '경험치 <b>+15%</b>', (s) => { s.xpMult += 0.15; }),
-    D('velocity', '바람 깃', 'arrow', 'common', 4, () => '탄속 <b>+20%</b>, 사거리 <b>+15%</b>', (s) => { s.projSpeed *= 1.2; s.projLife *= 1.15; }),
+    // ('바람 깃', bolt speed and range, is gone: measured, it made a clear 0.4% faster a level)
     D('enlarge', '굵은 결정', 'crystal', 'common', 4, () => '탄 크기 <b>+25%</b>, 피해 <b>+6%</b>', (s) => { s.projSize += 0.25; s.dmgMult += 0.06; }),
     D('armor', '덧댄 갑옷', 'shield', 'common', 5, () => '방어력 <b>+4</b>', (s) => { s.armor += 4; }),
+    D('firstaid', '응급 처치', 'cross', 'common', 3, (l) => `체력이 35% 아래로 떨어지면 최대 체력의 <b>${10 + 10 * l}%</b>를 바로 회복 (30초마다 한 번)`, (s) => { s.firstAid += 1; }),
+    D('opener', '첫 일격', 'target', 'common', 4, (l) => `체력이 90% 이상 남은 적에게 주는 피해 <b>+${12 * l}%</b>`, (s) => { s.opener += 0.12; }),
 
     // every extra bolt multiplies all damage and every on-hit effect, so it is an epic
     D('multishot', '세 갈래', 'trident', 'epic', 4, (l, h) => `한 번에 쏘는 탄 <b>+1</b> (지금 ${h ? h.stats.projCount : 1}발)`, (s) => { s.projCount += 1; }),
     D('pierce', '꿰뚫기', 'pierce', 'rare', 3, () => '탄이 적 <b>1명</b>을 더 뚫음', (s) => { s.pierce += 1; }),
-    D('executioner', '처형인', 'skull', 'rare', 4, () => '치명타 피해 <b>+40%</b>', (s) => { s.critMult += 0.4; }),
+    // (crit damage alone did little on a 6% crit chance: 1% a level; now it brings some chance too)
+    D('executioner', '처형인', 'skull', 'rare', 4, () => '치명타 확률 <b>+3%</b>, 치명타 피해 <b>+35%</b>', (s) => { s.crit += 0.03; s.critMult += 0.35; }),
+    D('resolve', '결의', 'shield', 'rare', 3, (l) => `체력이 50% 이하일 때 받는 피해 <b>-${10 * l}%</b>`, (s) => { s.resolve += 0.1; }),
+    D('barrier', '보호막 생성기', 'halo', 'rare', 3, (l) => `10초마다 피해 <b>${10 + 10 * l}</b>을 막는 보호막(5초)`, (s) => { s.barrier += 1; }),
     D('regen', '새싹', 'leaf', 'rare', 4, () => '초당 체력 <b>0.8</b> 회복', (s) => { s.regen += 0.8; }),
     // one only: a second made dashing nearly free
     D('windstep', '두 번 딛기', 'wind', 'rare', 1, () => '질주 <b>+1회</b>, 질주 대기 <b>-10%</b>', (s) => { s.dashCharges += 1; s.dashCd *= 0.9; }),
@@ -51,17 +56,22 @@
     D('volatile', '터지는 탄', 'burst', 'epic', 3, (l) => `<b>${12 + l * 8}%</b> 확률로 맞은 자리에서 폭발`, (s) => { s.explode += 1; }),
     D('ricochet', '튕기는 탄', 'ricochet', 'epic', 3, () => '탄이 다른 적에게 <b>1번</b> 더 튕김', (s) => { s.ricochet += 1; }),
     D('blades', '도는 칼날', 'blades', 'epic', 6, (l, h) => `몸 주위를 도는 칼날 <b>+1</b> (지금 ${h ? h.stats.blades : 0}개)`, (s) => { s.blades += 1; }),
+    // (the drones shot twice as hard as they used to: they were the weakest epic, 2.7% a level)
     D('drone', '작은 드론', 'drone', 'epic', 3, () => '스스로 쏘는 드론 <b>+1</b>', (s) => { s.drones += 1; }),
-    D('vampire', '흡혈', 'drop', 'epic', 3, () => '처치 때 <b>12%</b> 확률로 체력 3 회복', (s) => { s.lifestealKill += 0.12; }),
+    // (it was a 12% chance to heal 3 on a kill: next to nothing)
+    D('vampire', '흡혈', 'drop', 'epic', 3, (l) => `적을 처치할 때마다 체력 <b>${l}</b> 회복`, (s) => { s.killHeal += 1; }),
     D('berserk', '광기', 'axe', 'epic', 2, () => '잃은 체력만큼 피해 증가 (최대 <b>+50%</b>)', (s) => { s.berserk += 0.5; }),
-    D('blinknova', '착지 충격', 'blink', 'epic', 2, () => '질주가 끝난 자리에 <b>충격파</b>', (s) => { s.blinkNova += 1; }),
+    D('blinknova', '착지 충격', 'blink', 'epic', 2, (l) => `질주가 끝난 자리에 충격파: 4.5m 피해 <b>${40 * l}</b>, 1.5초 50% 둔화`, (s) => { s.blinkNova += 1; }),
+    D('corpse', '시체 폭발', 'burst', 'epic', 3, (l) => `적이 쓰러질 때 <b>${10 + 10 * l}%</b> 확률로 터져 3m 안의 적에게 피해 30`, (s) => { s.corpse += 1; }),
 
     D('starheart', '별의 심장', 'star', 'legendary', 1, () => '모든 피해 <b>+30%</b>, 최대 체력 <b>+50</b>', (s, l, h) => { s.dmgMult += 0.3; s.maxHp += 50; if (h.auth) h.heal(50); }),
     D('echo', '메아리', 'echo', 'legendary', 1, () => '<b>30%</b> 확률로 한 번 더 발사', (s) => { s.echo = 0.3; }),
     D('phoenix', '불사조 깃털', 'feather', 'legendary', 1, () => '쓰러지면 <b>한 번</b> 체력 60%로 일어남', (s) => { s.phoenix += 1; }),
     D('chrono', '느린 모래', 'hourglass', 'legendary', 1, () => '주변 7m 적과 적 탄 <b>35%</b> 느려짐', (s) => { s.chrono = 1; }),
+    // (its bolts were 35 and one card made a clear a third faster; 26 now)
     D('storm', '폭풍의 눈', 'storm', 'legendary', 1, () => '1.5초마다 주변 적 3명에게 <b>벼락</b>', (s) => { s.storm = 1; }),
     D('avatar', '파편 갑주', 'gem', 'legendary', 1, () => '궁극기 <b>+2초</b>, 궁극기 동안 <b>무적</b>', (s) => { s.avatar = 1; }),
+    D('starfall', '유성우', 'meteor', 'legendary', 1, () => '6초마다 적이 가장 많이 모인 곳에 유성 둘이 떨어짐(반지름 3m, 피해 40)', (s) => { s.starfall = 1; }),
 
     // a melee fighter's own cards, drawn in place of the bolt cards (UP.fits)
     D('sweep', '휩쓸기', 'sweep', 'epic', 4, () => '휘두르는 범위 <b>+25%</b>, 근접 피해 <b>+20%</b>', (s) => { s.sweep += 1; }),
@@ -81,10 +91,10 @@
   ];
   // basic-attack boosters (attack speed, bolt speed, more bolts, echoes, wider swings) come up far less
   // often than the other cards of their tier
-  const RARE_PICK = { rapid: 0.3, velocity: 0.3, multishot: 0.3, echo: 0.4, sweep: 0.3, flurry: 0.4 };
+  const RARE_PICK = { rapid: 0.3, multishot: 0.3, echo: 0.4, sweep: 0.3, flurry: 0.4 };
   for (const d of defs) d.w = RARE_PICK[d.id] || 1;
   // cards that only do something for bolts never reach a melee fighter, and the melee cards only reach them
-  const SHOT_ONLY = ['velocity', 'enlarge', 'multishot', 'pierce', 'seeker', 'ricochet', 'echo'];
+  const SHOT_ONLY = ['enlarge', 'multishot', 'pierce', 'seeker', 'ricochet', 'echo'];
   const MELEE_ONLY = ['sweep', 'reach', 'flurry'];
   const SUMMON_ONLY = ['sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom'];
   for (const d of defs) d.only = SHOT_ONLY.includes(d.id) ? 'shot' : MELEE_ONLY.includes(d.id) ? 'melee' : SUMMON_ONLY.includes(d.id) ? 'summon' : null;
@@ -109,10 +119,26 @@
     D('_score', '전리품', 'coins', 'common', 99, () => '점수 <b>+2,500</b>', (s, l, h) => { if (h.auth) G.Game.addScore(2500); }),
   ];
 
-  const CODES = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const ALL = defs.concat(FALLBACK);
-  const UP = (G.Upgrades = { defs, ALL, RARITY, byId: {}, byCode: {} });
-  ALL.forEach((d, i) => { d.code = CODES[i]; UP.byId[d.id] = d; UP.byCode[d.code] = d; });
+  // one character per card for the co-op pick string (presence carries it as it is): digits, both
+  // alphabets and the Latin letters after them, room for some 250 cards
+  let CODES = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (let c = 0xc0; c <= 0x17f; c++) if (c !== 0xd7 && c !== 0xf7) CODES += String.fromCharCode(c);
+  const UP = (G.Upgrades = { defs, ALL: [], RARITY, byId: {}, byCode: {}, D });
+  // the codes follow the order cards were made in (the general ones, then each character's as its
+  // class file adds them), the same on every machine
+  function index() {
+    UP.ALL = defs.concat(FALLBACK);
+    for (const k of Object.keys(UP.byId)) delete UP.byId[k];
+    for (const k of Object.keys(UP.byCode)) delete UP.byCode[k];
+    UP.ALL.forEach((d, i) => { d.code = CODES[i]; UP.byId[d.id] = d; UP.byCode[d.code] = d; });
+  }
+  index();
+  // a character's own cards, from its class file (which loads after this one): only it draws them,
+  // a little more often than a general card of the same tier
+  UP.addClassCards = function (cls, list) {
+    for (const d of list) { d.cls = cls; d.only = null; d.w = d.w || 1.5; defs.push(d); }
+    index();
+  };
 
   UP.level = (hero, id) => (hero.up.levels[id] || 0);
   // a melee fighter's basic attack is a swing (the druid counts as a shooter: it throws seeds until it turns bear)

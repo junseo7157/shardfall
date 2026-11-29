@@ -627,7 +627,9 @@
     if (h) {
       // the ultimate fills slowly: a kill is 0.5%, an elite 3%
       h.addUlt((e.elite ? 3 : 0.5) * h.stats.ultGain);
-      if (h.stats.lifestealKill > 0 && Math.random() < h.stats.lifestealKill) h.heal(3);
+      // '흡혈': a little health back for every kill; '시체 폭발': now and then the body bursts
+      if (h.stats.killHeal > 0) h.heal(h.stats.killHeal, true);
+      if (h.stats.corpse > 0 && Math.random() < 0.1 + 0.1 * h.stats.corpse) G.Combat.explodeAt(e.x, e.z, 3, 30 * h.stats.dmgMult, 0xd04848, 0.06, h);
     }
     if (Math.random() < 0.004) G.Pickups.dropMagnet(e.x, e.z);
     G.Classes.onKill(e);

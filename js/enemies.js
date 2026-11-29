@@ -570,7 +570,8 @@
       if (Math.random() < 0.35) G.FX.P.emit(e.x + U.rand(-0.3, 0.3), e.y + U.rand(0.3, e.h), e.z + U.rand(-0.3, 0.3), 0, U.rand(1, 2.5), 0, 0.4, 0.4, 0.05, 3, 1.2, 0.3, 1, 1, 0);
       if (e.burnTick <= 0) {
         e.burnTick = 0.5;
-        const d = e.burnDps * 0.5 * (e.lastBy ? e.lastBy.stats.dmgMult : 1);
+        // (the pyromancer's '뜨거운 불길' makes its fires hotter: burnK)
+        const d = e.burnDps * 0.5 * (e.lastBy ? e.lastBy.stats.dmgMult * (1 + (e.lastBy.stats.burnK || 0)) : 1);
         G.FX.dmgNumber(e.x, e.y + e.h, e.z, Math.round(d), 'burn');
         G.Game.stats.damage += d;
         if (e.hurt(d)) return;

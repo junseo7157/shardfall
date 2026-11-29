@@ -566,7 +566,7 @@
       const i = j + 1, sk = P.cls.skills[j], charging = P.charging && P.chgSlot === i, chan = P.chan === i;
       setCd(k, P.cd['s' + i], charging || chan);
       const bar = E.ab[k].charge;
-      if (bar) bar.style.width = (charging ? P.lanceCharge * 100 : chan ? (1 - P.chanT / (sk.max || 3)) * 100 : 0) + '%';
+      if (bar) bar.style.width = (charging ? P.lanceCharge * 100 : chan ? (1 - P.chanT / (sk.maxOf ? sk.maxOf(P) : sk.max || 3)) * 100 : 0) + '%';
     });
     const lm = E.ab.lmb;
     lm.el.classList.toggle('active', m.left && P.alive);
@@ -763,7 +763,7 @@
         <div class="c-medal">${G.Icons.svg(cardIcon(d, P))}</div>
         <div class="c-key">${i + 1}</div>
         ${fm ? `<div class="c-form c-form-${fm.k}">${fm.t}</div>` : ''}
-        <div class="c-plate"><div class="c-rarity">${UP.RARITY[d.rarity].kr}</div><div class="c-name">${UP.nameOf(d, P)}</div><div class="c-desc">${UP.descOf(d, lv + 1, P)}</div><div class="c-level">${lvTxt}</div></div>
+        <div class="c-plate"><div class="c-rarity">${UP.RARITY[d.rarity].kr}${d.cls ? ' · 고유' : ''}</div><div class="c-name">${UP.nameOf(d, P)}</div><div class="c-desc">${UP.descOf(d, lv + 1, P)}</div><div class="c-level">${lvTxt}</div></div>
         <div class="c-arm"><div></div></div>
       </div>`;
     }).join('');
