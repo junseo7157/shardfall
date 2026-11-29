@@ -33,8 +33,9 @@
   // the army: how many each raise brings up (one more with 5 souls), how many of each kind one
   // necromancer keeps, and how they fight. Raised skeletons strike as fast as their master shoots
   // (attack-speed cards) and set off its on-hit cards; the soul bolt itself is the weaker part.
-  // ('세 갈래' raises one more warrior per level as well as adding a bolt)
-  const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12 });
+  // (the necromancer's own card '해골 소집' raises one more warrior per level and lets two more stay;
+  // '세 갈래' only adds a soul bolt, as it does for everyone)
+  const NK =(CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12 });
   // With the souls full (10), the raise brings a champion as well, for 5 souls; one of each at a time.
   // The skeleton knight (S1) draws the monsters within `taunt` m (not bosses) and holds them with
   // hp = `hp` × its master's max health. It takes blows the way a hero does (stage and difficulty
@@ -71,7 +72,6 @@
     stats(s) { s.maxHp = 95; s.dmg = NK.dmg; s.fireRate = NK.rate; s.projSpeed = 24; s.projLife = 0.95; s.projSize = 1.05; s.homing += 0.6; s.pierce += 1; },
     // the cards that feed the army say so
     cardAlt: {
-      multishot: { desc: (l, h) => `영혼탄 <b>+1</b>발, 해골 일으키기로 일으키는 해골 전사 <b>+1</b>구 (지금 ${h ? h.stats.projCount : 1}발)` },
       rapid: { desc: '공격 속도 <b>+12%</b> (해골도 그만큼 빨리 벰)' },
       sumpower: { name: '뼈 단련', desc: '해골 피해 <b>+15%</b>' },
       sumhaste: { name: '죽음의 북소리', desc: '해골 공격 속도 <b>+15%</b>' },
@@ -81,11 +81,11 @@
     },
     skills: [
       { name: '해골 일으키기', icon: 'raise', kind: 'place', cd: 9, range: 14, ring: () => 2.2,
-        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'세 갈래\' 카드 하나당 하나 더). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골 전사는 최대 10. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 기사도 함께 일으킴: 14초 동안 7m 안의 적을 끌어당겨 맞서며(체력: 내 최대 체력의 3배, 방어력: 70 + 내 방어력) 대검으로 앞쪽을 넓게 베고, 방패 돌진(6초마다 떨어진 적에게 돌진해 길목의 적 1초 기절)과 대지 강타(8초마다 둘레의 적 기절, 자기 체력 회복)를 씀',
+        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'해골 소집\' 카드 하나당 하나 더). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골 전사는 최대 10. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 기사도 함께 일으킴: 14초 동안 7m 안의 적을 끌어당겨 맞서며(체력: 내 최대 체력의 3배, 방어력: 70 + 내 방어력) 대검으로 앞쪽을 넓게 베고, 방패 돌진(6초마다 떨어진 적에게 돌진해 길목의 적 1초 기절)과 대지 강타(8초마다 둘레의 적 기절, 자기 체력 회복)를 씀',
         up: '해골 피해 <b>+45%</b>, 유지 <b>+2초</b>',
         use(h, a) {
           if (!h.auth) return; // the host raises them (it counts the souls) and tells everyone
-          const s = h.stats, n = NK.warriors + ((h.res || 0) >= 5 ? 1 : 0) + Math.max(0, s.projCount - 1) + s.sumCount, dur = (10 + (s.lanceWidth - 1) * 10) * (1 + s.sumDur);
+          const s = h.stats, n = NK.warriors + ((h.res || 0) >= 5 ? 1 : 0) + s.nkRaise + s.sumCount, dur = (10 + (s.lanceWidth - 1) * 10) * (1 + s.sumDur);
           raiseSkels(h, sid(h, 1, a.q), a.x, a.z, n, dur, 0);
           // full of souls: five of them make a knight, in the middle of the raised
           if ((h.res || 0) >= NK_KNIGHT.need) {
@@ -329,7 +329,7 @@
       const o = ownerOf(s.owner);
       if (!s.ult && !s.minor) {
         const kind = skelKind(s), more = o ? 2 * (o.stats.sumCount || 0) : 0;
-        const max = kind === 'k' || kind === 'm' ? 1 : (kind === 'a' ? NK.archerMax : NK.warriorMax) + more;
+        const max = kind === 'k' || kind === 'm' ? 1 : (kind === 'a' ? NK.archerMax : NK.warriorMax + 2 * (o ? o.stats.nkRaise || 0 : 0)) + more;
         const own = CL.summons.filter((q) => q.kind === 'skel' && q.owner === s.owner && !q.ult && !q.minor && !q.dead && skelKind(q) === kind);
         if (own.length >= max) own[0].dead = true;
       }
