@@ -36,10 +36,8 @@
   // (the necromancer's own cards '전사 소집' and '궁수 소집' raise one more of their kind per level
   // and let two more stay; '세 갈래' only adds a soul bolt, as it does for everyone)
   const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12,
-    // bone armour: the shield and the burst, each a base plus so much per soul burnt. The burst was
-    // 20 + 4 a soul and made a fifth of the necromancer's early damage (the quickest early clear of
-    // all fifteen); it is a guard first, so 15 + 2.5 a soul now
-    armor: { shield: 25, shieldPer: 6, burst: 15, burstPer: 2.5 },
+    // bone armour: the shield and the burst, each a base plus so much per soul burnt
+    armor: { shield: 25, shieldPer: 6, burst: 20, burstPer: 4 },
     // the gate of the dead: its warriors' blows (× a warrior's) and the closing burst (+ so much per soul)
     gate: { k: 0.7, burst: 120, perSoul: 0.15 } });
   // With the souls full (10), the raise brings a champion as well, for 5 souls; one of each at a time.
@@ -57,6 +55,9 @@
   // what the summon cards and the skill cards do to every hit (knights and warriors follow the S1
   // card, archers and mages the S3 card)
   const sumK = (st) => st.dmgMult * (1 + st.sumDmg);
+  // the cards that build the army (the summon cards and its own two) come up less often for it
+  const NK_CARD_W = (CL.NK_CARD_W = {});
+  for (const id of ['nkraise', 'nkarcher', 'sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom']) NK_CARD_W[id] = 0.65;
   const knightHit = (st, base) => base * st.lanceMult * sumK(st);
   const mageHit = (st, base) => base * st.meteorMult * sumK(st);
   // one skeleton's blow (or arrow, or bolt)
@@ -72,7 +73,7 @@
   }
   def({
     id: 'necro', tier: 2, name: '강령술사', role: '해골 군단을 부리는 죽음의 마법사', emblem: 'skull', css: '#b8e06a', energy: 0x9fff6a, ultDur: 6.5,
-    resource: { max: 10, name: '영혼' }, summoner: true,
+    resource: { max: 10, name: '영혼' }, summoner: true, cardW: NK_CARD_W,
     trait: { name: '영혼 수확', desc: '12m 안에서 적이 쓰러질 때마다 영혼을 하나 거둡니다(최대 10). 뼈 갑옷과 망자의 문이 모은 영혼을 모두 써서 강해지고, 영혼이 가득하면 해골 일으키기는 해골 기사를, 해골 궁수는 해골 마법사를 함께 부릅니다(영혼 5개). 일으킨 해골은 내 공격 속도와 적중 효과(불씨·서리·번개 등) 카드를 그대로 받습니다.' },
     basic: { name: '영혼탄', icon: 'wisp', desc: '천천히 적을 따라가며 하나를 꿰뚫는 녹색 영혼', spread: 0.1, sfx: 'soul' },
     stats(s) { s.maxHp = 95; s.dmg = NK.dmg; s.fireRate = NK.rate; s.projSpeed = 24; s.projLife = 0.95; s.projSize = 1.05; s.homing += 0.6; s.pierce += 1; },
@@ -101,7 +102,7 @@
           }
         } },
       { name: '뼈 갑옷', icon: 'ribs', kind: 'self', cd: 12,
-        desc: '모은 영혼을 모두 태워 6초 동안 뼈 갑옷: 피해 25 + 영혼 하나당 6을 막음. 입는 순간 뼛조각이 터져 4.5m 안의 적에게 피해 15 + 영혼 하나당 2.5',
+        desc: '모은 영혼을 모두 태워 6초 동안 뼈 갑옷: 피해 25 + 영혼 하나당 6을 막음. 입는 순간 뼛조각이 터져 4.5m 안의 적에게 피해 20 + 영혼 하나당 4',
         up: '뼈 갑옷 대기시간 <b>-15%</b>, 지속 <b>+0.5초</b>',
         use(h) {
           if (shows(h)) vb(h, 'nkArmor', R1(h.x), R1(h.z), h.key);

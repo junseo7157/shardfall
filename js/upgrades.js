@@ -162,15 +162,16 @@
 
   UP.roll = function (hero, n = 3, opts = {}) {
     const tw = UP.tierWeights(hero, opts);
-    // cards that do nothing for this character (bolt speed for an axe) never come up
-    const off = (hero.cls && hero.cls.cardOff) || [];
+    // cards that do nothing for this character (bolt speed for an axe) never come up, and a
+    // character can make some of its cards come up less (cardW: id → weight)
+    const off = (hero.cls && hero.cls.cardOff) || [], cw = (hero.cls && hero.cls.cardW) || {};
     const pool = defs.filter((d) => UP.level(hero, d.id) < d.max && tw[d.rarity] > 0 && !off.includes(d.id) && UP.fits(hero, d));
     const out = [];
     while (out.length < n && pool.length) {
       // a tier with nothing left to give drops out and the others share its chance
       const tiers = ORDER.filter((r) => tw[r] > 0 && pool.some((d) => d.rarity === r));
       const r = U.weightedPick(tiers, (t) => tw[t]);
-      const d = U.weightedPick(pool.filter((c) => c.rarity === r), (c) => c.w * (UP.level(hero, c.id) > 0 ? 1.15 : 1));
+      const d = U.weightedPick(pool.filter((c) => c.rarity === r), (c) => c.w * (cw[c.id] != null ? cw[c.id] : 1) * (UP.level(hero, c.id) > 0 ? 1.15 : 1));
       out.push(d);
       pool.splice(pool.indexOf(d), 1);
     }
