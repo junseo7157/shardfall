@@ -98,8 +98,12 @@
   const MELEE_ONLY = ['sweep', 'reach', 'flurry'];
   const SUMMON_ONLY = ['sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom'];
   for (const d of defs) d.only = SHOT_ONLY.includes(d.id) ? 'shot' : MELEE_ONLY.includes(d.id) ? 'melee' : SUMMON_ONLY.includes(d.id) ? 'summon' : null;
+  // A character's own cards ('고유', these two and the ones its class file adds) come up far less
+  // than a general card of their tier. They started at 1.5 and 30% of hands held one; on request they
+  // are 0.3 now, about 7% of hands.
+  const CLASS_W = 0.3;
   const CLASS_ONLY = { nkraise: 'necro', nkarcher: 'necro' };
-  for (const d of defs) d.cls = CLASS_ONLY[d.id] || null;
+  for (const d of defs) { d.cls = CLASS_ONLY[d.id] || null; if (d.cls) d.w = CLASS_W; }
   // how a card reads in a melee fighter's hand (it does the same thing)
   const MELEE_WORD = {
     volatile: { name: '폭렬 일격', desc: (l) => `<b>${12 + l * 8}%</b> 확률로 맞은 적 자리에서 폭발` },
@@ -134,9 +138,10 @@
   }
   index();
   // a character's own cards, from its class file (which loads after this one): only it draws them,
-  // a little more often than a general card of the same tier
+  // and far less often than a general card of the same tier (CLASS_W)
+  UP.CLASS_W = CLASS_W;
   UP.addClassCards = function (cls, list) {
-    for (const d of list) { d.cls = cls; d.only = null; d.w = d.w || 1.5; defs.push(d); }
+    for (const d of list) { d.cls = cls; d.only = null; d.w = d.w || CLASS_W; defs.push(d); }
     index();
   };
 

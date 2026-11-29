@@ -57,10 +57,11 @@
   // what the summon cards and the skill cards do to every hit (knights and warriors follow the S1
   // card, archers and mages the S3 card)
   const sumK = (st) => st.dmgMult * (1 + st.sumDmg);
-  // the cards that build the army come up less often for it: the summon cards, its own two, and the
-  // two skill cards that make the raised harder and last longer
+  // the cards that build the army come up less often for it: the summon cards and the two skill cards
+  // that make the raised harder and last longer (its own two, '전사 소집' and '궁수 소집', are '고유'
+  // cards and already rarer than these: upgrades.js CLASS_W)
   const NK_CARD_W = (CL.NK_CARD_W = {});
-  for (const id of ['nkraise', 'nkarcher', 'sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom', 'lance', 'meteor']) NK_CARD_W[id] = 0.4;
+  for (const id of ['sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom', 'lance', 'meteor']) NK_CARD_W[id] = 0.4;
   const knightHit = (st, base) => base * st.lanceMult * sumK(st);
   const mageHit = (st, base) => base * st.meteorMult * sumK(st);
   // one skeleton's blow (or arrow, or bolt)
