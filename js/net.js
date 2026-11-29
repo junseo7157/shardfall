@@ -506,6 +506,21 @@
   // passes every presence on to everyone else. Each message is a whole presence, so a skipped
   // one costs nothing, just like the platform's presence.
   const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+  // How two players find a way to each other. STUN tells each one its public address, enough between
+  // most home networks. Where a network won't allow a direct link (strict NATs: mobile data, school,
+  // office and café Wi-Fi), the game goes through a TURN relay. PeerJS's own relay
+  // (eu-0 / us-0.turn.peerjs.com) stopped resolving in 2026-11. This one is the owner's free
+  // ExpressTURN account; a browser game has to ship the relay login like this, and its dashboard
+  // can swap it for a new one ('Refresh Credentials') if it is ever misused.
+  // ?relay forces the relay, to test it.
+  const ICE = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: ['turn:free.expressturn.com:3478', 'turn:free.expressturn.com:3478?transport=tcp'], username: '000000002111402822', credential: 'p/hgb8R0cBFInWG8fRy2aWuDabk=' },
+    ],
+  };
+  if (/[?&]relay\b/.test(location.search)) ICE.iceTransportPolicy = 'relay';
   function loadPeerJS() {
     const get = () => window.Peer || (window.peerjs && window.peerjs.Peer);
     if (get()) return Promise.resolve(get());
@@ -651,7 +666,7 @@
         const fail = (code) => { if (settled) return; settled = true; clearTimeout(giveUp); shut(); reject({ code }); };
         const giveUp = setTimeout(() => fail('network'), 15000);
         let peer;
-        try { peer = hub ? new Peer(hubId, { debug: 0 }) : new Peer({ debug: 0 }); } catch (e) { fail('unsupported'); return; }
+        try { peer = hub ? new Peer(hubId, { debug: 0, config: ICE }) : new Peer({ debug: 0, config: ICE }); } catch (e) { fail('unsupported'); return; }
         r.peer = peer;
         peer.on('open', (id) => {
           if (r.closed) return;

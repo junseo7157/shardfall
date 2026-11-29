@@ -315,7 +315,7 @@ const loadScript = (src) => new Promise((res, rej) => {
   s.onload = res; s.onerror = () => rej(new Error('스크립트를 받지 못함: ' + src));
   document.head.appendChild(s);
 });
-const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '48';
+const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '49';
 window.SF_BUILD = BUILD;
 // The friend link (GitHub Pages) may hand out a page the browser kept from an older build, and two
 // builds can't share a room. Read the live page first and move to the newest build if this isn't it
