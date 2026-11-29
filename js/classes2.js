@@ -30,23 +30,44 @@
   // 11. necromancer: the dead fight for it
   // ======================================================================
   const NK_SOUL_R = 12;
+  // the army: how many each raise brings up (one more with 5 souls), how many of each kind one
+  // necromancer keeps, and how they fight. Raised skeletons strike as fast as their master shoots
+  // (attack-speed cards) and set off its on-hit cards; the soul bolt itself is the weaker part.
+  // ('세 갈래' raises one more warrior per level as well as adding a bolt)
+  const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12 });
+  // one skeleton's blow (or arrow): the skill cards and the summon cards make it harder
+  const skelHit = (s, st) => (s.archer ? NK.arrow * st.meteorMult : NK.swingDmg * (s.ult ? 0.7 : st.lanceMult)) * st.dmgMult * (1 + st.sumDmg);
+  // raise skeletons of a kind (0 warrior, 2 archer) around a spot: the host decides, everyone sees them
+  function raiseSkels(h, base, x, z, n, dur, type) {
+    for (let k = 0; k < n; k++) {
+      const b = (k / n) * TAU + 0.5, p = freeSpot(x + Math.cos(b) * 1.2, z + Math.sin(b) * 1.2, 0.45);
+      G.Net.vis('nkSkel', base + '-' + k, R1(p.x), R1(p.z), R1(dur), type, h.key);
+    }
+  }
   def({
     id: 'necro', tier: 2, name: '강령술사', role: '해골 군단을 부리는 죽음의 마법사', emblem: 'skull', css: '#b8e06a', energy: 0x9fff6a, ultDur: 6.5,
-    resource: { max: 10, name: '영혼' },
-    trait: { name: '영혼 수확', desc: '12m 안에서 적이 쓰러질 때마다 영혼을 하나 거둡니다(최대 10). 뼈 갑옷과 망자의 문이 모은 영혼을 모두 써서 강해집니다.' },
+    resource: { max: 10, name: '영혼' }, summoner: true,
+    trait: { name: '영혼 수확', desc: '12m 안에서 적이 쓰러질 때마다 영혼을 하나 거둡니다(최대 10). 뼈 갑옷과 망자의 문이 모은 영혼을 모두 써서 강해집니다. 일으킨 해골은 내 공격 속도와 적중 효과(불씨·서리·번개 등) 카드를 그대로 받습니다.' },
     basic: { name: '영혼탄', icon: 'wisp', desc: '천천히 적을 따라가며 하나를 꿰뚫는 녹색 영혼', spread: 0.1, sfx: 'soul' },
-    stats(s) { s.maxHp = 95; s.dmg = 14; s.fireRate = 3.3; s.projSpeed = 24; s.projLife = 0.95; s.projSize = 1.05; s.homing += 0.6; s.pierce += 1; },
+    stats(s) { s.maxHp = 95; s.dmg = NK.dmg; s.fireRate = NK.rate; s.projSpeed = 24; s.projLife = 0.95; s.projSize = 1.05; s.homing += 0.6; s.pierce += 1; },
+    // the cards that feed the army say so
+    cardAlt: {
+      multishot: { desc: (l, h) => `영혼탄 <b>+1</b>발, 해골 일으키기로 일으키는 해골 전사 <b>+1</b>구 (지금 ${h ? h.stats.projCount : 1}발)` },
+      rapid: { desc: '공격 속도 <b>+12%</b> (해골도 그만큼 빨리 벰)' },
+      sumpower: { name: '뼈 단련', desc: '해골 피해 <b>+15%</b>' },
+      sumhaste: { name: '죽음의 북소리', desc: '해골 공격 속도 <b>+15%</b>' },
+      sumtime: { name: '긴 계약', desc: '해골 유지 시간 <b>+25%</b>' },
+      sumhorde: { name: '증원', desc: '한 번에 일으키는 해골 <b>+1</b>(전사·궁수 모두), 최대 수 <b>+2</b>' },
+      sumboom: { name: '마지막 선물', desc: '해골이 무너질 때 터져 3m 안의 적에게 피해(그 해골 한 방의 3배)' },
+    },
     skills: [
       { name: '해골 일으키기', icon: 'raise', kind: 'place', cd: 9, range: 14, ring: () => 2.2,
-        desc: '정한 자리의 땅을 갈라 해골 전사 둘을 일으킴(영혼이 5개 이상이면 셋). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골은 최대 6',
+        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'세 갈래\' 카드 하나당 하나 더). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골 전사는 최대 10',
         up: '해골 피해 <b>+45%</b>, 유지 <b>+2초</b>',
         use(h, a) {
           if (!h.auth) return; // the host raises them (it counts the souls) and tells everyone
-          const n = (h.res || 0) >= 5 ? 3 : 2, dur = 10 + (h.stats.lanceWidth - 1) * 10, base = sid(h, 1, a.q);
-          for (let k = 0; k < n; k++) {
-            const b = (k / n) * TAU + 0.5, p = freeSpot(a.x + Math.cos(b) * 1.2, a.z + Math.sin(b) * 1.2, 0.45);
-            G.Net.vis('nkSkel', base + '-' + k, R1(p.x), R1(p.z), R1(dur), 0, h.key);
-          }
+          const s = h.stats, n = NK.warriors + ((h.res || 0) >= 5 ? 1 : 0) + Math.max(0, s.projCount - 1) + s.sumCount, dur = (10 + (s.lanceWidth - 1) * 10) * (1 + s.sumDur);
+          raiseSkels(h, sid(h, 1, a.q), a.x, a.z, n, dur, 0);
         } },
       { name: '뼈 갑옷', icon: 'ribs', kind: 'self', cd: 12,
         desc: '모은 영혼을 모두 태워 6초 동안 뼈 갑옷: 피해 25 + 영혼 하나당 6을 막음. 입는 순간 뼛조각이 터져 4.5m 안의 적에게 피해(영혼 하나당 +4)',
@@ -59,22 +80,13 @@
           h.shieldHp = Math.max(h.shieldHp || 0, 25 + 6 * n); h.shieldT = 6 + extra(s);
           C.forEachTarget(h.x, h.z, 4.5, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, (20 + 4 * n) * s.dmgMult, { kx, kz, knock: 6, source: 'skill', by: h }); });
         } },
-      { name: '죽음의 손아귀', icon: 'grasp', kind: 'aim', cd: 10, range: 14, line: (ch, s) => ({ len: 14, w: 2.6 * s.meteorRadius }),
-        desc: '조준한 쪽 14m의 땅에서 망령의 손들이 솟아 적을 1.8초 붙잡고 생명을 빨아들임: 피해를 주고 그 15%만큼 회복(최대 25)',
-        up: '손아귀 피해 <b>+40%</b>, 폭 <b>+15%</b>',
+      { name: '해골 궁수', icon: 'skelbow', kind: 'place', cd: 12, range: 14, ring: () => 1.8,
+        desc: '정한 자리에 해골 궁수 둘을 일으킴(영혼이 5개 이상이면 셋). 12초 동안 그 자리에 서서 16m 안의 적에게 화살을 쏨. 해골 궁수는 최대 4',
+        up: '해골 궁수 피해 <b>+40%</b>, 유지 <b>+15%</b>',
         use(h, a) {
-          const s = h.stats, ang = a.ang, w = 2.6 * s.meteorRadius, x0 = h.x, z0 = h.z;
-          h.facing = ang;
-          if (shows(h)) vb(h, 'nkGrasp', sid(h, 3, a.q), R1(x0), R1(z0), R2(ang), R1(w), h.key);
           if (!h.auth) return;
-          G.Enemies.later(0.25, () => {
-            let got = 0;
-            C.line(x0, z0, ang, 14, w, (t) => {
-              got += C.damage(t, 50 * s.meteorMult * s.dmgMult, { source: 'skill', cls: 'burn', by: h });
-              if (t.isBoss) slow(t, 0.5, 1.8); else if (t.rootFor) t.rootFor(1.8);
-            });
-            if (got > 0 && h.alive) h.heal(Math.min(25, got * 0.15), false);
-          });
+          const s = h.stats, n = NK.archers + ((h.res || 0) >= 5 ? 1 : 0) + s.sumCount, dur = NK.archerDur * s.meteorRadius * (1 + s.sumDur);
+          raiseSkels(h, sid(h, 3, a.q), a.x, a.z, n, dur, 2);
         } },
     ],
     ult: { name: '망자의 문', icon: 'gate', desc: '조준한 곳에 거대한 뼈의 문을 세움: 6초 동안 해골 전사 10구가 줄지어 쏟아져 나와 적에게 달려들고, 문이 닫히는 순간 모은 영혼을 모두 터뜨려 7m를 휩쓰는 영혼 폭발(영혼 하나당 +15%)' },
@@ -161,8 +173,15 @@
       s.arm.position.set(0.28, 1.36, 0);
       body.add(s.arm);
       addM(s.arm, geo('skArm', () => new THREE.CylinderGeometry(0.04, 0.035, 0.58, 5).translate(0, -0.29, 0)), bone);
-      addM(s.arm, geo('skSword', () => new THREE.BoxGeometry(0.07, 0.85, 0.035).translate(0, -1.0, 0)), rust);
-      addM(s.arm, geo('skHilt', () => new THREE.BoxGeometry(0.22, 0.05, 0.06).translate(0, -0.6, 0)), rust);
+      if (s.archer) {
+        // a bent bow in hand and a quiver on the back
+        const wood = mat('skWood', () => std(0x6a4a30, { metalness: 0, roughness: 0.8 }));
+        addM(s.arm, geo('skBow', () => new THREE.TorusGeometry(0.42, 0.025, 4, 14, Math.PI * 0.9).rotateZ(Math.PI / 2 - Math.PI * 0.45).translate(0, -0.62, 0)), wood);
+        addM(body, geo('skQuiver', () => new THREE.CylinderGeometry(0.08, 0.07, 0.5, 6)), wood, 0.08, 1.25, -0.2).rotation.z = 0.35;
+      } else {
+        addM(s.arm, geo('skSword', () => new THREE.BoxGeometry(0.07, 0.85, 0.035).translate(0, -1.0, 0)), rust);
+        addM(s.arm, geo('skHilt', () => new THREE.BoxGeometry(0.22, 0.05, 0.06).translate(0, -0.6, 0)), rust);
+      }
       const arm2 = addM(body, geo('skArm', () => null), bone, -0.28, 1.36, 0);
       arm2.rotation.z = -0.15;
       s.y = hy(s.x, s.z);
@@ -175,19 +194,22 @@
       G.FX.gibs(s.x, s.y + 0.3, s.z, 0x5a4a3a, 6, 0.2, 5);
       G.FX.ring(s.x, s.y + 0.15, s.z, 0.3, 1.6, 0.35, 0x9fff6a, 2.2);
       if (near(s.x, s.z) > 0.3) G.Audio.play('boneRaise');
-      // one necromancer keeps six raised by its own hand (the gate's dead don't count)
+      // one necromancer keeps so many of each kind raised by its own hand (the gate's dead don't
+      // count): a new one crumbles the oldest
       if (!s.ult) {
-        const own = CL.summons.filter((q) => q.kind === 'skel' && q.owner === s.owner && !q.ult && !q.dead);
-        if (own.length >= 6) own[0].dead = true;
+        const o = ownerOf(s.owner), more = o ? 2 * (o.stats.sumCount || 0) : 0;
+        const own = CL.summons.filter((q) => q.kind === 'skel' && q.owner === s.owner && !q.ult && !q.dead && !!q.archer === !!s.archer);
+        if (own.length >= (s.archer ? NK.archerMax : NK.warriorMax) + more) own[0].dead = true;
       }
     },
     update(s, dt, t, o, idle) {
       const g = s.mesh, rise = Math.min(1, s.t / 0.45);
-      // the host points every skeleton at its nearest enemy, a few times a second (sent in batches)
+      // the host points every warrior at its nearest enemy, a few times a second (sent in batches);
+      // archers stand where they rose
       if (G.auth()) {
         if (moveQ.length && moveFrame !== G.Game.time) { G.Net.vis('nkMove', moveQ.splice(0)); moveFrame = G.Game.time; }
         s.rt -= dt;
-        if (s.rt <= 0) {
+        if (s.rt <= 0 && !s.archer) {
           s.rt = 0.5;
           const q = C.nearest(s.x, s.z, 16);
           if (q && U.dist2(q.x, q.z, s.tx, s.tz) > 1.2) moveQ.push(s.id, R1(q.x), R1(q.z));
@@ -195,7 +217,7 @@
       }
       // walk (after rising), stop at arm's length
       let moving = false;
-      if (rise >= 1) {
+      if (rise >= 1 && !s.archer) {
         const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz);
         if (d > 1.25) {
           const st = Math.min(d - 1.2, 6.5 * dt);
@@ -205,19 +227,29 @@
           moving = true;
         }
       }
-      // whoever is in reach (every machine looks, for the swing; the host deals it)
+      // whoever is in reach: arm's length for a warrior, 16 m for an archer (every machine looks, for
+      // the swing or the arrow; the host deals it)
       s.nearT -= dt;
-      if (s.nearT <= 0) { s.nearT = 0.2; s.near = C.nearest(s.x, s.z, 1.9); }
+      if (s.nearT <= 0) { s.nearT = 0.2; s.near = C.nearest(s.x, s.z, s.archer ? 16 : 1.9); }
       if (s.near && !s.near.alive) s.near = null;
       if (s.near && !moving) s.ang = U.dampAngle(s.ang, Math.atan2(s.near.z - s.z, s.near.x - s.x), 14, dt);
       s.atkCd -= dt;
       if (s.near && s.atkCd <= 0 && !idle && rise >= 1) {
-        s.atkCd = 0.75; s.atk = 0.3;
-        if (G.auth()) {
-          const st = o.stats, q = s.near;
-          C.damage(q, 14 * st.dmgMult * (s.ult ? 0.7 : st.lanceMult), { kx: q.x - s.x, kz: q.z - s.z, knock: 2.5, source: s.ult ? 'ult' : 'minion', by: o });
+        // raised ones keep their master's pace (attack-speed cards); the gate's dead keep their own.
+        // Every one of them takes the summon cards (damage, pace)
+        const st = o.stats, pace = (s.ult ? 1 : Math.max(0.2, st.fireRate / NK.rate)) * st.sumRate, q = s.near;
+        s.atk = 0.3;
+        if (s.archer) {
+          s.atkCd = NK.shot / pace;
+          const a = Math.atan2(q.z - s.z, q.x - s.x);
+          G.Proj.spawnPlayer({ x: s.x + Math.cos(a) * 0.5, z: s.z + Math.sin(a) * 0.5, y: s.y + 1.45, angle: a, speed: 34, life: 16 / 34 + 0.05,
+            dmg: skelHit(s, st), size: 0.75, homing: 0.6, procs: true, color: 0xc8ff8a, source: 'minion', by: o, cos: !G.auth() });
+          if (near(s.x, s.z) > 0.45) G.Audio.play('bow');
+        } else {
+          s.atkCd = NK.swing / pace;
+          if (G.auth()) C.damage(q, skelHit(s, st), { kx: q.x - s.x, kz: q.z - s.z, knock: 2.5, source: s.ult ? 'ult' : 'minion', procs: !s.ult, by: o });
+          if (near(s.x, s.z) > 0.45) G.Audio.play('boneHit');
         }
-        if (near(s.x, s.z) > 0.45) G.Audio.play('boneHit');
       }
       s.atk = Math.max(0, s.atk - dt);
       // pose
@@ -237,9 +269,20 @@
         G.FX.gibs(s.x, s.y + 1, s.z, 0xe8e2cc, 7, 0.16, 5);
         G.FX.burst(s.x, s.y + 1.2, s.z, { count: 8, color: 0x9fff6a, intensity: 2.2, spread: 'up', speed: [1, 3], life: [0.3, 0.6], size: [0.3, 0.02] });
       }
+      // '마지막 선물': it bursts as it crumbles
+      const o = ownerOf(s.owner);
+      if (o && o.stats.sumBoom && s.t > 0.5) {
+        G.FX.explosion(s.x, s.y, s.z, 3, 0x9fff6a, 0.08 * near(s.x, s.z));
+        if (near(s.x, s.z) > 0.4) G.Audio.play('explode');
+        if (G.auth()) C.forEachTarget(s.x, s.z, 3, (q) => { const [kx, kz] = outward(q, s.x, s.z); C.damage(q, 3 * skelHit(s, o.stats), { canCrit: false, kx, kz, knock: 6, source: 'explosion', by: o }); });
+      }
     },
   };
-  V.nkSkel = (id, x, z, dur, ult, key) => { CL.addSummon('skel', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, dur: U.clamp(+dur || 10, 1, 20), ult: !!ult }); };
+  // type: 0 a raised warrior, 1 one of the gate's dead, 2 an archer
+  V.nkSkel = (id, x, z, dur, type, key) => {
+    type = +type || 0;
+    CL.addSummon('skel', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, dur: U.clamp(+dur || 10, 1, 20), ult: type === 1, archer: type === 2 });
+  };
   V.nkMove = (list) => {
     if (!Array.isArray(list)) return;
     for (let i = 0; i + 2 < list.length; i += 3) {
@@ -264,41 +307,6 @@
     G.FX.burst(x, y + 1, z, { count: 20, color: 0xb8f07a, intensity: 2.4, spread: 'ring', speed: [4, 9], life: [0.2, 0.4], size: [0.35, 0.03] });
     G.Audio.play('boneRaise');
     if (mine(key)) G.Render.shake(0.2);
-  };
-  // the grasp: hands of the dead up through the ground along the line, holding fast, then sinking
-  SUM.grasp = {
-    make(s) {
-      const g = (s.mesh = new THREE.Group());
-      const m = mat('gpHand', () => new THREE.MeshBasicMaterial({ color: U.hdr(0x9fff6a, 1.4), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-      s.hands = [];
-      const n = 7, ca = Math.cos(s.a), sa = Math.sin(s.a);
-      for (let i = 0; i < n; i++) {
-        const d = 1.6 + (i / (n - 1)) * 12, off = (i % 2 ? 1 : -1) * U.rand(0.2, s.w * 0.35);
-        const hx = s.x + ca * d - sa * off, hz = s.z + sa * d + ca * off, hand = new THREE.Group();
-        hand.position.set(hx, hy(hx, hz) - 1.4, hz);
-        hand.rotation.y = Math.random() * TAU;
-        addM(hand, geo('gpPalm', () => new THREE.BoxGeometry(0.42, 0.5, 0.16).translate(0, 0.25, 0)), m, 0, 0, 0, false);
-        for (let f = 0; f < 4; f++) addM(hand, geo('gpFinger', () => new THREE.BoxGeometry(0.08, 0.5, 0.08).translate(0, 0.25, 0)), m, -0.15 + f * 0.1, 0.48, 0, false).rotation.x = -0.25;
-        addM(hand, geo('gpThumb', () => new THREE.BoxGeometry(0.08, 0.36, 0.08).translate(0, 0.18, 0)), m, 0.24, 0.2, 0, false).rotation.z = -0.7;
-        g.add(hand);
-        s.hands.push({ g: hand, y: hy(hx, hz), d: i * 0.025, x: hx, z: hz });
-      }
-      scene().add(g);
-      G.Audio.play('vine');
-    },
-    update(s) {
-      for (const hd of s.hands) {
-        const t = s.t - hd.d, up = U.easeOutBack(U.clamp(t / 0.25, 0, 1)), down = s.t > s.dur - 0.35 ? Math.max(0, (s.dur - s.t) / 0.35) : 1;
-        hd.g.position.y = hd.y - 1.4 + 1.5 * up * down;
-        hd.g.scale.setScalar(1.2 + 0.2 * Math.sin(s.t * 6 + hd.d * 40));
-        if (Math.random() < 0.1) G.FX.P.emit(hd.x, hd.y + 0.6, hd.z, 0, U.rand(1, 2), 0, 0.5, 0.35, 0.02, 1.4, 3, 1.2, 1, 0.3, 0);
-      }
-    },
-    end(s) { dropMesh(s); },
-  };
-  V.nkGrasp = (id, x, z, a, w, key) => {
-    CL.addSummon('grasp', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, a: +a || 0, w: U.clamp(+w || 2.6, 1, 6), dur: 2.1 });
-    G.FX.beam(+x || 0, hy(x, z) + 0.2, +z || 0, +a || 0, 14, U.clamp(+w || 2.6, 1, 6), 0x7adf4a, 0.5);
   };
   // the gate of the dead
   SUM.gate = {

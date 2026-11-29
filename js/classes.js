@@ -693,6 +693,8 @@
   // the rivet gun always fires a single rivet and never echoes: cards that add shots go to the turrets
   const ENG_GUN = { dmgK: 0.82, more: 0, noEcho: true };
   const ALSO_TURRET = (txt) => ({ desc: (l, h) => txt(h) });
+  // one turret shot: the engineer's damage, the turret skill card, the overclock and the summon cards
+  const turretShot = (st, oc) => st.dmg * st.dmgMult * ENG.turretK * st.lanceMult * (oc ? st.meteorMult : 1) * (1 + st.sumDmg);
   // the enemy the rivet gun hit last, while it is still the turrets' target (every machine knows it)
   const engTarget = (o) => {
     if (!(o.engMarkUntil > G.Game.time)) return null;
@@ -700,7 +702,7 @@
     return e && e.alive ? e : null;
   };
   def({
-    id: 'engineer', tier: 2, name: '기계공', role: '포탑과 장치로 전장을 짜는 기술자', emblem: 'gear', css: '#7fd6e0', energy: 0x6fe8ff, ultDur: 6, orb: false,
+    id: 'engineer', tier: 2, name: '기계공', role: '포탑과 장치로 전장을 짜는 기술자', emblem: 'gear', css: '#7fd6e0', energy: 0x6fe8ff, ultDur: 6, orb: false, summoner: true,
     trait: { name: '정밀 공학', desc: '포탑이 리벳건처럼 쏩니다: 내 공격 카드(공격 속도·관통·튕김·추적·불씨·서리·번개 등)를 포탑도 그대로 받고, 탄 수를 늘리는 카드(세 갈래·메아리)는 포탑에만 붙습니다. 리벳에 맞은 적은 3초 동안 표적이 되어 포탑이 먼저 노리고, 포탑 피해를 20% 더 받습니다. 포탑 6m 안의 동료는 공격 속도 +15%.' },
     basic: { name: '리벳건', icon: 'bolt', desc: '빠르게 연사하는 리벳. 맞힌 적을 포탑의 표적으로 지정함(직접 주는 피해는 약한 보조 무기)', spread: 0.1, sfx: 'rivet' },
     stats(s) { s.maxHp = 100; s.dmg = 10; s.fireRate = 4.4; s.projSpeed = 40; s.projLife = 0.6; s.projSize = 0.85; },
@@ -722,6 +724,12 @@
       ricochet: ALSO_TURRET(() => '리벳과 포탑 탄이 다른 적에게 <b>1번</b> 더 튕김'),
       seeker: ALSO_TURRET(() => '리벳과 포탑 탄이 가까운 적을 <b>따라감</b>'),
       echo: ALSO_TURRET(() => '포탑이 <b>30%</b> 확률로 한 번 더 발사'),
+      // the summon cards, in an engineer's words
+      sumpower: { name: '포탑 개조', desc: '포탑 피해 <b>+15%</b>' },
+      sumhaste: { name: '급속 장전', desc: '포탑 공격 속도 <b>+15%</b>' },
+      sumtime: { name: '내구 보강', desc: '포탑 유지 시간 <b>+25%</b>' },
+      sumhorde: { name: '추가 생산', desc: '함께 세워 둘 수 있는 포탑 <b>+1</b>' },
+      sumboom: { name: '자폭 장치', desc: '포탑이 사라질 때 터져 3m 안의 적에게 피해(그 포탑 한 발의 3배)' },
     },
     skills: [
       { name: '자동 포탑', icon: 'turret', kind: 'place', cd: 8, range: 10, tap: 'feet', ring: () => 1,
@@ -729,7 +737,7 @@
         up: '포탑 피해 <b>+45%</b>, 사거리 <b>+20%</b>',
         use(h, a) {
           const p = freeSpot(a.x, a.z, 0.8);
-          if (shows(h)) vb(h, 'enTurret', sid(h, 1, a.q), R1(p.x), R1(p.z), 14, h.key);
+          if (shows(h)) vb(h, 'enTurret', sid(h, 1, a.q), R1(p.x), R1(p.z), R1(14 * (1 + h.stats.sumDur)), h.key);
         } },
       { name: '지뢰 살포', icon: 'mine', kind: 'aim', cd: 10, line: () => ({ len: 7, w: 4.5 }),
         desc: '조준한 쪽으로 지뢰 5개를 흩뿌림. 적이 다가오면 터짐(반지름 3m), 20초 유지',
@@ -747,7 +755,7 @@
           if (!shows(h)) return;
           if (!CL.summons.some((q) => q.kind === 'turret' && q.owner === h.key && !q.dead)) {
             const p = freeSpot(h.x + Math.cos(h.facing) * 1.6, h.z + Math.sin(h.facing) * 1.6, 0.8);
-            vb(h, 'enTurret', sid(h, 3, a.q), R1(p.x), R1(p.z), 14, h.key);
+            vb(h, 'enTurret', sid(h, 3, a.q), R1(p.x), R1(p.z), R1(14 * (1 + h.stats.sumDur)), h.key);
           }
           vb(h, 'enOc', R1(6 * h.stats.meteorRadius), h.key);
         } },
@@ -1546,9 +1554,10 @@
       g.scale.setScalar(0.01);
       scene().add(g);
       s.cd = 0.5; s.ang = 0; s.tg = null; s.rt = 0;
-      // one engineer keeps two: a third retires the oldest
+      // one engineer keeps two ('추가 생산' adds more): one past that retires the oldest
+      const ow = HS.get(s.owner), cap = 2 + (ow ? ow.stats.sumCount || 0 : 0);
       const own = CL.summons.filter((q) => q.kind === 'turret' && q.owner === s.owner && !q.dead);
-      if (own.length >= 2) own[0].dead = true;
+      if (own.length >= cap) own[0].dead = true;
       G.FX.ring(s.x, s.y + 0.1, s.z, 0.3, 2, 0.35, 0x6fe8ff, 2.2);
       G.FX.burst(s.x, s.y + 0.5, s.z, { count: 14, color: 0x9ff4ff, intensity: 2.2, speed: [2, 5], life: [0.2, 0.4], size: [0.3, 0.02], spread: 'up' });
       G.Audio.play('deploy');
@@ -1569,10 +1578,10 @@
       // it shoots the way its engineer's rivet gun does: attack speed, extra bolts, piercing,
       // bouncing, seeking, echoes and every on-hit card (fire, frost, lightning, blasts) carry over.
       // Overclocked, it fires twice as fast and its shots burst where they land
-      s.cd = ENG.turretCd / Math.max(0.2, st.fireRate / ENG.rate) / (oc ? ENG.ocRate : 1);
+      s.cd = ENG.turretCd / Math.max(0.2, st.fireRate / ENG.rate) / (oc ? ENG.ocRate : 1) / st.sumRate;
       if (st.echo && Math.random() < st.echo) s.cd = Math.min(s.cd, 0.09);
       const a = s.ang, mx = s.x + Math.cos(a) * 1.0, mz = s.z + Math.sin(a) * 1.0, n = Math.max(1, st.projCount);
-      const dmg = st.dmg * st.dmgMult * ENG.turretK * st.lanceMult * (oc ? st.meteorMult : 1);
+      const dmg = turretShot(st, oc);
       for (let i = 0; i < n; i++) {
         G.Proj.spawnPlayer({ x: mx, z: mz, y: s.y + 1.0, angle: a + (i - (n - 1) / 2) * 0.1, speed: 46, life: range / 46 + 0.05, dmg,
           size: 0.7 * st.projSize * (oc ? 1.2 : 1), pierce: st.pierce, ricochet: st.ricochet, homing: st.homing, procs: true, boom: oc ? ENG.ocBoom * st.meteorRadius : 0,
@@ -1581,7 +1590,17 @@
       G.FX.burst(mx, s.y + 1.0, mz, { count: 3, color: 0x8ff4ff, intensity: 2.4, speed: [2, 5], life: [0.05, 0.12], size: [0.3, 0.02], dir: { x: Math.cos(a), y: 0, z: Math.sin(a) }, cone: 0.4 });
       if (near(s.x, s.z) > 0.55) G.Audio.play('turret');
     },
-    end(s) { dropMesh(s); G.FX.burst(s.x, s.y + 0.6, s.z, { count: 12, color: 0x9ff4ff, intensity: 2, speed: [2, 5], life: [0.2, 0.4], size: [0.3, 0.02] }); },
+    end(s) {
+      dropMesh(s);
+      G.FX.burst(s.x, s.y + 0.6, s.z, { count: 12, color: 0x9ff4ff, intensity: 2, speed: [2, 5], life: [0.2, 0.4], size: [0.3, 0.02] });
+      // '자폭 장치': it goes off as it shuts down
+      const o = HS.get(s.owner);
+      if (o && o.stats.sumBoom && s.t > 0.5) {
+        G.FX.explosion(s.x, s.y + 0.5, s.z, 3, 0x8ff4ff, 0.1 * near(s.x, s.z));
+        if (near(s.x, s.z) > 0.4) G.Audio.play('explode');
+        if (G.auth()) C.forEachTarget(s.x, s.z, 3, (q) => { const [kx, kz] = outward(q, s.x, s.z); C.damage(q, 3 * turretShot(o.stats, false), { canCrit: false, kx, kz, knock: 6, source: 'explosion', by: o }); });
+      }
+    },
   };
 
   SUM.titan = {

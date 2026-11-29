@@ -66,6 +66,13 @@
     D('sweep', '휩쓸기', 'sweep', 'epic', 4, () => '휘두르는 범위 <b>+25%</b>, 근접 피해 <b>+20%</b>', (s) => { s.sweep += 1; }),
     D('reach', '깊은 내딛기', 'reach', 'common', 4, () => '공격 거리 <b>+7%</b>, 피해 <b>+6%</b>', (s) => { s.reach += 0.07; s.dmgMult += 0.06; }),
     D('flurry', '연격', 'flurry', 'legendary', 1, () => '<b>30%</b> 확률로 한 번 더 휘두름', (s) => { s.echo = 0.3; }),
+
+    // a summoner's own (the necromancer's dead, the engineer's turrets): only they draw these (UP.fits)
+    D('sumpower', '소환수 단련', 'minion', 'common', 5, () => '소환수 피해 <b>+15%</b>', (s) => { s.sumDmg += 0.15; }),
+    D('sumhaste', '소환수 재촉', 'minionfast', 'rare', 4, () => '소환수 공격 속도 <b>+15%</b>', (s) => { s.sumRate *= 1.15; }),
+    D('sumtime', '긴 계약', 'miniontime', 'common', 3, () => '소환수 유지 시간 <b>+25%</b>', (s) => { s.sumDur += 0.25; }),
+    D('sumhorde', '증원', 'horde', 'epic', 2, () => '한 번에 부르는 소환수 <b>+1</b>, 최대 수 <b>+2</b>', (s) => { s.sumCount += 1; }),
+    D('sumboom', '마지막 선물', 'minionboom', 'legendary', 1, () => '소환수가 사라질 때 터져 3m 안의 적에게 피해(그 소환수 한 방의 3배)', (s) => { s.sumBoom = 1; }),
   ];
   // basic-attack boosters (attack speed, bolt speed, more bolts, echoes, wider swings) come up far less
   // often than the other cards of their tier
@@ -74,7 +81,8 @@
   // cards that only do something for bolts never reach a melee fighter, and the melee cards only reach them
   const SHOT_ONLY = ['velocity', 'enlarge', 'multishot', 'pierce', 'seeker', 'ricochet', 'echo'];
   const MELEE_ONLY = ['sweep', 'reach', 'flurry'];
-  for (const d of defs) d.only = SHOT_ONLY.includes(d.id) ? 'shot' : MELEE_ONLY.includes(d.id) ? 'melee' : null;
+  const SUMMON_ONLY = ['sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom'];
+  for (const d of defs) d.only = SHOT_ONLY.includes(d.id) ? 'shot' : MELEE_ONLY.includes(d.id) ? 'melee' : SUMMON_ONLY.includes(d.id) ? 'summon' : null;
   // how a card reads in a melee fighter's hand (it does the same thing)
   const MELEE_WORD = {
     volatile: { name: '폭렬 일격', desc: (l) => `<b>${12 + l * 8}%</b> 확률로 맞은 적 자리에서 폭발` },
@@ -102,7 +110,13 @@
   UP.level = (hero, id) => (hero.up.levels[id] || 0);
   // a melee fighter's basic attack is a swing (the druid counts as a shooter: it throws seeds until it turns bear)
   UP.melee = (h) => !!(h && h.cls && h.cls.basic && h.cls.basic.melee);
-  UP.fits = (h, d) => !d.only || (d.only === 'melee') === UP.melee(h);
+  // a summoner fights through what it calls up (cls.summoner: the necromancer, the engineer)
+  UP.summoner = (h) => !!(h && h.cls && h.cls.summoner);
+  UP.fits = (h, d) => {
+    if (!d.only) return true;
+    if (d.only === 'summon') return UP.summoner(h);
+    return (d.only === 'melee') === UP.melee(h);
+  };
   // a character can word a card its own way (the assassin stabs where others swing), and melee
   // fighters read a few cards as blows rather than bolts
   const altFor = (d, h) => {
