@@ -95,6 +95,12 @@
     };
     G.Events.on('net', tryJoin);
     tryJoin();
+    // a host whose page just moved to the new build: back to the co-op screen to open the room again
+    if (G.Net.afterUpdate && !G.Net.pendingCode) {
+      G.Net.afterUpdate = false;
+      G.Net.reason = '새 버전으로 바꿨어요. 방을 다시 만들어 주세요';
+      G.UI.show('coop');
+    }
   };
 
   // ---------------- small helpers ----------------

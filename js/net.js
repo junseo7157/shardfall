@@ -30,6 +30,11 @@
     N.diff = validDiff(G.Settings.diff);
     const m = /^#?([a-z0-9]{4,8})$/.exec(location.hash || '');
     N.pendingCode = m ? m[1] : '';
+    // a host whose page just moved to a new build (enterRoom) comes back to the co-op screen
+    if (/[?&]co=1\b/.test(location.search)) {
+      N.afterUpdate = true;
+      try { history.replaceState(null, '', location.href.replace(/[?&]co=1\b/, '')); } catch (e) { /* sandboxed */ }
+    }
     if (window.claude && typeof window.claude.use === 'function') {
       N.status = 'connecting';
       Promise.resolve(window.claude.use('room')).then((r) => {
@@ -67,6 +72,20 @@
   };
   const randomCode = () => Array.from({ length: 5 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('');
   const valid = (p) => p && p.kind === 'viewer' && p.presence && p.presence.g === PROTO;
+  // someone in the room on another build: they show up, but can't play with this one
+  const odd = (p, rl) => p && !p.isMe && p.presence && typeof p.presence.g === 'string' && p.presence.g !== PROTO && p.presence.rl === rl;
+
+  // The build this page runs (index.html), and the newest one on the friend-link site. A page left
+  // open from before an update can't share a room with the new one, so entering a room checks first.
+  const BUILD = String(window.SF_BUILD || '');
+  async function latestBuild() {
+    if (!N.p2p || !/\.github\.io$/.test(location.hostname)) return '';
+    try {
+      const live = await (await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' })).text();
+      const m = /String\(Date\.now\(\)\) : '(\d+)'/.exec(live);
+      return m ? m[1] : '';
+    } catch (e) { return ''; }
+  }
 
   N.createRoom = () => enterRoom(randomCode(), 'host');
   N.joinRoom = (code) => {
@@ -76,6 +95,15 @@
   };
   async function enterRoom(code, role, tries = 0) {
     if (!N.room) return false;
+    // an older page moves to the new build first: a guest comes back straight into this room, a
+    // host back to the co-op screen
+    const latest = tries ? '' : await latestBuild();
+    if (latest && BUILD && latest !== BUILD) {
+      N.reason = '새 버전이 나와서 새 버전으로 다시 여는 중이에요...';
+      G.Events.emit('net');
+      setTimeout(() => location.replace(location.pathname + '?v=' + latest + (role === 'guest' ? '#' + code : '&co=1')), 700);
+      return false;
+    }
     await N.leaveRoom(true);
     N.code = code; N.role = role; N.reason = ''; N.status = 'joining';
     N.phase = role === 'host' ? 'lobby' : 'none';
@@ -122,6 +150,9 @@
   function onPeers(ch) {
     N.peers = ch.peers || [];
     for (const p of N.peers) if (p.isMe && p.sameTab) N.me = p.peer;
+    // on another build: a host this guest can't play with, or a guest this host can't take
+    N.oddHost = N.role === 'guest' && !N.peers.some((p) => valid(p) && p.presence.rl === 'h') && N.peers.some((p) => odd(p, 'h'));
+    N.oddGuest = N.role === 'host' && N.peers.some((p) => odd(p, 'g'));
     if (N.role === 'host') hostRoster();
     else if (N.role === 'guest') {
       const hp = N.peers.find((p) => valid(p) && p.presence.rl === 'h');
@@ -187,7 +218,10 @@
   };
   N.waiting = function () {
     if (N.role !== 'guest') return '';
-    if (!N.hostSeen) return performance.now() - (N.joinAt || 0) > 7000 ? '방을 찾지 못했어요. 코드가 맞는지, 방장이 방을 열어 두었는지 확인해 주세요' : '방장을 찾는 중...';
+    if (!N.hostSeen) {
+      if (N.oddHost) return '방장과 게임 버전이 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요';
+      return performance.now() - (N.joinAt || 0) > 7000 ? '방을 찾지 못했어요. 코드가 맞는지, 방장이 방을 열어 두었는지 확인하고, 그래도 안 되면 둘 다 새로고침해 주세요' : '방장을 찾는 중...';
+    }
     if (N.me && !N.roster.includes(N.me)) {
       if (N.phase === 'play') return '게임이 진행 중이에요. 이번 판이 끝나면 들어갈 수 있어요';
       // the host's roster takes a moment to list a newcomer
@@ -481,7 +515,9 @@
     const STALE = 6000, RETRY = 2000, MAX_LINKS = 8, MAX_GUEST_MSG = 6000;
     const live = new Set();
     function open(name, hub) {
-      const hubId = 'shardfall-' + PROTO + '-' + String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+      // (the room's id no longer carries the build: a guest on another build still reaches the host
+      // and is told to refresh, rather than searching for a room that isn't there)
+      const hubId = 'shardfall-' + String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
       const r = { me: '', mine: {}, remote: new Map(), conns: new Map(), listeners: new Set(), connFns: new Set(), peer: null,
         dirty: true, frozen: null, delivered: null, timer: null, last: 0, closed: false, online: false, redialT: null, pendingLost: null };
       const setOnline = (v) => { if (r.online === v) return; r.online = v; for (const fn of r.connFns) fn(v); };

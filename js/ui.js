@@ -321,6 +321,7 @@
     const wait = N.waiting();
     if (N.reason) setStatus('lobby-status', N.reason, true);
     else if (!N.connected) setStatus('lobby-status', '연결이 잠시 끊겼어요. 다시 잇는 중...', true);
+    else if (host && N.oddGuest) setStatus('lobby-status', '버전이 다른 친구가 들어오려 해요. 그 친구에게 새로고침을 부탁해 주세요', true);
     else if (host && list.length < Gm.COOP_MIN) setStatus('lobby-status', '친구를 기다리는 중이에요 · 같이 하기는 2명부터 시작할 수 있어요');
     else if (host) setStatus('lobby-status', list.length + '명 모였어요. 준비되면 시작을 누르세요');
     else setStatus('lobby-status', wait || '방장이 시작하기를 기다리는 중', !!wait && !wait.endsWith('...'));

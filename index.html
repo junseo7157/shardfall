@@ -315,6 +315,22 @@ const loadScript = (src) => new Promise((res, rej) => {
   s.onload = res; s.onerror = () => rej(new Error('스크립트를 받지 못함: ' + src));
   document.head.appendChild(s);
 });
+const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '47';
+window.SF_BUILD = BUILD;
+// The friend link (GitHub Pages) may hand out a page the browser kept from an older build, and two
+// builds can't share a room. Read the live page first and move to the newest build if this isn't it
+// (the ?v= of a page that already moved stops it from moving twice).
+if (/\.github\.io$/.test(location.hostname)) {
+  try {
+    const live = await (await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' })).text();
+    const m = /String\(Date\.now\(\)\) : '(\d+)'/.exec(live);
+    if (m && m[1] !== BUILD && new URLSearchParams(location.search).get('v') !== m[1]) {
+      setStatus('새 버전으로 바꾸는 중');
+      location.replace(location.pathname + '?v=' + m[1] + location.hash);
+      await new Promise(() => {});
+    }
+  } catch (e) { /* offline or blocked: carry on with this one */ }
+}
 try {
   setStatus('3D 엔진 받는 중'); setProgress(0.05);
   const THREE = await import('three');
@@ -333,7 +349,6 @@ try {
     ShaderPass: sp.ShaderPass, OutputPass: op.OutputPass, mergeGeometries: bgu.mergeGeometries,
   };
   const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ui', 'touch', 'game'];
-  const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '46';
   for (let i = 0; i < files.length; i++) {
     setStatus('게임 데이터 받는 중 · ' + files[i]);
     await loadScript('js/' + files[i] + '.js?v=' + BUILD);
