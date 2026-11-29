@@ -827,19 +827,27 @@
   // ======================================================================
   // 13. druid: a person of the woods, or a great bear
   // ======================================================================
-  const DR_BEAR_S1 = { name: '할퀴기 돌진', icon: 'claw', desc: '조준한 쪽으로 7m 돌진하며 할퀴어 지나간 적에게 피해와 3초 출혈' };
-  const DR_BEAR_S3 = { name: '대지 강타', icon: 'quake', desc: '땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적이 2.5초 동안 곰만 노리게 도발' };
+  // The garden: what the person plants and the bear reaps. A thorn seed that hits plants a seed where
+  // it hit (one each `plantCd` s, none within `gap` m of another, `max` at a time: a new one takes the
+  // oldest). It sprouts after `sprout` s into a bramble that lasts `life` s, slowing what stands in it
+  // (`r` m, every `tick` s; `prick` would hurt them too). A bear's claws, charge or slam tear grown
+  // brambles open: each bursts for `burst` in `burstR` m, roots for `root` s and gives the bear `heal`
+  // of its health. (Pricking brambles made the person alone stronger than weaving into a bear: the
+  // garden sets up, the bear cashes in. Measured: a person alone clears as before, weaving ~20% faster.)
+  const DR = (CL.DR = { plantCd: 0.5, gap: 1.5, max: 8, sprout: 0.8, life: 10, r: 1.8, tick: 0.5, prick: 0, slow: 0.3, burstR: 3, burst: 40, root: 1, heal: 0.015 });
+  const DR_BEAR_S1 = { name: '할퀴기 돌진', icon: 'claw', desc: '조준한 쪽으로 7m 돌진하며 할퀴어 지나간 적에게 피해와 3초 출혈. 지나간 길의 가시 덤불을 모두 터뜨림' };
+  const DR_BEAR_S3 = { name: '대지 강타', icon: 'quake', desc: '땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적이 2.5초 동안 곰만 노리게 도발. 8m 안의 가시 덤불을 한꺼번에 터뜨림' };
   def({
-    id: 'druid', tier: 3, name: '드루이드', role: '사람과 곰을 오가는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
-    trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유하며, 곰일 때는 받는 피해가 25% 줄고 발톱으로 싸웁니다. 모습을 바꿀 때마다 3초 동안 이동 속도 +25%, 체력 5% 회복.' },
-    basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
+    id: 'druid', tier: 3, name: '드루이드', role: '가시 덤불을 기르고, 곰이 되어 터뜨리는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
+    trait: { name: '자연의 순환', desc: '사람일 때 가시 씨앗이 적을 맞히면 그 자리에 씨앗이 심겨 가시 덤불로 자랍니다(10초, 최대 8개): 덤불은 안의 적을 30% 느리게 합니다. 곰이 되어 덤불을 할퀴거나 짓밟으면 덤불이 터져 둘레 3m의 적에게 큰 피해와 1초 속박, 곰은 체력을 조금 되찾습니다. 곰일 때 받는 피해 25% 감소. 모습을 바꿀 때마다 3초 동안 이동 속도 +25%, 체력 5% 회복.' },
+    basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하고 그 자리에 씨앗을 심는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱(닿은 가시 덤불을 터뜨림)', spread: 0.14 },
     bear: { name: '곰 발톱', icon: 'claw', desc: '앞쪽을 넓게 할퀴어 밀쳐 내는 곰의 발톱', melee: { r: 3.3, arc: 2.2 }, knock: 7, sfx: 'swingHeavy', dmgK: 2.3, color: 0xe8c890 },
     basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
     stats(s) { s.maxHp = 115; s.armor += 1; s.dmg = 11; s.fireRate = 3.6; s.projSpeed = 30; s.projLife = 0.7; s.projCount = 2; s.projSize = 0.9; },
     skills: [
       { name: '가시 덩굴', icon: 'thorn', kind: 'aim', cd: 7, range: 14,
         line: (ch, s, h) => (h && h.form === 1 ? { len: 7, w: 2.8 } : { len: 14, w: 2.4 * (0.85 + 0.15 * s.lanceWidth) }),
-        desc: '사람: 조준한 쪽 14m에 가시 덩굴이 솟아 적을 1.8초 묶고 피해 · 곰(할퀴기 돌진): 조준한 쪽으로 7m 돌진하며 할퀴어 피해와 3초 출혈',
+        desc: '사람: 조준한 쪽 14m에 가시 덩굴이 솟아 적을 1.8초 묶고 피해, 덩굴 자리에 가시 덤불 셋이 곧바로 자람 · 곰(할퀴기 돌진): 조준한 쪽으로 7m 돌진하며 할퀴어 피해와 3초 출혈, 지나간 길의 덤불을 모두 터뜨림',
         up: '덩굴·돌진 피해 <b>+45%</b>, 크기 <b>+20%</b>',
         view: (h) => (h.form === 1 ? DR_BEAR_S1 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearRush(h, a); else vineLine(h, a); } },
@@ -848,12 +856,12 @@
         up: '변신 대기시간 <b>-15%</b>, 빨라지는 시간 <b>+0.5초</b>',
         use(h, a) { setForm(h, (a.ch || 0) >= 0.5 ? 1 : 0, true); } },
       { name: '치유의 숲', icon: 'grove', kind: 'self', cd: 13,
-        desc: '사람: 발밑에 6초 동안 치유의 숲(반지름 5m): 안의 동료는 초당 체력 6 회복, 적은 느려짐 · 곰(대지 강타): 땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적을 도발',
+        desc: '사람: 발밑에 6초 동안 치유의 숲(반지름 5m): 안의 동료는 초당 체력 6 회복, 적은 느려짐 · 곰(대지 강타): 땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적을 도발하고 8m 안의 덤불을 한꺼번에 터뜨림',
         up: '숲·강타 효과 <b>+40%</b>, 범위 <b>+15%</b>',
         view: (h) => (h.form === 1 ? DR_BEAR_S3 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearQuake(h, a); else grove(h, a); } },
     ],
-    ult: { name: '세계수 강림', icon: 'worldtree', desc: '그 자리에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고 매초 가시 뿌리 둘이 적을 꿰뚫음' },
+    ult: { name: '세계수 강림', icon: 'worldtree', desc: '그 자리에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해, 9m 안의 가시 덤불이 모두 터짐. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고 매초 가시 뿌리 둘이 적을 꿰뚫음' },
     // which form cast it travels with the cast (so the host runs the same one); the change carries the new form
     castArgs(h, i, a) { a.ch = i === 2 ? (h.form ? 0 : 1) : h.form ? 1 : 0; },
     flags: (h) => (h.form ? 1 : 0),
@@ -862,13 +870,28 @@
     rateK: (h) => (h.form === 1 ? 0.66 : 1),
     takenK: (h) => (h.form === 1 ? 0.75 : 1),
     moveK: (h) => (h.formT > 0 ? 1.25 : 1),
-    onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && h.form !== 1 && !killed) slow(t, 0.25, 1.2); },
-    reset(h) { setForm(h, 0, false); },
+    // a thorn seed that lands plants one where it hit (the host decides)
+    onHitK(h, t, dealt, crit, killed, o) {
+      if (o.source !== 'bolt' || h.form === 1) return;
+      if (!killed) slow(t, 0.25, 1.2);
+      plantSeed(h, t.x, t.z, false);
+    },
+    // the bear's claws tear open every grown bramble they sweep through
+    onSwing(h, x0, z0, r, a, half) {
+      if (h.form !== 1) return;
+      burstNear(h, (q) => {
+        const d2 = U.dist2(q.x, q.z, x0, z0);
+        return d2 < (r + 0.8) * (r + 0.8) && (d2 < 2.25 || Math.abs(U.angleDiff(a, Math.atan2(q.z - z0, q.x - x0))) <= half + 0.3);
+      });
+    },
+    reset(h) { setForm(h, 0, false); h.drPlantT = 0; },
     ultStart(h) {
       const s = h.stats, x = R1(h.x), z = R1(h.z);
       G.Net.vis('ultFx', 'druid', x, z, h.key);
       G.Net.vis('drTree', uid(h), x, z, 9, 8, h.key);
       C.forEachTarget(x, z, 9, (t) => { C.damage(t, 75 * s.dmgMult, { source: 'ult', by: h }); if (t.isBoss) slow(t, 0.5, 2); else if (t.rootFor) t.rootFor(2); });
+      // the roots heave up the whole garden around it
+      burstNear(h, (q) => U.dist2(q.x, q.z, x, z) < 81);
     },
     ultTick(h) { h.ultTick = 1; },
     model(h, add, M) {
@@ -951,10 +974,17 @@
     h.facing = ang;
     if (shows(h)) vb(h, 'drVines', R1(x0), R1(z0), R2(ang), R1(w));
     if (!h.auth) return;
-    G.Enemies.later(0.2, () => C.line(x0, z0, ang, 14, w, (t) => {
-      C.damage(t, 40 * s.lanceMult * s.dmgMult, { source: 'skill', by: h });
-      if (t.isBoss) slow(t, 0.5, 1.8); else if (t.rootFor) t.rootFor(1.8);
-    }));
+    G.Enemies.later(0.2, () => {
+      C.line(x0, z0, ang, 14, w, (t) => {
+        C.damage(t, 40 * s.lanceMult * s.dmgMult, { source: 'skill', by: h });
+        if (t.isBoss) slow(t, 0.5, 1.8); else if (t.rootFor) t.rootFor(1.8);
+      });
+      // three brambles spring up along the vines at once
+      for (const d of [4.5, 9, 13]) {
+        const px = x0 + Math.cos(ang) * d, pz = z0 + Math.sin(ang) * d;
+        if (G.World.isFree(px, pz, 0.4)) plantSeed(h, px, pz, true);
+      }
+    });
   }
   function bearRush(h, a) {
     const s = h.stats, ang = a.ang, x0 = h.x, z0 = h.z;
@@ -968,6 +998,9 @@
       C.damage(t, 70 * s.lanceMult * s.dmgMult, { kx: Math.cos(ang), kz: Math.sin(ang), knock: 8, source: 'skill', by: h });
       if (t.applyStatus) t.applyStatus('burn', 12 * s.lanceMult, 3);
     });
+    // and through every bramble on the way
+    const dx = Math.cos(ang), dz = Math.sin(ang);
+    burstNear(h, (q) => { const px = q.x - x0, pz = q.z - z0, p = px * dx + pz * dz; return p > -1 && p < len + 1.5 && Math.abs(px * dz - pz * dx) < 2; });
   }
   function grove(h) {
     const s = h.stats, r = 5 * s.meteorRadius, x = h.x, z = h.z;
@@ -985,7 +1018,112 @@
     C.forEachTarget(h.x, h.z, r, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, 70 * s.meteorMult * s.dmgMult, { kx, kz, knock: 8, source: 'skill', by: h }); stun(t, 1); });
     // everything near wants the bear now
     for (const e of G.Enemies.list) if (e.alive && !e.isBoss && U.dist2(e.x, e.z, h.x, h.z) < 64) { e.target = h; e.tgT = 2.5; }
+    // and the whole garden around it bursts at once
+    burstNear(h, (q) => U.dist2(q.x, q.z, h.x, h.z) < 64);
   }
+  // ---- the garden (the host plants and bursts; every machine grows and shows the brambles) ----
+  const ownBrambles = (h) => CL.summons.filter((q) => q.kind === 'bramble' && q.owner === h.key && !q.dead);
+  // force: the vines plant whatever the wait since the last seed
+  function plantSeed(h, x, z, force) {
+    if (!h.auth) return;
+    const now = G.Game.time;
+    if (!force && (h.drPlantT || 0) > now) return;
+    const own = ownBrambles(h);
+    for (const q of own) if (U.dist2(q.x, q.z, x, z) < DR.gap * DR.gap) return;
+    if (!force) h.drPlantT = now + DR.plantCd;
+    if (own.length >= DR.max) G.Net.vis('sumEnd', own[0].id, 0);
+    const p = freeSpot(x, z, 0.4);
+    G.Net.vis('drSeed', h.slot + '-b-' + (h.drSeedN = (h.drSeedN || 0) + 1), R1(p.x), R1(p.z), h.key, force ? 1 : 0);
+  }
+  // a grown bramble torn open: thorns burst out over everything around it
+  function burstBramble(h, q) {
+    if (q.dead || q.t < q.sprout) return false;
+    const s = h.stats;
+    G.Net.vis('sumEnd', q.id, 2);
+    C.forEachTarget(q.x, q.z, DR.burstR, (t) => {
+      const [kx, kz] = outward(t, q.x, q.z);
+      C.damage(t, DR.burst * s.dmgMult, { kx, kz, knock: 5, source: 'skill', by: h });
+      if (t.isBoss) slow(t, 0.5, DR.root); else if (t.rootFor) t.rootFor(DR.root);
+    });
+    h.heal(s.maxHp * DR.heal, true);
+    return true;
+  }
+  function burstNear(h, test) {
+    if (!h.auth) return 0;
+    let n = 0;
+    for (const q of ownBrambles(h)) if (test(q) && burstBramble(h, q)) n++;
+    return n;
+  }
+  SUM.bramble = {
+    make(s) {
+      const g = (s.mesh = new THREE.Group());
+      const thorn = mat('brThorn', () => std(0x6a4a2a, { metalness: 0, roughness: 0.85 }));
+      const moss = mat('brMoss', () => std(0x3a6a2a, { metalness: 0, roughness: 0.9 }));
+      const leafM = mat('brLeaf', () => std(0x5aa84a, { metalness: 0, roughness: 0.8, side: THREE.DoubleSide }));
+      addM(g, geo('brMound', () => new THREE.SphereGeometry(0.55, 9, 5, 0, TAU, 0, Math.PI / 2).scale(1, 0.45, 1)), moss, 0, 0, 0);
+      // a crown of thorns leaning outward, two sizes
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + s.seed, tilt = 0.45 + (i % 3) * 0.2;
+        const c = addM(g, geo('brSpike', () => new THREE.ConeGeometry(0.09, 0.95, 5).translate(0, 0.47, 0)), thorn, Math.cos(a) * 0.3, 0.08, Math.sin(a) * 0.3);
+        c.rotation.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt);
+        c.scale.setScalar(i % 2 ? 1.15 : 0.8);
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * TAU + s.seed + 0.4, l = addM(g, geo('brLeafG', () => new THREE.PlaneGeometry(0.36, 0.22)), leafM, Math.cos(a) * 0.46, 0.2, Math.sin(a) * 0.46, false);
+        l.rotation.set(-1.0, -a, 0);
+      }
+      s.core = addM(g, geo('brCore', () => new THREE.SphereGeometry(0.12, 8, 6)), mat('brSeed', () => glowM(0x9fe86a, 2.6)), 0, 0.28, 0, false);
+      // the ground it holds: a faint green ring as wide as the slowing
+      s.ring = addM(g, geo('brRing', () => new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2)),
+        mat('brRingM', () => new THREE.MeshBasicMaterial({ color: U.hdr(0x9fe86a, 1.5), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })), 0, 0.06, 0, false);
+      s.y = hy(s.x, s.z);
+      g.position.set(s.x, s.y, s.z);
+      g.scale.setScalar(0.01);
+      scene().add(g);
+      s.tick = DR.tick;
+      s.sprout = s.fast ? 0.25 : DR.sprout;
+      // the seed going in
+      G.FX.burst(s.x, s.y + 0.2, s.z, { count: 6, color: 0x9fe86a, intensity: 2, spread: 'up', speed: [1, 3], life: [0.2, 0.4], size: [0.25, 0.02] });
+      G.FX.gibs(s.x, s.y + 0.2, s.z, 0x5a4a32, 3, 0.12, 3);
+    },
+    update(s, dt, t, o, idle) {
+      const grown = s.t >= s.sprout;
+      // a glowing seed in the earth, then up it springs; it wilts in its last half second
+      const k = grown ? U.easeOutBack(Math.min(1, (s.t - s.sprout) / 0.35)) : 0.2 + 0.06 * Math.sin(t * 9);
+      const fade = s.t > s.dur - 0.5 ? Math.max(0.01, (s.dur - s.t) / 0.5) : 1, gs = Math.max(0.01, 1.25 * k * fade);
+      s.mesh.scale.setScalar(gs);
+      s.mesh.rotation.y += dt * 0.25;
+      s.ring.visible = grown;
+      s.ring.scale.setScalar((DR.r * Math.min(1, fade * 1.5)) / gs);
+      s.core.scale.setScalar(1 + Math.sin(t * 5 + s.seed) * 0.25);
+      if (grown && !s.up) {
+        s.up = true;
+        G.FX.burst(s.x, s.y + 0.4, s.z, { count: 10, color: 0x7adf4a, intensity: 2, spread: 'up', speed: [2, 5], life: [0.25, 0.5], size: [0.3, 0.03] });
+      }
+      if (!G.auth() || !grown || idle) return;
+      s.tick -= dt;
+      if (s.tick > 0) return;
+      s.tick = DR.tick;
+      const st = o.stats;
+      C.forEachTarget(s.x, s.z, DR.r, (q) => { if (DR.prick > 0) C.damage(q, DR.prick * st.dmgMult, { canCrit: false, source: 'zone', by: o }); slow(q, DR.slow, 0.7); });
+    },
+    end(s) {
+      dropMesh(s);
+      const y = s.y;
+      if (s.endFx === 2) {
+        // torn open: thorns fly out in a ring, leaves and earth go up
+        G.FX.burst(s.x, y + 0.6, s.z, { count: 26, color: 0x9fe86a, intensity: 2.6, spread: 'ring', speed: [5, 11], life: [0.25, 0.5], size: [0.4, 0.04] });
+        G.FX.burst(s.x, y + 0.5, s.z, { count: 10, color: 0xe8c890, intensity: 2.2, spread: 'up', speed: [3, 7], life: [0.3, 0.6], size: [0.3, 0.03] });
+        G.FX.gibs(s.x, y + 0.5, s.z, 0x6a4a2a, 10, 0.16, 9);
+        G.FX.ring(s.x, y + 0.2, s.z, 0.4, DR.burstR, 0.35, 0xb8f07a, 2.6);
+        if (near(s.x, s.z) > 0.3) G.Audio.play('vine');
+      } else if (s.t > s.sprout) G.FX.burst(s.x, y + 0.4, s.z, { count: 6, color: 0x6a5a3a, intensity: 1.4, spread: 'up', speed: [1, 2], life: [0.3, 0.5], size: [0.3, 0.02] });
+    },
+  };
+  // fast: the vines' brambles spring up at once
+  V.drSeed = (id, x, z, key, fast) => {
+    CL.addSummon('bramble', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, dur: DR.life, fast: !!+fast, seed: Math.random() * TAU });
+  };
   V.drVines = (x, z, a, w) => {
     w = U.clamp(+w || 2.4, 1, 6);
     G.FX.telegraph({ shape: 'rect', x, z, angle: a, length: 14, width: w, dur: 0.2, color: 0x7adf4a, k: 1.6 });

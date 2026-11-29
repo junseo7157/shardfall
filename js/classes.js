@@ -1412,6 +1412,8 @@
       const dx = t.x - x0, dz = t.z - z0, d = Math.hypot(dx, dz) || 1;
       C.damage(t, dmg, { kx: dx / d, kz: dz / d, knock: kn, source: 'melee', procs: true, by: h, crit: sure });
     });
+    // what else the sweep touches (the druid's bear tears through its brambles)
+    if (h.cls.onSwing) h.cls.onSwing(h, x0, z0, r, a, half);
   };
   function swingFx(h, a, r, half, side, color, thrust) {
     const y = h.y + 1.05, n = 14, c = tmpC.set(color);
