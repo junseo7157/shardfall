@@ -197,7 +197,7 @@
     static baseStats() {
       return {
         maxHp: 100, regen: 0, armor: 0, speed: 7.4, dmg: 13, dmgMult: 1, fireRate: 4.6, projSpeed: 34, projLife: 0.72, projSize: 1,
-        projCount: 1, pierce: 0, crit: 0.06, critMult: 2, dashCharges: 1, dashCd: 1.5, pickup: 3.2, xpMult: 1, cdMult: 1,
+        projCount: 1, pierce: 0, crit: 0.06, critMult: 2, dashCharges: 1, dashCd: 2.0, pickup: 3.2, xpMult: 1, cdMult: 1,
         lifestealKill: 0, burn: 0, frost: 0, chain: 0, explode: 0, homing: 0, ricochet: 0, blades: 0, drones: 0, thorns: 0,
         hunter: 0, berserk: 0, blinkNova: 0, meteorMult: 1, meteorRadius: 1, novaCdMult: 1, freezeDur: 1.3, lanceMult: 1,
         lanceWidth: 1, ultGain: 1, echo: 0, phoenix: 0, chrono: 0, storm: 0, avatar: 0, luck: 0, rerolls: 2, startBonus: 0,

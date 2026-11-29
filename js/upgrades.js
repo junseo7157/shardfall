@@ -34,7 +34,8 @@
     D('pierce', '꿰뚫기', 'pierce', 'rare', 3, () => '탄이 적 <b>1명</b>을 더 뚫음', (s) => { s.pierce += 1; }),
     D('executioner', '처형인', 'skull', 'rare', 4, () => '치명타 피해 <b>+40%</b>', (s) => { s.critMult += 0.4; }),
     D('regen', '새싹', 'leaf', 'rare', 4, () => '초당 체력 <b>0.8</b> 회복', (s) => { s.regen += 0.8; }),
-    D('windstep', '두 번 딛기', 'wind', 'rare', 2, () => '질주 <b>+1회</b>, 질주 대기 <b>-10%</b>', (s) => { s.dashCharges += 1; s.dashCd *= 0.9; }),
+    // one only: a second made dashing nearly free
+    D('windstep', '두 번 딛기', 'wind', 'rare', 1, () => '질주 <b>+1회</b>, 질주 대기 <b>-10%</b>', (s) => { s.dashCharges += 1; s.dashCd *= 0.9; }),
     D('arcane', '룬 새김', 'rune', 'rare', 4, () => '스킬 대기시간 <b>-10%</b>', (s) => { s.cdMult *= 0.9; }),
     D('ignite', '불씨', 'flame', 'rare', 4, (l) => `맞은 적이 3초 동안 불탐 (초당 <b>${4 + l * 4}</b>)`, (s) => { s.burn += 1; }),
     D('frost', '서리', 'snow', 'rare', 3, (l) => `<b>${20 + l * 10}%</b> 확률로 2초간 40% 둔화`, (s) => { s.frost += 1; }),
