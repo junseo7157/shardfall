@@ -231,8 +231,9 @@
     }
     if (N.me && !N.roster.includes(N.me)) {
       if (N.phase === 'play') return '게임이 진행 중이에요. 이번 판이 끝나면 들어갈 수 있어요';
-      // the host's roster takes a moment to list a newcomer
-      return performance.now() - (N.hostSeenAt || 0) < 3000 ? '방에 들어가는 중...' : '방이 가득 찼어요 (최대 4명)';
+      // the host's roster takes a moment to list a newcomer (longer through the relay: about 0.4 s
+      // each way, so it gets 8 s before the room is called full)
+      return performance.now() - (N.hostSeenAt || 0) < 8000 ? '방에 들어가는 중...' : '방이 가득 찼어요 (최대 4명)';
     }
     return '';
   };
