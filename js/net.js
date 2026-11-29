@@ -9,7 +9,7 @@
 // ============================================================
 (() => {
   const G = window.G, U = G.U;
-  const PROTO = 'sf24', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  const PROTO = 'sf25', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
   // positions travel as 12 bits: ±81.9 m in 4 cm steps, enough for the widest (4-player) island
   const POS_O = 81.9, POS_K = 25;
   const enc = new TextEncoder();
@@ -238,7 +238,9 @@
     const h = G.FX.telegraph(o);
     if (N.mode !== 'host') return h;
     const id = (N.teleId = (N.teleId + 1) % 100000);
-    pushEv(['t', id, { s: o.shape === 'rect' ? 1 : 0, x: U.r1(o.x), z: U.r1(o.z), r: U.r1(o.r || 0), a: U.r2(o.angle || 0), l: U.r1(o.length || 0), w: U.r1(o.width || 0), d: U.r2(o.dur || 1), c: o.color == null ? 0xff3344 : o.color, h: o.hold ? 1 : 0, k: o.k || 0 }], true);
+    const fan = o.shape === 'fan';
+    pushEv(['t', id, { s: o.shape === 'rect' ? 1 : fan ? 2 : 0, x: U.r1(o.x), z: U.r1(o.z), r: U.r1(o.r || 0), a: U.r2(o.angle || 0), l: U.r1(o.length || 0), w: U.r1(o.width || 0), d: U.r2(o.dur || 1), c: o.color == null ? 0xff3344 : o.color, h: o.hold ? 1 : 0, k: o.k || 0,
+      q: fan ? U.r2(o.arc || 0) : 0, v: fan ? o.sweep || 0 : 0, g: fan ? U.r2(o.lag || 0) : 0 }], true);
     return { kill() { h.kill(); pushEv(['k', id], true); }, set: (x, z) => h.set(x, z), get progress() { return h.progress; } };
   };
 
@@ -261,7 +263,8 @@
       G.Vis[name](...e.slice(i + 1).map((q) => cleanVal(q)));
     } else if (type === 't') {
       const o = cleanVal(e[3]);
-      const h = G.FX.telegraph({ shape: o.s ? 'rect' : 'circle', x: o.x, z: o.z, r: U.clamp(o.r, 0, 40), angle: o.a, length: U.clamp(o.l, 0, 80), width: U.clamp(o.w, 0, 20), dur: U.clamp(o.d, 0.05, 10), color: o.c, hold: !!o.h, k: o.k || 1.6 });
+      const h = G.FX.telegraph({ shape: o.s === 1 ? 'rect' : o.s === 2 ? 'fan' : 'circle', x: o.x, z: o.z, r: U.clamp(o.r, 0, 40), angle: o.a, length: U.clamp(o.l, 0, 80), width: U.clamp(o.w, 0, 20), dur: U.clamp(o.d, 0.05, 10), color: o.c, hold: !!o.h, k: o.k || 1.6,
+        arc: U.clamp(o.q || 0, 0, 3.2), sweep: U.clamp(o.v || 0, -1, 1), lag: U.clamp(o.g || 0, 0, 0.95) });
       N.teles.set(e[2], h);
       if (N.teles.size > 60) N.teles.delete(N.teles.keys().next().value);
     } else if (type === 'k') {

@@ -678,8 +678,11 @@
           this.sweepDir = U.chance(0.5) ? 1 : -1;
           this.breathA = this.breathBase - this.sweepDir * amp;
           const col = aw ? pal.zone : undefined;
+          // where the flame starts (it fills as the wyrm draws breath), and everything the sweep
+          // covers: the whole fan, lanes' width past both edges included. The fan fills across the
+          // way the flame will go, keeping just ahead of it (awakened, it sweeps back too: it fills outward)
           G.Net.tele({ shape: 'rect', x: this.x, z: this.z, angle: this.breathA, length: len, width: half * 2, dur: 0.75, color: col });
-          G.Net.tele({ shape: 'rect', x: this.x, z: this.z, angle: this.breathBase + this.sweepDir * amp, length: len, width: half * 2, dur: 2.5, color: col, k: 0.7 });
+          G.Net.tele({ shape: 'fan', x: this.x, z: this.z, angle: this.breathBase, arc: amp, length: len, width: half * 2, sweep: aw ? 0 : this.sweepDir, lag: aw ? 0 : 0.3, dur: 2.5, color: col, k: 0.7 });
           G.Net.vis('sfx', 'telegraph');
         } else if (this.stateT > 1.75) {
           this.dir = U.dampAngle(this.dir, this.breathA, 10, dt);

@@ -87,8 +87,18 @@
   // ---------------- pools ----------------
   const rings = [], teles = [], bolts = [], beams = [], dmgs = [], emitters = [];
 
+  // shapes: 0 circle, 1 rect (from one end), 2 fan: every lane of length uL and half-width uW whose
+  // angle lies within ±uArc of the middle (a sweeping breath), in units of the plane's half size.
+  // A fan fills across in the sweep's direction (uDir ±1), starting after uLag of its time and eased
+  // like the sweep itself; with uDir 0 it fills outward.
   const TELE_FRAG = `uniform float uProgress; uniform vec3 uColor; uniform float uAlpha; uniform float uShape; uniform float uTime;
+    uniform float uArc; uniform float uL; uniform float uW; uniform float uDir; uniform float uLag;
     varying vec2 vUv;
+    float lane(vec2 p, float t) {
+      vec2 u = vec2(sin(t), cos(t));
+      float pr = dot(p, u), pe = abs(p.x * u.y - p.y * u.x);
+      return min(min(pr, uL - pr), uW - pe);
+    }
     void main() {
       float a; float lead = 0.0;
       if (uShape < 0.5) {
@@ -97,11 +107,27 @@
         float fill = step(d, uProgress);
         lead = fill * smoothstep(uProgress - 0.06, uProgress, d);
         a = edge * 0.9 + fill * 0.28 + lead * 0.7 + 0.1 + 0.05 * sin(uTime * 12.0 + d * 10.0);
-      } else {
+      } else if (uShape < 1.5) {
         vec2 u = vUv; float e = min(min(u.x, 1.0 - u.x) * 4.0, min(u.y, 1.0 - u.y) * 20.0);
         float edge = 1.0 - smoothstep(0.0, 0.2, e);
         float fill = step(u.y, uProgress);
         lead = fill * smoothstep(uProgress - 0.05, uProgress, u.y);
+        a = edge * 0.9 + fill * 0.3 + lead * 0.6 + 0.1;
+      } else {
+        vec2 p = vUv * 2.0 - 1.0;
+        float d = length(p), th = atan(p.x, p.y);
+        // between the edges the lanes' far corners sweep an arc a little past uL
+        float inside = max(min(sqrt(uL * uL + uW * uW) - d, (uArc - abs(th)) * d), max(lane(p, uArc), lane(p, -uArc)));
+        if (inside < 0.0) discard;
+        float edge = 1.0 - smoothstep(0.0, 0.022, inside);
+        float tt = min(d / uL, 1.0), pp = uProgress;
+        if (abs(uDir) > 0.5) {
+          tt = (clamp(th * uDir, -uArc, uArc) + uArc) / (2.0 * uArc);
+          float k = uLag > 0.0 ? clamp((uProgress - uLag) / (1.0 - uLag), 0.0, 1.0) : uProgress;
+          pp = k > 0.0 ? (1.0 - cos(3.14159 * k)) * 0.5 + 0.05 : -1.0;
+        }
+        float fill = step(tt, pp);
+        lead = fill * smoothstep(pp - 0.06, pp, tt);
         a = edge * 0.9 + fill * 0.3 + lead * 0.6 + 0.1;
       }
       gl_FragColor = vec4(uColor * (1.0 + lead * 1.5), a * uAlpha);
@@ -141,7 +167,8 @@
     const planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     for (let i = 0; i < 90; i++) {
       const mat = new THREE.ShaderMaterial({
-        uniforms: { uProgress: { value: 0 }, uColor: { value: new THREE.Color() }, uAlpha: { value: 1 }, uShape: { value: 0 }, uTime: { value: 0 } },
+        uniforms: { uProgress: { value: 0 }, uColor: { value: new THREE.Color() }, uAlpha: { value: 1 }, uShape: { value: 0 }, uTime: { value: 0 },
+          uArc: { value: 0.5 }, uL: { value: 1 }, uW: { value: 0.1 }, uDir: { value: 0 }, uLag: { value: 0 } },
         vertexShader: SIMPLE_VERT, fragmentShader: TELE_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         polygonOffset: true, polygonOffsetFactor: -4,
       });
@@ -229,13 +256,15 @@
   };
 
   // telegraph: { shape, x, z, r, angle, length, width, dur, color, hold, y }
+  //   'fan' also takes arc (half the sweep, radians), sweep (+1/-1: the way it sweeps, 0: none) and
+  //   lag (the part of dur before the sweep starts); angle is the middle of the sweep
   FX.telegraph = function (o) {
     const t = teles.find((q) => !q.active);
     if (!t) return { kill() {}, set() {} };
     const m = t.mesh, u = m.material.uniforms;
     t.active = true; t.t = 0; t.dur = o.dur || 1; t.hold = !!o.hold; t.fade = 0; t.dying = false;
     u.uColor.value.copy(col(o.color != null ? o.color : 0xff3344)).multiplyScalar(o.k || 1.6);
-    u.uShape.value = o.shape === 'rect' ? 1 : 0;
+    u.uShape.value = o.shape === 'rect' ? 1 : o.shape === 'fan' ? 2 : 0;
     u.uProgress.value = o.hold ? 1 : 0; u.uAlpha.value = 1;
     const y = (o.y != null ? o.y : G.World.heightAt(o.x, o.z)) + 0.12;
     if (o.shape === 'rect') {
@@ -243,6 +272,13 @@
       m.position.set(o.x + Math.cos(a) * L / 2, y, o.z + Math.sin(a) * L / 2);
       m.rotation.set(0, -a - Math.PI / 2, 0);
       m.scale.set(o.width, 1, L);
+    } else if (o.shape === 'fan') {
+      const L = o.length, w = o.width / 2, S = L + w, a = o.angle;
+      m.position.set(o.x, y, o.z);
+      m.rotation.set(0, -a - Math.PI / 2, 0);
+      m.scale.set(S * 2, 1, S * 2);
+      u.uArc.value = o.arc || 0.5; u.uL.value = L / S; u.uW.value = w / S;
+      u.uDir.value = o.sweep || 0; u.uLag.value = o.lag || 0;
     } else {
       m.position.set(o.x, y, o.z);
       m.rotation.set(0, 0, 0);

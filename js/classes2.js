@@ -35,7 +35,13 @@
   // (attack-speed cards) and set off its on-hit cards; the soul bolt itself is the weaker part.
   // (the necromancer's own cards '전사 소집' and '궁수 소집' raise one more of their kind per level
   // and let two more stay; '세 갈래' only adds a soul bolt, as it does for everyone)
-  const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12 });
+  const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 11.5, archers: 2, archerMax: 4, shot: 1.1, arrow: 12.5, archerDur: 12,
+    // bone armour: the shield and the burst, each a base plus so much per soul burnt. The burst was
+    // 20 + 4 a soul and made a fifth of the necromancer's early damage (the quickest early clear of
+    // all fifteen); it is a guard first, so 15 + 2.5 a soul now
+    armor: { shield: 25, shieldPer: 6, burst: 15, burstPer: 2.5 },
+    // the gate of the dead: its warriors' blows (× a warrior's) and the closing burst (+ so much per soul)
+    gate: { k: 0.7, burst: 120, perSoul: 0.15 } });
   // With the souls full (10), the raise brings a champion as well, for 5 souls; one of each at a time.
   // The skeleton knight (S1) draws the monsters within `taunt` m (not bosses) and holds them with
   // hp = `hp` × its master's max health. It takes blows the way a hero does (stage and difficulty
@@ -55,7 +61,7 @@
   const mageHit = (st, base) => base * st.meteorMult * sumK(st);
   // one skeleton's blow (or arrow, or bolt)
   const skelHit = (s, st) => (s.mage ? mageHit(st, NK_MAGE.bolt) : s.knight ? knightHit(st, NK_KNIGHT.dmg)
-    : (s.archer ? NK.arrow * st.meteorMult : NK.swingDmg * (s.ult ? 0.7 : st.lanceMult)) * sumK(st));
+    : (s.archer ? NK.arrow * st.meteorMult : NK.swingDmg * (s.ult ? NK.gate.k : st.lanceMult)) * sumK(st));
   const skelKind = (q) => (q.knight ? 'k' : q.mage ? 'm' : q.archer ? 'a' : 'w');
   // raise skeletons of a kind (0 warrior, 2 archer) around a spot: the host decides, everyone sees them
   function raiseSkels(h, base, x, z, n, dur, type) {
@@ -95,15 +101,15 @@
           }
         } },
       { name: '뼈 갑옷', icon: 'ribs', kind: 'self', cd: 12,
-        desc: '모은 영혼을 모두 태워 6초 동안 뼈 갑옷: 피해 25 + 영혼 하나당 6을 막음. 입는 순간 뼛조각이 터져 4.5m 안의 적에게 피해(영혼 하나당 +4)',
+        desc: '모은 영혼을 모두 태워 6초 동안 뼈 갑옷: 피해 25 + 영혼 하나당 6을 막음. 입는 순간 뼛조각이 터져 4.5m 안의 적에게 피해 15 + 영혼 하나당 2.5',
         up: '뼈 갑옷 대기시간 <b>-15%</b>, 지속 <b>+0.5초</b>',
         use(h) {
           if (shows(h)) vb(h, 'nkArmor', R1(h.x), R1(h.z), h.key);
           if (!h.auth) return;
-          const n = h.res || 0, s = h.stats;
+          const n = h.res || 0, s = h.stats, A = NK.armor;
           h.res = 0;
-          h.shieldHp = Math.max(h.shieldHp || 0, 25 + 6 * n); h.shieldT = 6 + extra(s);
-          C.forEachTarget(h.x, h.z, 4.5, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, (20 + 4 * n) * s.dmgMult, { kx, kz, knock: 6, source: 'skill', by: h }); });
+          h.shieldHp = Math.max(h.shieldHp || 0, A.shield + A.shieldPer * n); h.shieldT = 6 + extra(s);
+          C.forEachTarget(h.x, h.z, 4.5, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, (A.burst + A.burstPer * n) * s.dmgMult, { kx, kz, knock: 6, source: 'skill', by: h }); });
         } },
       { name: '해골 궁수', icon: 'skelbow', kind: 'place', cd: 12, range: 14, ring: () => 1.8,
         desc: '정한 자리에 해골 궁수 둘을 일으킴(영혼이 5개 이상이면 셋, \'궁수 소집\' 카드 하나당 하나 더). 12초 동안 그 자리에 서서 16m 안의 적에게 화살을 쏨. 해골 궁수는 최대 4. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 마법사도 함께 일으킴: 14초 동안 떠서 쫓아가는 영혼 화살을 쏘고, 시체 폭발(5초마다 적이 가장 많이 모인 곳을 터뜨림)과 망자 소환(7초마다 적 곁에 해골 전사 둘)을 씀',
@@ -140,7 +146,7 @@
       }
       G.Enemies.later(6.2, () => {
         G.Net.vis('nkBurst', R1(p.x), R1(p.z), n);
-        C.forEachTarget(p.x, p.z, 7, (t) => { const [kx, kz] = outward(t, p.x, p.z); C.damage(t, 120 * (1 + 0.15 * n) * s.dmgMult, { kx, kz, knock: 14, source: 'ult', by: h }); });
+        C.forEachTarget(p.x, p.z, 7, (t) => { const [kx, kz] = outward(t, p.x, p.z); C.damage(t, NK.gate.burst * (1 + NK.gate.perSoul * n) * s.dmgMult, { kx, kz, knock: 14, source: 'ult', by: h }); });
       });
     },
     ultTick(h) { h.ultTick = 1; },
