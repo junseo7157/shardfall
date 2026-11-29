@@ -202,7 +202,7 @@
         hunter: 0, berserk: 0, blinkNova: 0, meteorMult: 1, meteorRadius: 1, novaCdMult: 1, freezeDur: 1.3, lanceMult: 1,
         lanceWidth: 1, ultGain: 1, echo: 0, phoenix: 0, chrono: 0, storm: 0, avatar: 0, luck: 0, rerolls: 2, startBonus: 0,
         sweep: 0, reach: 0,
-        sumDmg: 0, sumRate: 1, sumDur: 0, sumCount: 0, sumBoom: 0, nkRaise: 0,
+        sumDmg: 0, sumRate: 1, sumDur: 0, sumCount: 0, sumBoom: 0, nkRaise: 0, nkArcher: 0,
       };
     }
 

@@ -75,7 +75,8 @@
     D('sumboom', '마지막 선물', 'minionboom', 'legendary', 1, () => '소환수가 사라질 때 터져 3m 안의 적에게 피해(그 소환수 한 방의 3배)', (s) => { s.sumBoom = 1; }),
 
     // one character's own cards: only that character draws them (CLASS_ONLY)
-    D('nkraise', '해골 소집', 'raise', 'common', 4,() => '해골 일으키기로 부르는 해골 전사 <b>+1</b>구, 해골 전사 최대 수 <b>+2</b>', (s) => { s.nkRaise += 1; }),
+    D('nkraise', '전사 소집', 'raise', 'common', 4, () => '해골 일으키기로 부르는 해골 전사 <b>+1</b>구, 해골 전사 최대 수 <b>+2</b>', (s) => { s.nkRaise += 1; }),
+    D('nkarcher', '궁수 소집', 'skelbow', 'common', 4, () => '해골 궁수로 부르는 해골 궁수 <b>+1</b>구, 해골 궁수 최대 수 <b>+2</b>', (s) => { s.nkArcher += 1; }),
   ];
   // basic-attack boosters (attack speed, bolt speed, more bolts, echoes, wider swings) come up far less
   // often than the other cards of their tier
@@ -86,7 +87,7 @@
   const MELEE_ONLY = ['sweep', 'reach', 'flurry'];
   const SUMMON_ONLY = ['sumpower', 'sumhaste', 'sumtime', 'sumhorde', 'sumboom'];
   for (const d of defs) d.only = SHOT_ONLY.includes(d.id) ? 'shot' : MELEE_ONLY.includes(d.id) ? 'melee' : SUMMON_ONLY.includes(d.id) ? 'summon' : null;
-  const CLASS_ONLY = { nkraise: 'necro' };
+  const CLASS_ONLY = { nkraise: 'necro', nkarcher: 'necro' };
   for (const d of defs) d.cls = CLASS_ONLY[d.id] || null;
   // how a card reads in a melee fighter's hand (it does the same thing)
   const MELEE_WORD = {
