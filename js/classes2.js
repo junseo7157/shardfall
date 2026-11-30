@@ -1268,7 +1268,10 @@
   // The user tried a flying crescent ("왜 새야"), a flying straight blade and this, picked this, and
   // asked for it to feel like a quick cut rather than a laser: a thin edge races down the line in a
   // blink (`race`), and a beat later (`beat`) whatever stood on it is seen cut and takes the blow.
-  const BMW = (CL.BMW = { dmg: 80, hr: 1.0, len: 18, knock: 6, small: 16, smallLen: 8, race: 0.06, beat: 0.1 });
+  // `hold`: how long the blademaster stands still after the cut ("살짝 뜸 들이게": walking on at once
+  // looked wrong)
+  const BMW = (CL.BMW = { dmg: 80, hr: 1.0, len: 18, knock: 6, small: 16, smallLen: 8, race: 0.06, beat: 0.1, hold: 0.35 });
+  CL.TIMERS.push('cutT');
   def({
     id: 'blademaster', tier: 3, name: '검성', role: '기세를 타고 베어 넘기는 검객', emblem: 'katana', css: '#f0a050', energy: 0xffb060, ultDur: 1.4, orb: false,
     resource: { max: 10, name: '기세' },
@@ -1348,6 +1351,9 @@
       if (h.res > 0) h.res = Math.floor(h.res * (0.5 + 0.15 * cv(h, 'bmCalm')));
       return false;
     },
+    // a moment held after 질풍참 (cutT): the feet stay planted, so it doesn't look like the cut was
+    // thrown on the run (a dash still breaks out of it)
+    moveK: (h) => (h.cutT > 0 ? 0 : 1),
     immune: (h) => h.ultT > 0,
     hidden: (h) => h.hideT > 0,
     // three cuts that all cross the aimed spot, 60° apart like an asterisk: the first runs in from
@@ -1403,9 +1409,11 @@
       const b = h.parts.blade;
       if (!b) return;
       // the guard: blade upright before the body; otherwise low and ready
-      const guard = h.parryT > 0, big = h.combo === 0 && (h.swingN || 0) > 0;
-      b.rotation.x = U.damp(b.rotation.x, guard ? 1.45 : -0.4, 18, dt);
-      b.rotation.y = U.damp(b.rotation.y, guard ? 0.9 : 0, 18, dt);
+      // (after 질풍참 the blade stays swept across, level, until the pause is over)
+      const guard = h.parryT > 0, big = h.combo === 0 && (h.swingN || 0) > 0, follow = h.cutT > 0;
+      b.rotation.x = U.damp(b.rotation.x, guard ? 1.45 : follow ? 0.1 : -0.4, 18, dt);
+      b.rotation.y = U.damp(b.rotation.y, guard ? 0.9 : follow ? -1.3 : 0, 18, dt);
+      if (follow) h.body.position.y = Math.sin(t * 2.2) * 0.025; // standing, not walking, while held
       b.scale.setScalar(U.damp(b.scale.x, big ? 1.12 : 1, 8, dt));
       if (guard && Math.random() < 0.5) G.FX.trail(h.x + Math.cos(h.facing) * 0.6, h.y + 1.5, h.z + Math.sin(h.facing) * 0.6, 0xffe0b0, 0.5, 0.2, 2.4);
       if ((h.res || 0) >= 7 && Math.random() < 0.25) G.FX.trail(h.x + U.rand(-0.4, 0.4), h.y + U.rand(0.5, 2), h.z + U.rand(-0.4, 0.4), 0xffb060, 0.35, 0.35, 2.2);
@@ -1436,7 +1444,12 @@
   // whatever stood on it. (No broad glowing band: that read as a laser.)
   function cutFx(x0, z0, a, len, hr, small, key) {
     const h = ownerOf(key), y = hy(x0, z0) + 1.1, ca = Math.cos(a), sa = Math.sin(a), N = small ? 2 : 4;
-    if (h && !small) K.swingFx(h, a, 3.4, 1.1, (h.swingSide = -(h.swingSide || 1)), 0xfff0d0, false);
+    if (h && !small) {
+      K.swingFx(h, a, 3.4, 1.1, (h.swingSide = -(h.swingSide || 1)), 0xfff0d0, false);
+      // the feet plant at once (a slide of half a metre into the stance looked like skidding)
+      h.cutT = BMW.hold;
+      if (h.drive === 'input' && !(h.dashT > 0)) { h.vx *= 0.15; h.vz *= 0.15; }
+    }
     for (let i = 0; i < N; i++) {
       later((BMW.race * i) / N, () => {
         const L = len / N, sx = x0 + ca * L * i, sz = z0 + sa * L * i;
