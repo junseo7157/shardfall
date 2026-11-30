@@ -448,8 +448,10 @@
     id: 'pyro', tier: 1, name: '화염술사', role: '불바다를 펼치는 광역 딜러', emblem: 'flame', css: '#f08c93', energy: 0xff8a3a, ultDur: 3.4,
     trait: { name: '잿불', desc: '모든 공격이 3초 동안 불태웁니다. 불타던 적이 쓰러지면 터지며 주변에 불을 옮깁니다.' },
     basic: { name: '불꽃 다발', icon: 'flame', desc: '가까이에서 부채꼴로 퍼지는 화염구 세 개', spread: 0.2, sfx: 'fireball' },
-    // (each fireball was 5.3: a slow clear once cards came in, 12.7 / 8.2 s)
-    stats(s) { s.maxHp = 95; s.dmg = 6.0; s.fireRate = 4.0; s.projSpeed = 26; s.projLife = 0.52; s.projCount = 3; s.burn += 1; },
+    // (BUILD 56 raised the fireball to 6.0 because the bot cleared slowly with it; the user said the
+    // pyromancer is already too strong in play, so it is back at 5.3. The bot stands still in the
+    // middle, so it can't show a close-range fighter's strength)
+    stats(s) { s.maxHp = 95; s.dmg = 5.3; s.fireRate = 4.0; s.projSpeed = 26; s.projLife = 0.52; s.projCount = 3; s.burn += 1; },
     skills: [
       { name: '화염 방사', icon: 'fire', kind: 'channel', cd: 5, max: 3, moveK: 0.7, line: (ch, s) => ({ len: 8 * (0.85 + 0.15 * s.lanceWidth), w: 5.2 }),
         desc: '누르는 동안 앞쪽 부채꼴(8m)로 불길을 뿜어 적을 계속 태움. 최대 3초',
@@ -515,7 +517,7 @@
       h.fTick = 0.1;
       C.forEachTarget(h.x, h.z, range, (t) => {
         if (!inCone(h, t, a, 0.45)) return;
-        C.damage(t, 4.5 * s.lanceMult * s.dmgMult, { canCrit: false, source: 'flame', cls: 'burn', by: h, kx: t.x - h.x, kz: t.z - h.z, knock: 1.2 }); // (was 4.0)
+        C.damage(t, 4.0 * s.lanceMult * s.dmgMult, { canCrit: false, source: 'flame', cls: 'burn', by: h, kx: t.x - h.x, kz: t.z - h.z, knock: 1.2 });
         if (t.applyStatus) t.applyStatus('burn', 8 * s.lanceMult, 3);
       });
     },
