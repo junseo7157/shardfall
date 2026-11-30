@@ -1262,6 +1262,9 @@
   const BM = { T0: 0.08, STEP: 0.16, R: 4.5 };
   BM.SHEATH = BM.T0 + 3 * BM.STEP + 0.45;
   const BM_BIG = { dmgK: 1.5, rK: 1.15, arcK: 1.25, knockK: 2.2, color: 0xffffff, sfx: 'unsheathe' };
+  // 질풍참: damage a blade (it was 32: weak, and its hit was narrower than the aim line), how far its
+  // middle reaches to each side (plus the target's own size), and '검풍''s little blade (unchanged)
+  const BMW = (CL.BMW = { dmg: 80, hr: 1.0, knock: 6, small: 16 });
   def({
     id: 'blademaster', tier: 3, name: '검성', role: '기세를 타고 베어 넘기는 검객', emblem: 'katana', css: '#f0a050', energy: 0xffb060, ultDur: 1.4, orb: false,
     resource: { max: 10, name: '기세' },
@@ -1289,8 +1292,8 @@
           h.parryT = 0.6 + extra(h.stats) * 0.4;
           if (shows(h)) vb(h, 'bmGuard', R1(h.x), R1(h.z), h.key);
         } },
-      { name: '질풍참', icon: 'windblade', kind: 'aim', cd: 9, range: 18, line: (ch, s) => ({ len: 18, w: 2.4 * s.meteorRadius }),
-        desc: '칼을 크게 휘둘러 18m를 날아가는 바람의 칼날을 날림: 지나가는 모든 적을 꿰뚫고, 기세가 많을수록 커지고 아파짐',
+      { name: '질풍참', icon: 'windblade', kind: 'aim', cd: 8, range: 18, line: (ch, s, h) => ({ len: 18, w: 2 * (BMW.hr * s.meteorRadius * (1 + 0.03 * ((h && h.res) || 0)) + 0.45) }),
+        desc: '칼을 크게 휘둘러 18m를 날아가는 넓은 바람의 칼날을 날림: 지나가는 모든 적을 꿰뚫고, 기세가 많을수록 커지고 아파짐',
         up: '질풍참 피해 <b>+40%</b>, 크기 <b>+15%</b>',
         use(h, a) {
           h.facing = a.ang;
@@ -1305,7 +1308,7 @@
     swingMod(h) {
       h.combo = ((h.combo || 0) + 1) % 3; h.swingN = (h.swingN || 0) + 1;
       if (h.combo !== 0) return null;
-      if (cv(h, 'bmWind')) windBlade(h, h.x, h.z, Math.atan2(h.aimZ - h.z, h.aimX - h.x), h.res || 0, !h.auth, 0.5);
+      if (cv(h, 'bmWind')) windBlade(h, h.x, h.z, Math.atan2(h.aimZ - h.z, h.aimX - h.x), h.res || 0, !h.auth, true);
       return BM_BIG;
     },
     // ('연속 발도': the draw comes back sooner, and skills build more momentum; '흔들림 없는 마음': it
@@ -1403,14 +1406,47 @@
   cards('blademaster', [
     UPD('bmCalm', '흔들림 없는 마음', 'parry', 'common', 2, (l) => `맞아도 기세가 절반 대신 <b>${50 - 15 * l}%</b>만 줄고, 기세가 식기 시작하는 시간 <b>+${l}초</b>`, addStat('bmCalm', 1)),
     UPD('bmChain', '연속 발도', 'iai', 'epic', 2, (l) => `발도 대기시간 <b>-${15 * l}%</b>, 스킬로 벨 때 기세 <b>+${l}</b> 더`, addStat('bmChain', 1)),
-    UPD('bmWind', '검풍', 'windblade', 'legendary', 1, () => '세 번째 큰 베기마다 <b>작은 질풍참</b>이 날아감(질풍참 피해의 50%)', addStat('bmWind', 1)),
+    UPD('bmWind', '검풍', 'windblade', 'legendary', 1, () => '세 번째 큰 베기마다 <b>작은 질풍참</b>이 날아감(피해 <b>16</b>, 기세만큼 강해짐)', addStat('bmWind', 1)),
   ]);
-  // (pw: how much of a full wind blade this is; '검풍''s small ones are half, and smaller)
-  function windBlade(h, x, z, ang, res, cos, pw = 1) {
-    const s = h.stats, k = 1 + 0.03 * U.clamp(res, 0, 10);
-    G.Proj.spawnPlayer({ x: x + Math.cos(ang) * 0.9, z: z + Math.sin(ang) * 0.9, y: hy(x, z) + 1.2, angle: ang, speed: 32, life: 0.56 * (pw < 1 ? 0.75 : 1), dmg: 32 * s.meteorMult * s.dmgMult * k * pw,
-      size: 2.1 * s.meteorRadius * k * (pw < 1 ? 0.7 : 1), pierce: 99, color: 0xffe0b0, source: pw < 1 ? 'melee' : 'skill', by: h, cos, knock: 6 });
+  // (small: '검풍''s little one, thrown by the big third swing)
+  let gustN = 0;
+  function windBlade(h, x, z, ang, res, cos, small) {
+    const s = h.stats, k = 1 + 0.03 * U.clamp(res, 0, 10), life = 0.56 * (small ? 0.75 : 1);
+    const size = 2.1 * s.meteorRadius * k * (small ? 0.7 : 1), hr = small ? 0.22 * size : BMW.hr * s.meteorRadius * k;
+    const sx = x + Math.cos(ang) * 0.9, sz = z + Math.sin(ang) * 0.9, y = hy(x, z) + 1.2;
+    // (the bolt in the middle is drawn smaller than the cut: the crescent shows how wide it is)
+    G.Proj.spawnPlayer({ x: sx, z: sz, y, angle: ang, speed: 32, life, dmg: (small ? BMW.small : BMW.dmg) * s.meteorMult * s.dmgMult * k,
+      size: small ? size : size * 0.6, hr, pierce: 99, color: 0xffe0b0, source: small ? 'melee' : 'skill', by: h, cos, knock: small ? 6 : BMW.knock });
+    CL.addSummon('gust', { id: 'gust-' + ++gustN, owner: h.key, x: sx, z: sz, y, a: ang, w: hr + 0.45, dur: life });
   }
+  // the wind blade as it looks: a crescent as wide as what it cuts, flying with it
+  const GUST_ARC = [-Math.PI * 0.4, Math.PI * 0.8];
+  SUM.gust = {
+    make(s) {
+      const g = (s.mesh = new THREE.Group());
+      addM(g, geo('gsArc', () => new THREE.RingGeometry(0.55, 1, 28, 1, ...GUST_ARC).rotateX(-Math.PI / 2)), ownMat(s, addMat(0xffc878, 1.6, 0.55, THREE.DoubleSide)), 0, 0, 0, false);
+      addM(g, geo('gsEdge', () => new THREE.RingGeometry(0.9, 1.04, 28, 1, ...GUST_ARC).rotateX(-Math.PI / 2)), ownMat(s, addMat(0xfff4e0, 2.6, 0.95, THREE.DoubleSide)), 0, 0.03, 0, false);
+      s.R = s.w / 0.95; // the arc's tips sit 0.95 of its radius to each side
+      s.px = s.x; s.pz = s.z;
+      g.rotation.y = -s.a;
+      g.scale.set(s.R, 1, s.R);
+      g.position.set(s.px - Math.cos(s.a) * s.R, s.y, s.pz - Math.sin(s.a) * s.R);
+      scene().add(g);
+    },
+    update(s, dt) {
+      s.px += Math.cos(s.a) * 32 * dt; s.pz += Math.sin(s.a) * 32 * dt;
+      if (G.World.hitObstacle(s.px, s.pz, 0.05)) { s.dead = true; return; }
+      // the front of the arc rides the blade
+      s.mesh.position.set(s.px - Math.cos(s.a) * s.R, s.y, s.pz - Math.sin(s.a) * s.R);
+      const fade = Math.min(1, s.t / 0.06) * U.clamp((s.dur - s.t) / 0.14, 0, 1);
+      s.mats[0].opacity = 0.55 * fade; s.mats[1].opacity = 0.95 * fade;
+      for (const side of [-1, 1]) {
+        const a = s.a + side * Math.PI * 0.4;
+        G.FX.trail(s.px - Math.cos(s.a) * s.R + Math.cos(a) * s.R, s.y, s.pz - Math.sin(s.a) * s.R + Math.sin(a) * s.R, 0xffe0b0, 0.3, 0.14, 2);
+      }
+    },
+    end(s) { dropAll(s); },
+  };
   V.bmDraw = (x0, z0, x1, z1, full, key) => {
     const a = Math.atan2(z1 - z0, x1 - x0), len = Math.max(0.5, U.dist(x0, z0, x1, z1)), y = hy(x0, z0) + 1.1;
     G.FX.beam(x0, y, z0, a, len, full ? 0.9 : 0.55, full ? 0xffffff : 0xffd8a0, 0.35);

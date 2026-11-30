@@ -72,13 +72,14 @@
 
   // o: x, y, z, angle, speed, life, dmg, size, pierce, ricochet, homing, color, source, procs, by (hero), cos (visual only)
   //    grow (extra damage per metre flown, up to +60%), crit (always crits), mark (seconds), boom (blast radius on hit)
+  //    hr (how far from its middle it hits, if not by its size: the wide wind blade)
   PR.spawnPlayer = function (o) {
     if (PR.player.length >= MAXP) return;
     PR.player.push({
       x: o.x, y: o.y, z: o.z, vx: Math.cos(o.angle) * o.speed, vz: Math.sin(o.angle) * o.speed, speed: o.speed,
       life: o.life, dmg: o.dmg, size: o.size || 1, pierce: o.pierce || 0, ricochet: o.ricochet || 0, homing: o.homing || 0,
       color: o.color || 0x9fd0ff, source: o.source || 'bolt', procs: !!o.procs, by: o.by || G.Player, cos: !!o.cos, knock: o.knock || 2.2,
-      grow: o.grow || 0, crit: !!o.crit, mark: o.mark || 0, boom: o.boom || 0, dist: 0,
+      grow: o.grow || 0, crit: !!o.crit, mark: o.mark || 0, boom: o.boom || 0, hr: o.hr || 0, dist: 0,
       hit: new Set(), target: null, retarget: 0,
     });
   };
@@ -121,7 +122,7 @@
         b.x += (b.vx * dt) / steps; b.z += (b.vz * dt) / steps;
         if (W.hitObstacle(b.x, b.z, 0.05)) { G.FX.spark(b.x, b.y, b.z, b.color, 5, 5); dead = true; break; }
         let hitT = null;
-        C.forEachTarget(b.x, b.z, 0.22 * b.size, (t) => { if (!hitT && !b.hit.has(t)) hitT = t; });
+        C.forEachTarget(b.x, b.z, b.hr || 0.22 * b.size, (t) => { if (!hitT && !b.hit.has(t)) hitT = t; });
         if (!hitT) continue;
         b.hit.add(hitT);
         // a piercing shot can't run down the wyrm's whole body: one hit per boss
