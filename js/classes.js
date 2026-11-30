@@ -199,7 +199,8 @@
     id: 'guardian', tier: 2, name: '수호기사', role: '방패로 동료를 지키는 탱커', emblem: 'shield', css: '#f6d27a', energy: 0xffd98a, ultDur: 5, orb: false, size: 1.04,
     trait: { name: '불굴', desc: '받는 피해가 20% 줄고, 6m 안의 동료도 받는 피해가 10% 줄어듭니다.' },
     basic: { name: '성광 망치', icon: 'hammer', desc: '앞쪽을 크게 휘둘러 맞은 적을 모두 밀쳐내는 근접 공격', melee: { r: 3.6, arc: 2.1 }, knock: 9, sfx: 'swingHeavy' },
-    stats(s) { s.maxHp = 160; s.armor += 5; s.speed *= 0.92; s.dmg = 30; s.fireRate = 2.1; },
+    // (the hammer was 30 and dealt 86–90% of the guardian's damage; −20% on request, 2026-11-30)
+    stats(s) { s.maxHp = 160; s.armor += 5; s.speed *= 0.92; s.dmg = 24; s.fireRate = 2.1; },
     skills: [
       { name: '방패 세우기', icon: 'shield', kind: 'channel', cd: 6, max: 4, moveK: 0.55, defensive: true,
         desc: '누르는 동안 앞쪽에서 오는 적 탄을 모두 막고 정면 피해를 80% 줄임. 떼면 막아 낸 만큼 강해지는 방패 강타(앞 7m, 1초 기절)',
