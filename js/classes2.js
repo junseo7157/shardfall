@@ -570,12 +570,14 @@
   // 12. gravitist: drags everything into one place, then crushes it
   // ======================================================================
   // S3 '부양 추락': gravity turned over: they hang in the air for t seconds, then hit the ground
-  const GV_LIFT = (CL.GV_LIFT = { t: 1.5, r: 4.5, dmg: 90 });
+  // (the slam was 90: with the orb at 17 the gravitist still cleared slowly, 13 s with a few cards)
+  const GV_LIFT = (CL.GV_LIFT = { t: 1.5, r: 4.5, dmg: 105 });
   def({
     id: 'gravity', tier: 3, name: '중력술사', role: '적을 한데 끌어모아 짓누르는 마법사', emblem: 'planet', css: '#c87ae8', energy: 0xc87aff, ultDur: 4.2,
     trait: { name: '압축', desc: '6m 안의 적 하나당 주는 피해 +4%(최대 +32%). 중력탄에 맞은 적 둘레 3m의 적은 맞은 자리로 끌려옵니다.' },
     basic: { name: '중력탄', icon: 'orb', desc: '맞은 자리로 둘레의 적을 끌어당기는 보랏빛 구체', spread: 0.1 },
-    stats(s) { s.maxHp = 95; s.dmg = 16; s.fireRate = 3.4; s.projSpeed = 30; s.projLife = 0.75; s.projSize = 1.15; },
+    // (the orb was 16: a slowish clear with a few cards, 12.5 s against a middle of 11.3)
+    stats(s) { s.maxHp = 95; s.dmg = 17; s.fireRate = 3.4; s.projSpeed = 30; s.projLife = 0.75; s.projSize = 1.15; },
     skills: [
       { name: '중력 구체', icon: 'gravorb', kind: 'charge', cd: 7, chargeTime: 1, line: (ch, s) => ({ len: 14, w: (2.4 + ch * 2.2) * (0.9 + 0.1 * s.lanceWidth) }),
         desc: '모을수록 커지는 중력 구체를 천천히 굴려 보냄: 14m를 가는 동안 둘레의 적을 계속 빨아들이며 피해를 주고, 끝에서 안으로 무너지며 터짐',
@@ -1566,7 +1568,9 @@
     id: 'bard', tier: 2, name: '음유시인', role: '노래로 모두를 북돋는 지원가', emblem: 'lute', css: '#f59ad2', energy: 0xff9ad8, ultDur: 7,
     trait: { name: '공명', desc: '지금 부르는 노래가 10m 안의 모든 동료(자신 포함)에게 닿습니다. 전진의 노래: 공격 속도 +18% · 치유의 노래: 초당 체력 2 회복 · 바람의 노래: 이동 속도 +15%, 스킬 대기시간 20% 빨리 돎.' },
     basic: { name: '음표', icon: 'notes', desc: '맞으면 다음 적에게 한 번 튕겨 가는 음표(지금 노래의 색)', spread: 0.1, sfx: 'note' },
-    stats(s) { s.maxHp = 100; s.dmg = 13.5; s.fireRate = 3.0; s.projSpeed = 28; s.projLife = 0.75; s.projSize = 1.0; s.ricochet += 1; },
+    // (the note was 13.5: with a few cards it cleared the fastest of all, 9.7 s, the innate bounce
+    // doubling every bolt card)
+    stats(s) { s.maxHp = 100; s.dmg = 12.5; s.fireRate = 3.0; s.projSpeed = 28; s.projLife = 0.75; s.projSize = 1.0; s.ricochet += 1; },
     skills: [
       { name: '불협화음', icon: 'discord', kind: 'aim', cd: 6, range: 8, line: (ch, s) => ({ len: 8 * (0.9 + 0.1 * s.lanceWidth), w: 6 }),
         desc: '조준한 쪽 부채꼴(8m)로 귀를 찢는 불협화음: 피해를 주고 멀리 밀쳐 내며 2초 동안 40% 느리게 함',

@@ -357,7 +357,8 @@
     id: 'ranger', tier: 2, name: '매사냥꾼', role: '매와 함께 멀리서 노리는 명사수', emblem: 'bird', css: '#8fdcb3', energy: 0xa8f07a, ultDur: 3.4, orb: false,
     trait: { name: '명사수', desc: '14m보다 먼 적에게 주는 피해 +20%. 치명타를 맞은 적에게 4초 동안 표식: 표식된 적은 모두에게 10% 더 아프게 맞습니다.' },
     basic: { name: '사냥 화살', icon: 'arrow', desc: '멀리 날아가 적 하나를 꿰뚫는 화살', spread: 0.06, sfx: 'bow' },
-    stats(s) { s.maxHp = 90; s.speed *= 1.05; s.dmg = 14; s.fireRate = 3.1; s.projSpeed = 52; s.projLife = 0.78; s.projSize = 0.9; s.pierce += 1; s.crit += 0.05; },
+    // (the arrow was 14: the slowest ranged clear with a few cards, 13.5 s against a middle of 11.3)
+    stats(s) { s.maxHp = 90; s.speed *= 1.05; s.dmg = 15; s.fireRate = 3.1; s.projSpeed = 52; s.projLife = 0.78; s.projSize = 0.9; s.pierce += 1; s.crit += 0.05; },
     skills: [
       { name: '저격 화살', icon: 'bow', kind: 'charge', cd: 4.5, chargeTime: 1.2, line: (ch, s) => ({ len: 45, w: Math.max(0.2, 1.5 - ch * 1.25) * (0.8 + 0.2 * s.lanceWidth) }),
         desc: '활을 끝까지 당길수록 강한 화살 한 발. 멀리 날아갈수록 피해가 커지고(최대 +40%), 끝까지 당기면 반드시 치명타에 맞은 적 모두 표식',
@@ -447,7 +448,8 @@
     id: 'pyro', tier: 1, name: '화염술사', role: '불바다를 펼치는 광역 딜러', emblem: 'flame', css: '#f08c93', energy: 0xff8a3a, ultDur: 3.4,
     trait: { name: '잿불', desc: '모든 공격이 3초 동안 불태웁니다. 불타던 적이 쓰러지면 터지며 주변에 불을 옮깁니다.' },
     basic: { name: '불꽃 다발', icon: 'flame', desc: '가까이에서 부채꼴로 퍼지는 화염구 세 개', spread: 0.2, sfx: 'fireball' },
-    stats(s) { s.maxHp = 95; s.dmg = 5.3; s.fireRate = 4.0; s.projSpeed = 26; s.projLife = 0.52; s.projCount = 3; s.burn += 1; },
+    // (each fireball was 5.3: a slow clear once cards came in, 12.7 / 8.2 s)
+    stats(s) { s.maxHp = 95; s.dmg = 6.0; s.fireRate = 4.0; s.projSpeed = 26; s.projLife = 0.52; s.projCount = 3; s.burn += 1; },
     skills: [
       { name: '화염 방사', icon: 'fire', kind: 'channel', cd: 5, max: 3, moveK: 0.7, line: (ch, s) => ({ len: 8 * (0.85 + 0.15 * s.lanceWidth), w: 5.2 }),
         desc: '누르는 동안 앞쪽 부채꼴(8m)로 불길을 뿜어 적을 계속 태움. 최대 3초',
@@ -513,7 +515,7 @@
       h.fTick = 0.1;
       C.forEachTarget(h.x, h.z, range, (t) => {
         if (!inCone(h, t, a, 0.45)) return;
-        C.damage(t, 4.0 * s.lanceMult * s.dmgMult, { canCrit: false, source: 'flame', cls: 'burn', by: h, kx: t.x - h.x, kz: t.z - h.z, knock: 1.2 });
+        C.damage(t, 4.5 * s.lanceMult * s.dmgMult, { canCrit: false, source: 'flame', cls: 'burn', by: h, kx: t.x - h.x, kz: t.z - h.z, knock: 1.2 }); // (was 4.0)
         if (t.applyStatus) t.applyStatus('burn', 8 * s.lanceMult, 3);
       });
     },
@@ -1094,7 +1096,8 @@
     id: 'chrono', tier: 3, name: '시간술사', role: '시간을 비틀어 싸움을 다스리는 마법사', emblem: 'clock', css: '#8fe0d0', energy: 0x7fffe0, ultDur: 4,
     trait: { name: '느린 시간', desc: '주변 6m의 적과 적 탄이 20% 느려집니다. 기본 공격에 맞은 적은 1.5초 동안 30% 둔화.' },
     basic: { name: '시간 구슬', icon: 'orb', desc: '맞은 적을 느리게 만드는 시간의 구슬', spread: 0.12, sfx: 'tick' },
-    stats(s) { s.maxHp = 95; s.dmg = 18; s.fireRate = 3.7; s.projSpeed = 30; s.projLife = 0.8; s.projSize = 1.1; },
+    // (the orb was 18: the fastest clear late, 5.1 s, its past self doubling every card; 17 barely moved it)
+    stats(s) { s.maxHp = 95; s.dmg = 16; s.fireRate = 3.7; s.projSpeed = 30; s.projLife = 0.8; s.projSize = 1.1; },
     skills: [
       { name: '과거의 잔상', icon: 'pastself', kind: 'self', cd: 10,
         desc: '6초 동안 1초 전의 내가 잔상으로 나타나 내가 지나온 길을 그대로 따라오며, 내 기본 공격을 1초 늦게 똑같이 쏨(피해 40%, 둔화와 카드 효과도 그대로). 잔상이 나타날 때와 사라질 때 시간 파문이 터져 4m 안의 적에게 피해를 주고 1.5초 동안 느리게 함',
@@ -1202,15 +1205,17 @@
   // ---------- 10. gunslinger: six shots, then reload ----------
   def({
     id: 'gunslinger', tier: 2, name: '총잡이', role: '여섯 발로 승부하는 무법자', emblem: 'gun', css: '#e8c07a', energy: 0xffc46a, ultDur: 1.6, orb: false, ammo: 6,
-    trait: { name: '마지막 한 발', desc: '탄창의 마지막 한 발은 피해 2배에 반드시 치명타. 재장전이 끝나면 1.5초 동안 이동 속도 +20%.' },
+    trait: { name: '마지막 한 발', desc: '탄창의 마지막 한 발은 피해 2배에 반드시 치명타이고, 적 하나를 더 꿰뚫습니다. 재장전이 끝나면 1.5초 동안 이동 속도 +20%.' },
     basic: { name: '리볼버', icon: 'gun', desc: '여섯 발을 다 쏘면 재장전(약 1.1초). 남은 탄은 저절로 채워지지 않음', spread: 0.05, sfx: 'gun' },
     stats(s) { s.maxHp = 100; s.speed *= 1.05; s.dmg = 25; s.fireRate = 4.9; s.projSpeed = 64; s.projLife = 0.5; s.projSize = 0.8; s.crit += 0.08; },
     skills: [
       { name: '패닝', icon: 'fan', kind: 'aim', cd: 6, line: () => ({ len: 20, w: 7 }),
-        desc: '남은 총알을 조준한 쪽 부채꼴로 순식간에 모두 쏟아붓고 바로 재장전(한 발당 피해 +30%)',
+        desc: '남은 총알을 조준한 쪽 부채꼴로 순식간에 모두 쏟아붓고 바로 재장전(최소 3발, 한 발당 피해 +50%)',
         up: '패닝 피해 <b>+45%</b>',
         use(h, a) {
-          const n = Math.max(2, h.ammo || 0);
+          // (at least 3 rounds and +50% each, from 2 and +30%: with no cards the gun cleared a wave the
+          // slowest of all, 27.8 s, and fanning is its one way to hit many)
+          const n = Math.max(3, h.ammo || 0);
           h.ammo = 6; h.reloadT = 0; h.facing = a.ang;
           if (shows(h)) vb(h, 'gsFan', R1(h.x), R1(h.z), R2(a.ang), n, h.key);
           if (h.auth) fanShots(h, h.x, h.z, a.ang, n, false);
@@ -1333,8 +1338,10 @@
   });
   // ('빠른 장전' takes 15% off a level)
   const reloadTime = (h) => U.clamp(1.1 * (5.2 / h.stats.fireRate), 0.45, 1.3) * (1 - 0.15 * cv(h, 'gsReload'));
-  const GS_LAST = { dmgK: 2, crit: true, color: 0xffffff }, GS_LAST_BOOM = { dmgK: 2, crit: true, color: 0xffe0a0, boom: 3.5 };
-  const GS_BIG2 = { dmgK: 2, crit: true, color: 0xfff0d0 };
+  // (the big rounds also pierce one more: without cards the gun was the slowest of all to clear a
+  // crowd, 27.8 s; piercing three or two made it the fastest with a few cards, 9.8 / 9.9 s)
+  const GS_LAST = { dmgK: 2, crit: true, color: 0xffffff, pierce: 1 }, GS_LAST_BOOM = { dmgK: 2, crit: true, color: 0xffe0a0, boom: 3.5, pierce: 1 };
+  const GS_BIG2 = { dmgK: 2, crit: true, color: 0xfff0d0, pierce: 1 };
   cards('gunslinger', [
     UPD('gsReload', '빠른 장전', 'roll', 'common', 3, (l) => `재장전 시간 <b>-${15 * l}%</b>`, addStat('gsReload', 1)),
     UPD('gsLast2', '마지막 두 발', 'gun', 'epic', 1, () => '탄창의 끝에서 두 번째 탄도 <b>마지막 한 발</b>처럼 피해 2배에 반드시 치명타', addStat('gsLast2', 1)),
@@ -1348,7 +1355,7 @@
     for (let k = 0; k < n; k++) {
       const b = ang + (n > 1 ? (k / (n - 1) - 0.5) * 0.55 : 0), last = k === n - 1;
       G.Proj.spawnPlayer({ x: x + Math.cos(b) * 0.7, z: z + Math.sin(b) * 0.7, y: hy(x, z) + 1.35, angle: b, speed: s.projSpeed, life: s.projLife,
-        dmg: s.dmg * s.dmgMult * 1.3 * s.lanceMult * (last ? 2 : 1), size: s.projSize, pierce: s.pierce, ricochet: s.ricochet, homing: s.homing,
+        dmg: s.dmg * s.dmgMult * 1.5 * s.lanceMult * (last ? 2 : 1), size: s.projSize, pierce: s.pierce + (last ? 1 : 0), ricochet: s.ricochet, homing: s.homing,
         color: last ? 0xffffff : 0xffd27a, source: 'bolt', procs: true, by: h, cos, crit: last, boom: last && cv(h, 'gsBoom') ? 3.5 : 0 });
     }
   }
