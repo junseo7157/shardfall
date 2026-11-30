@@ -1262,13 +1262,13 @@
   const BM = { T0: 0.08, STEP: 0.16, R: 4.5 };
   BM.SHEATH = BM.T0 + 3 * BM.STEP + 0.45;
   const BM_BIG = { dmgK: 1.5, rK: 1.15, arcK: 1.25, knockK: 2.2, color: 0xffffff, sfx: 'unsheathe' };
-  // 질풍참: damage a blade (it was 32: weak, and its hit was narrower than the aim line), how far its
-  // middle reaches to each side (plus the target's own size), and '검풍''s little blade (unchanged)
-  const BMW = (CL.BMW = { dmg: 80, hr: 1.0, knock: 6, small: 16 });
-  // Its look is being tried out (a crescent was turned down: "왜 새야"): 1 a straight blade of light
-  // that flies, 2 an instant cut down the whole line. Solo only, picked on a test panel (ui.js,
-  // G.Settings.bmLook); co-op keeps the straight blade.
-  const wbLook = () => (G.Net.mode === 'solo' && G.Settings.bmLook === 2 ? 2 : 1);
+  // 질풍참: one cut down the whole line at once. Its damage (it was a flying blade of 32: weak, and its
+  // hit was narrower than the aim line), how far its middle reaches to each side (plus the target's
+  // own size), how long it is; '검풍''s little one off the big third swing (shorter, 16).
+  // The user tried a flying crescent ("왜 새야"), a flying straight blade and this, picked this, and
+  // asked for it to feel like a quick cut rather than a laser: a thin edge races down the line in a
+  // blink (`race`), and a beat later (`beat`) whatever stood on it is seen cut and takes the blow.
+  const BMW = (CL.BMW = { dmg: 80, hr: 1.0, len: 18, knock: 6, small: 16, smallLen: 8, race: 0.06, beat: 0.1 });
   def({
     id: 'blademaster', tier: 3, name: '검성', role: '기세를 타고 베어 넘기는 검객', emblem: 'katana', css: '#f0a050', energy: 0xffb060, ultDur: 1.4, orb: false,
     resource: { max: 10, name: '기세' },
@@ -1296,24 +1296,28 @@
           h.parryT = 0.6 + extra(h.stats) * 0.4;
           if (shows(h)) vb(h, 'bmGuard', R1(h.x), R1(h.z), h.key);
         } },
-      { name: '질풍참', icon: 'windblade', kind: 'aim', cd: 8, range: 18, line: (ch, s, h) => ({ len: 18, w: 2 * (BMW.hr * s.meteorRadius * (1 + 0.03 * ((h && h.res) || 0)) + 0.45) }),
-        desc: '칼을 크게 휘둘러 18m를 날아가는 넓은 바람의 칼날을 날림: 지나가는 모든 적을 꿰뚫고, 기세가 많을수록 커지고 아파짐',
+      { name: '질풍참', icon: 'windblade', kind: 'aim', cd: 8, range: 18, line: (ch, s, h) => ({ len: BMW.len, w: 2 * (BMW.hr * s.meteorRadius * (1 + 0.03 * ((h && h.res) || 0)) + 0.45) }),
+        desc: '칼을 크게 휘둘러 조준한 쪽 18m를 한 번에 베어 가름: 그 선 위의 모든 적이 한꺼번에 베이고, 기세가 많을수록 넓고 아파짐',
         up: '질풍참 피해 <b>+40%</b>, 크기 <b>+15%</b>',
         use(h, a) {
           h.facing = a.ang;
-          if (wbLook() === 2) { instantCut(h, a.ang); return; }
-          if (shows(h)) vb(h, 'bmWind', R1(h.x), R1(h.z), R2(a.ang), Math.round(h.res || 0), h.key);
-          if (h.auth) windBlade(h, h.x, h.z, a.ang, h.res || 0, false);
+          const c = cutLine(h, a.ang, false);
+          if (shows(h)) vb(h, 'bmCut', R1(c.x0), R1(c.z0), R2(a.ang), R1(c.len), R2(c.hr), 0, h.key);
+          if (h.auth) cutHit(h, c, false);
         } },
     ],
     ult: { name: '삼연 일섬', icon: 'triple', desc: '눈에 보이지 않는 속도로 조준한 곳을 세 방향에서 가로지르며 벰(그동안 무적): 세 일섬이 한가운데서 별 모양으로 겹쳐 그 자리의 적은 세 번 모두 맞고, 마지막 일섬은 반드시 치명타. 칼을 거두는 순간 베인 적 모두에게 한 번 더 피해를 주고, 별 한가운데의 가장 강한 적에게는 반드시 치명타인 마무리 일격. 기세가 많을수록 강함' },
     dealtK: (h) => 1 + 0.025 * (h.res || 0),
-    // every third swing is the big one ('검풍': and it throws a small wind blade, a real one from the
-    // host and a copy everywhere else)
+    // every third swing is the big one ('검풍': and it cuts a short line ahead as well; every machine
+    // swings, so each draws it and the host deals it)
     swingMod(h) {
       h.combo = ((h.combo || 0) + 1) % 3; h.swingN = (h.swingN || 0) + 1;
       if (h.combo !== 0) return null;
-      if (cv(h, 'bmWind')) windBlade(h, h.x, h.z, Math.atan2(h.aimZ - h.z, h.aimX - h.x), h.res || 0, !h.auth, true);
+      if (cv(h, 'bmWind')) {
+        const c = cutLine(h, Math.atan2(h.aimZ - h.z, h.aimX - h.x), true);
+        cutFx(c.x0, c.z0, c.a, c.len, c.hr, true, h.key);
+        if (h.auth) cutHit(h, c, true);
+      }
       return BM_BIG;
     },
     // ('연속 발도': the draw comes back sooner, and skills build more momentum; '흔들림 없는 마음': it
@@ -1411,64 +1415,57 @@
   cards('blademaster', [
     UPD('bmCalm', '흔들림 없는 마음', 'parry', 'common', 2, (l) => `맞아도 기세가 절반 대신 <b>${50 - 15 * l}%</b>만 줄고, 기세가 식기 시작하는 시간 <b>+${l}초</b>`, addStat('bmCalm', 1)),
     UPD('bmChain', '연속 발도', 'iai', 'epic', 2, (l) => `발도 대기시간 <b>-${15 * l}%</b>, 스킬로 벨 때 기세 <b>+${l}</b> 더`, addStat('bmChain', 1)),
-    UPD('bmWind', '검풍', 'windblade', 'legendary', 1, () => '세 번째 큰 베기마다 <b>작은 질풍참</b>이 날아감(피해 <b>16</b>, 기세만큼 강해짐)', addStat('bmWind', 1)),
+    UPD('bmWind', '검풍', 'windblade', 'legendary', 1, () => '세 번째 큰 베기마다 앞쪽 8m를 <b>한 번 더 베어 가름</b>(피해 <b>16</b>, 기세만큼 강해짐)', addStat('bmWind', 1)),
   ]);
-  // (small: '검풍''s little one, thrown by the big third swing)
-  let gustN = 0;
-  function windBlade(h, x, z, ang, res, cos, small) {
-    const s = h.stats, k = 1 + 0.03 * U.clamp(res, 0, 10), life = 0.56 * (small ? 0.75 : 1);
-    const size = 2.1 * s.meteorRadius * k * (small ? 0.7 : 1), hr = small ? 0.22 * size : BMW.hr * s.meteorRadius * k;
-    const sx = x + Math.cos(ang) * 0.9, sz = z + Math.sin(ang) * 0.9, y = hy(x, z) + 1.2;
-    // (the bolt itself is all but hidden: the blade of light across its path shows what it cuts)
-    G.Proj.spawnPlayer({ x: sx, z: sz, y, angle: ang, speed: 32, life, dmg: (small ? BMW.small : BMW.dmg) * s.meteorMult * s.dmgMult * k,
-      size: 0.25, hr, pierce: 99, color: 0xffe0b0, source: small ? 'melee' : 'skill', by: h, cos, knock: small ? 6 : BMW.knock });
-    CL.addSummon('gust', { id: 'gust-' + ++gustN, owner: h.key, x: sx, z: sz, y, a: ang, w: hr + 0.45, dur: life });
+  // ---- 질풍참: the line, the blow (host), the look (every machine) ----
+  // where a cut runs: from just ahead of the blademaster down the aim, up to a wall, and how far it
+  // reaches to each side (more with momentum). small: '검풍''s short one off the big third swing
+  function cutLine(h, a, small) {
+    const s = h.stats, k = 1 + 0.03 * U.clamp(h.res || 0, 0, 10), hr = (small ? 0.6 : BMW.hr * s.meteorRadius) * k;
+    const x0 = h.x + Math.cos(a) * 0.6, z0 = h.z + Math.sin(a) * 0.6, [x1, z1] = reach(x0, z0, a, small ? BMW.smallLen : BMW.len, 0.3);
+    return { x0, z0, a, len: Math.max(1, U.dist(x0, z0, x1, z1)), hr, k };
   }
-  // look 2: no flying blade; the cut runs down the whole line at once (up to a wall), and everything
-  // on it is cut at the same moment
-  function instantCut(h, ang) {
-    const s = h.stats, k = 1 + 0.03 * U.clamp(h.res || 0, 0, 10), hr = BMW.hr * s.meteorRadius * k;
-    const x0 = h.x + Math.cos(ang) * 0.6, z0 = h.z + Math.sin(ang) * 0.6, [x1, z1] = reach(x0, z0, ang, 18, 0.3), len = Math.max(1, U.dist(x0, z0, x1, z1));
-    if (shows(h)) vb(h, 'bmCut', R1(x0), R1(z0), R2(ang), R1(len), R2(hr + 0.45), h.key);
-    if (!h.auth) return;
-    C.line(x0, z0, ang, len, 2 * hr, (t) => C.damage(t, BMW.dmg * s.meteorMult * s.dmgMult * k, { kx: Math.cos(ang), kz: Math.sin(ang), knock: BMW.knock, source: 'skill', by: h }));
+  // the blow lands a beat after the edge has run, with the cut marks
+  function cutHit(h, c, small) {
+    const s = h.stats, dmg = (small ? BMW.small : BMW.dmg) * s.meteorMult * s.dmgMult * c.k;
+    G.Enemies.later(BMW.beat, () => C.line(c.x0, c.z0, c.a, c.len, 2 * c.hr, (t) =>
+      C.damage(t, dmg, { kx: Math.cos(c.a), kz: Math.sin(c.a), knock: small ? 4 : BMW.knock, source: small ? 'melee' : 'skill', by: h })));
   }
-  V.bmCut = (x0, z0, a, len, w, key) => {
-    len = U.clamp(+len || 18, 1, 20); w = U.clamp(+w || 1.5, 0.5, 4);
-    const y = hy(x0, z0) + 1.1, x1 = x0 + Math.cos(a) * len, z1 = z0 + Math.sin(a) * len;
-    // a thin white edge down the middle of a wider warm band as wide as the cut, both gone in a blink
-    G.FX.beam(x0, y, z0, a, len, 2 * w, 0xffb060, 0.22);
-    G.FX.beam(x0, y + 0.02, z0, a, len, 0.35, 0xffffff, 0.32);
-    for (let i = 0; i <= 14; i++) { const q = i / 14; G.FX.trail(U.lerp(x0, x1, q), y + 0.1, U.lerp(z0, z1, q), 0xfff0d0, 0.6, 0.25, 2.4); }
-    G.FX.burst(x1, hy(x1, z1) + 1, z1, { count: 14, color: 0xfff0d0, intensity: 3, speed: [4, 10], life: [0.12, 0.25], size: [0.4, 0.02] });
-    G.Audio.play('iai');
-    if (mine(key)) G.Render.shake(0.2);
-  };
-  // the wind blade as it looks: a straight blade of light lying across its path, as long as the cut
-  // is wide, flying with the (hidden) bolt
-  SUM.gust = {
-    make(s) {
-      const g = (s.mesh = new THREE.Group());
-      s.px = s.x; s.pz = s.z;
-      g.rotation.y = -s.a; // local x along the flight, z across it
-      const bar = geo('gsBar', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
-      addM(g, bar, ownMat(s, addMat(0xffb060, 1.5, 0.5, THREE.DoubleSide)), 0, 0, 0, false).scale.set(0.55, 1, 2 * s.w + 0.2);
-      addM(g, bar, ownMat(s, addMat(0xfff4e0, 2.8, 0.95, THREE.DoubleSide)), 0, 0.03, 0, false).scale.set(0.16, 1, 2 * s.w);
-      g.position.set(s.px, s.y, s.pz);
-      scene().add(g);
-    },
-    update(s, dt) {
-      s.px += Math.cos(s.a) * 32 * dt; s.pz += Math.sin(s.a) * 32 * dt;
-      if (G.World.hitObstacle(s.px, s.pz, 0.05)) { s.dead = true; return; }
-      s.mesh.position.set(s.px, s.y, s.pz);
-      const fade = Math.min(1, s.t / 0.06) * U.clamp((s.dur - s.t) / 0.14, 0, 1);
-      s.mats[0].opacity = 0.5 * fade; s.mats[1].opacity = 0.95 * fade;
-      // a faint wake all along the blade (none at its ends: tails there made it look like a bird)
-      const ca = Math.cos(s.a), sa = Math.sin(s.a);
-      for (let i = 0; i < 3; i++) { const o = U.rand(-s.w, s.w); G.FX.trail(s.px - ca * 0.3 - sa * o, s.y, s.pz - sa * 0.3 + ca * o, 0xffe0b0, 0.25, 0.12, 1.8); }
-    },
-    end(s) { dropAll(s); },
-  };
+  // what a cut looks like: the sword's sweep in front, a hair-thin edge racing down the line in a blink
+  // (short pieces one after another, each gone almost at once), and a beat later a slash across
+  // whatever stood on it. (No broad glowing band: that read as a laser.)
+  function cutFx(x0, z0, a, len, hr, small, key) {
+    const h = ownerOf(key), y = hy(x0, z0) + 1.1, ca = Math.cos(a), sa = Math.sin(a), N = small ? 2 : 4;
+    if (h && !small) K.swingFx(h, a, 3.4, 1.1, (h.swingSide = -(h.swingSide || 1)), 0xfff0d0, false);
+    for (let i = 0; i < N; i++) {
+      later((BMW.race * i) / N, () => {
+        const L = len / N, sx = x0 + ca * L * i, sz = z0 + sa * L * i;
+        G.FX.beam(sx, y, sz, a, L, small ? 0.1 : 0.16, 0xffffff, 0.14);
+        G.FX.beam(sx, y - 0.02, sz, a, L, small ? 0.3 : 0.5, 0xffc070, 0.09);
+      });
+    }
+    G.Audio.play(small ? 'swing' : 'unsheathe');
+    later(BMW.beat, () => {
+      // (worked out from this machine's own view of the monsters: it is only the look)
+      const on = (t) => {
+        const r = t.r || 0.5, px = t.x - x0, pz = t.z - z0, al = px * ca + pz * sa;
+        return al > -r && al < len + r && Math.abs(px * sa - pz * ca) < hr + r;
+      };
+      let n = 0;
+      for (const e of G.Enemies.list) if (e.alive && n < 12 && on(e)) { n++; slashMark(e.x, e.z, a, small); }
+      for (const t of G.Bosses.targets) if (t.alive && on(t)) { n++; slashMark(t.x, t.z, a, small); break; }
+      if (!n) return;
+      G.Audio.play('cut');
+      if (!small && mine(key)) { G.Render.shake(0.25); G.Game.hitstop(0.04); }
+    });
+  }
+  // a cut across one enemy: a short white slash at a slant to the line, and sparks
+  function slashMark(x, z, a, small) {
+    const y = hy(x, z) + 1.2, b = a + 0.85, L = small ? 1.6 : 2.4;
+    G.FX.beam(x - (Math.cos(b) * L) / 2, y, z - (Math.sin(b) * L) / 2, b, L, small ? 0.08 : 0.12, 0xffffff, 0.18);
+    G.FX.burst(x, y, z, { count: small ? 5 : 10, color: 0xfff0d0, intensity: 3, speed: [3, 8], life: [0.1, 0.22], size: [0.35, 0.02] });
+  }
+  V.bmCut = (x0, z0, a, len, hr, small, key) => cutFx(+x0 || 0, +z0 || 0, +a || 0, U.clamp(+len || BMW.len, 1, 20), U.clamp(+hr || 1, 0.2, 4), !!+small, key);
   V.bmDraw = (x0, z0, x1, z1, full, key) => {
     const a = Math.atan2(z1 - z0, x1 - x0), len = Math.max(0.5, U.dist(x0, z0, x1, z1)), y = hy(x0, z0) + 1.1;
     G.FX.beam(x0, y, z0, a, len, full ? 0.9 : 0.55, full ? 0xffffff : 0xffd8a0, 0.35);
@@ -1488,13 +1485,6 @@
       h.cd.s1 = 0;
       if (h === G.Player) { G.UI.toast('받아넘김 · 발도 준비됨', 'gold', 1.4); G.Render.shake(0.25); G.Game.hitstop(0.06); }
     }
-  };
-  V.bmWind = (x, z, a, res, key) => {
-    const y = hy(x, z) + 1.2;
-    G.FX.burst(x + Math.cos(a), y, z + Math.sin(a), { count: 16, color: 0xffe0b0, intensity: 2.6, speed: [6, 14], life: [0.1, 0.25], size: [0.4, 0.02], dir: { x: Math.cos(a), y: 0, z: Math.sin(a) }, cone: 0.35 });
-    G.Audio.play('windSlash');
-    const h = ownerOf(key);
-    if (h && !G.auth()) windBlade(h, x, z, a, U.clamp(res | 0, 0, 10), true);
   };
   V.bmTriple = (pts, key) => {
     if (!Array.isArray(pts) || pts.length < 12) return;

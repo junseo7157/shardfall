@@ -597,13 +597,6 @@ input:focus { border-color: var(--amber); }
   .rec-table tbody th { width: 80px; }
 }
 
-/* the 질풍참 look trial (solo blademaster, ui.js): above the touch layer so phones can tap it too */
-#wb-test { position: fixed; right: 16px; top: 38%; z-index: 16; display: flex; flex-direction: column; gap: 6px; width: 170px; padding: 10px; background: rgba(21, 17, 13, 0.88); border: 2px solid var(--ink); box-shadow: 0 0 0 2px var(--lead2); color: var(--paper); font-family: var(--font-ui); pointer-events: auto; }
-body:not(.playing) #wb-test { display: none; }
-#wb-test b { font-size: 13px; }
-#wb-test small { font-size: 11px; color: var(--paper2); line-height: 1.35; }
-#wb-test button { font: 700 13px var(--font-ui); padding: 7px 10px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; text-align: left; }
-#wb-test button.on { background: var(--amber-l); box-shadow: 0 0 0 2px var(--amber-l); }
 #error-box { position: fixed; left: 8px; bottom: 8px; max-width: 46vw; color: var(--ruby-l); font: 12px monospace; z-index: 99; pointer-events: none; white-space: pre-wrap; text-shadow: 0 1px 0 #000; }
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--lead2); }
