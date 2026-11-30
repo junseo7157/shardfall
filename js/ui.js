@@ -195,7 +195,42 @@
       a.el.title = slots[k][1];
     }
     E.ab.dash.el.title = '질주';
+    wbTest(h);
   };
+  // ---------------- 질풍참 look trial (solo blademaster only, until one is picked) ----------------
+  // two buttons at the right edge: 1안 a straight blade of light that flies, 2안 an instant cut down the
+  // line (classes2.js reads G.Settings.bmLook in solo). Shown only while playing (body.playing).
+  function wbPanel() {
+    let el = document.getElementById('wb-test');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'wb-test';
+    el.className = 'hidden';
+    el.innerHTML = '<b>질풍참 모양 시험</b><button data-l="1">1안 · 일자 검기</button><button data-l="2">2안 · 즉시 일섬</button><small>혼자 하기에서만 · 누르면 바로 바뀜</small>';
+    // its clicks never reach the game (a click there would swing the sword)
+    for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'contextmenu']) el.addEventListener(ev, (e) => e.stopPropagation());
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const b = e.target.closest('button');
+      if (!b) return;
+      G.Settings.bmLook = +b.dataset.l === 2 ? 2 : 1;
+      G.saveSettings();
+      G.Audio.play('ui');
+      UI.toast('질풍참 · ' + b.textContent, 'good', 1.2);
+      markWb();
+    });
+    document.body.appendChild(el);
+    return el;
+  }
+  function markWb() {
+    const el = document.getElementById('wb-test'), l = G.Settings.bmLook === 2 ? 2 : 1;
+    if (el) el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.l === l));
+  }
+  function wbTest(h) {
+    const on = !!h && h.cls.id === 'blademaster' && G.Game.mode === 'solo';
+    wbPanel().classList.toggle('hidden', !on);
+    if (on) markWb();
+  }
   UI.setPlaying = function (on) { document.body.classList.toggle('playing', on); };
   UI.refreshMenu = function () {
     const d = G.Save.data;

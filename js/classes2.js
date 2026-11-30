@@ -1265,6 +1265,10 @@
   // 질풍참: damage a blade (it was 32: weak, and its hit was narrower than the aim line), how far its
   // middle reaches to each side (plus the target's own size), and '검풍''s little blade (unchanged)
   const BMW = (CL.BMW = { dmg: 80, hr: 1.0, knock: 6, small: 16 });
+  // Its look is being tried out (a crescent was turned down: "왜 새야"): 1 a straight blade of light
+  // that flies, 2 an instant cut down the whole line. Solo only, picked on a test panel (ui.js,
+  // G.Settings.bmLook); co-op keeps the straight blade.
+  const wbLook = () => (G.Net.mode === 'solo' && G.Settings.bmLook === 2 ? 2 : 1);
   def({
     id: 'blademaster', tier: 3, name: '검성', role: '기세를 타고 베어 넘기는 검객', emblem: 'katana', css: '#f0a050', energy: 0xffb060, ultDur: 1.4, orb: false,
     resource: { max: 10, name: '기세' },
@@ -1297,6 +1301,7 @@
         up: '질풍참 피해 <b>+40%</b>, 크기 <b>+15%</b>',
         use(h, a) {
           h.facing = a.ang;
+          if (wbLook() === 2) { instantCut(h, a.ang); return; }
           if (shows(h)) vb(h, 'bmWind', R1(h.x), R1(h.z), R2(a.ang), Math.round(h.res || 0), h.key);
           if (h.auth) windBlade(h, h.x, h.z, a.ang, h.res || 0, false);
         } },
@@ -1414,36 +1419,53 @@
     const s = h.stats, k = 1 + 0.03 * U.clamp(res, 0, 10), life = 0.56 * (small ? 0.75 : 1);
     const size = 2.1 * s.meteorRadius * k * (small ? 0.7 : 1), hr = small ? 0.22 * size : BMW.hr * s.meteorRadius * k;
     const sx = x + Math.cos(ang) * 0.9, sz = z + Math.sin(ang) * 0.9, y = hy(x, z) + 1.2;
-    // (the bolt in the middle is drawn smaller than the cut: the crescent shows how wide it is)
+    // (the bolt itself is all but hidden: the blade of light across its path shows what it cuts)
     G.Proj.spawnPlayer({ x: sx, z: sz, y, angle: ang, speed: 32, life, dmg: (small ? BMW.small : BMW.dmg) * s.meteorMult * s.dmgMult * k,
-      size: small ? size : size * 0.6, hr, pierce: 99, color: 0xffe0b0, source: small ? 'melee' : 'skill', by: h, cos, knock: small ? 6 : BMW.knock });
+      size: 0.25, hr, pierce: 99, color: 0xffe0b0, source: small ? 'melee' : 'skill', by: h, cos, knock: small ? 6 : BMW.knock });
     CL.addSummon('gust', { id: 'gust-' + ++gustN, owner: h.key, x: sx, z: sz, y, a: ang, w: hr + 0.45, dur: life });
   }
-  // the wind blade as it looks: a crescent as wide as what it cuts, flying with it
-  const GUST_ARC = [-Math.PI * 0.4, Math.PI * 0.8];
+  // look 2: no flying blade; the cut runs down the whole line at once (up to a wall), and everything
+  // on it is cut at the same moment
+  function instantCut(h, ang) {
+    const s = h.stats, k = 1 + 0.03 * U.clamp(h.res || 0, 0, 10), hr = BMW.hr * s.meteorRadius * k;
+    const x0 = h.x + Math.cos(ang) * 0.6, z0 = h.z + Math.sin(ang) * 0.6, [x1, z1] = reach(x0, z0, ang, 18, 0.3), len = Math.max(1, U.dist(x0, z0, x1, z1));
+    if (shows(h)) vb(h, 'bmCut', R1(x0), R1(z0), R2(ang), R1(len), R2(hr + 0.45), h.key);
+    if (!h.auth) return;
+    C.line(x0, z0, ang, len, 2 * hr, (t) => C.damage(t, BMW.dmg * s.meteorMult * s.dmgMult * k, { kx: Math.cos(ang), kz: Math.sin(ang), knock: BMW.knock, source: 'skill', by: h }));
+  }
+  V.bmCut = (x0, z0, a, len, w, key) => {
+    len = U.clamp(+len || 18, 1, 20); w = U.clamp(+w || 1.5, 0.5, 4);
+    const y = hy(x0, z0) + 1.1, x1 = x0 + Math.cos(a) * len, z1 = z0 + Math.sin(a) * len;
+    // a thin white edge down the middle of a wider warm band as wide as the cut, both gone in a blink
+    G.FX.beam(x0, y, z0, a, len, 2 * w, 0xffb060, 0.22);
+    G.FX.beam(x0, y + 0.02, z0, a, len, 0.35, 0xffffff, 0.32);
+    for (let i = 0; i <= 14; i++) { const q = i / 14; G.FX.trail(U.lerp(x0, x1, q), y + 0.1, U.lerp(z0, z1, q), 0xfff0d0, 0.6, 0.25, 2.4); }
+    G.FX.burst(x1, hy(x1, z1) + 1, z1, { count: 14, color: 0xfff0d0, intensity: 3, speed: [4, 10], life: [0.12, 0.25], size: [0.4, 0.02] });
+    G.Audio.play('iai');
+    if (mine(key)) G.Render.shake(0.2);
+  };
+  // the wind blade as it looks: a straight blade of light lying across its path, as long as the cut
+  // is wide, flying with the (hidden) bolt
   SUM.gust = {
     make(s) {
       const g = (s.mesh = new THREE.Group());
-      addM(g, geo('gsArc', () => new THREE.RingGeometry(0.55, 1, 28, 1, ...GUST_ARC).rotateX(-Math.PI / 2)), ownMat(s, addMat(0xffc878, 1.6, 0.55, THREE.DoubleSide)), 0, 0, 0, false);
-      addM(g, geo('gsEdge', () => new THREE.RingGeometry(0.9, 1.04, 28, 1, ...GUST_ARC).rotateX(-Math.PI / 2)), ownMat(s, addMat(0xfff4e0, 2.6, 0.95, THREE.DoubleSide)), 0, 0.03, 0, false);
-      s.R = s.w / 0.95; // the arc's tips sit 0.95 of its radius to each side
       s.px = s.x; s.pz = s.z;
-      g.rotation.y = -s.a;
-      g.scale.set(s.R, 1, s.R);
-      g.position.set(s.px - Math.cos(s.a) * s.R, s.y, s.pz - Math.sin(s.a) * s.R);
+      g.rotation.y = -s.a; // local x along the flight, z across it
+      const bar = geo('gsBar', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+      addM(g, bar, ownMat(s, addMat(0xffb060, 1.5, 0.5, THREE.DoubleSide)), 0, 0, 0, false).scale.set(0.55, 1, 2 * s.w + 0.2);
+      addM(g, bar, ownMat(s, addMat(0xfff4e0, 2.8, 0.95, THREE.DoubleSide)), 0, 0.03, 0, false).scale.set(0.16, 1, 2 * s.w);
+      g.position.set(s.px, s.y, s.pz);
       scene().add(g);
     },
     update(s, dt) {
       s.px += Math.cos(s.a) * 32 * dt; s.pz += Math.sin(s.a) * 32 * dt;
       if (G.World.hitObstacle(s.px, s.pz, 0.05)) { s.dead = true; return; }
-      // the front of the arc rides the blade
-      s.mesh.position.set(s.px - Math.cos(s.a) * s.R, s.y, s.pz - Math.sin(s.a) * s.R);
+      s.mesh.position.set(s.px, s.y, s.pz);
       const fade = Math.min(1, s.t / 0.06) * U.clamp((s.dur - s.t) / 0.14, 0, 1);
-      s.mats[0].opacity = 0.55 * fade; s.mats[1].opacity = 0.95 * fade;
-      for (const side of [-1, 1]) {
-        const a = s.a + side * Math.PI * 0.4;
-        G.FX.trail(s.px - Math.cos(s.a) * s.R + Math.cos(a) * s.R, s.y, s.pz - Math.sin(s.a) * s.R + Math.sin(a) * s.R, 0xffe0b0, 0.3, 0.14, 2);
-      }
+      s.mats[0].opacity = 0.5 * fade; s.mats[1].opacity = 0.95 * fade;
+      // a faint wake all along the blade (none at its ends: tails there made it look like a bird)
+      const ca = Math.cos(s.a), sa = Math.sin(s.a);
+      for (let i = 0; i < 3; i++) { const o = U.rand(-s.w, s.w); G.FX.trail(s.px - ca * 0.3 - sa * o, s.y, s.pz - sa * 0.3 + ca * o, 0xffe0b0, 0.25, 0.12, 1.8); }
     },
     end(s) { dropAll(s); },
   };
