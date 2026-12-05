@@ -1491,6 +1491,8 @@
     let m = 1;
     const id = h.cls.id;
     if ((t.markUntil || 0) > G.Game.time) m *= 1.1;
+    // turned to gold by an alchemist's stone: everyone's blows bite deeper (classes3.js)
+    if ((t.goldUntil || 0) > G.Game.time) m *= CL.GOLD_K || 1.3;
     if (id === 'ranger' && U.dist2(h.x, h.z, t.x, t.z) > 196) m *= 1.2;
     else if (id === 'berserker') m *= 1 + 0.5 * lost(h);
     else if (id === 'assassin') {

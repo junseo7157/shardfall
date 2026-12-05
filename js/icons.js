@@ -123,6 +123,38 @@
     notes: [['a', C(9, 24, 3.5) + C(22, 21, 3.5)], ['l', 'M12.5 24V7l13-3v17M12.5 11l13-3']],
     bell: [['a', 'M16 3c-5 0-8 4-8 9v7l-3 4h22l-3-4v-7c0-5-3-9-8-9z'], ['k', C(16, 26.5, 2.5)], ['w', 'M11 10c0-2 1-4 3-5-1 2-1 4-1 6z']],
     symphony: [['g', 'M16 3a13 13 0 1 1 0 26a13 13 0 1 1 0-26'], ['a', C(11, 20, 2.5) + C(21, 18, 2.5)], ['l', 'M13.5 20v-9l10-2v9']],
+    // ---- the third five ----
+    // the lightning brawler: a gauntleted fist, a bolt running sideways, a body crackling all round,
+    // a bolt striking the ground, a crowned bolt
+    fist: [['a', 'M6.5 12c0-2.5 1.8-4.5 4.2-4.5h10.6c2.4 0 4.2 2 4.2 4.5v8c0 4.7-3.8 8.5-8.5 8.5h-2c-4.7 0-8.5-3.8-8.5-8.5z'], ['l', 'M12 7.8v6.2M16.5 7.8v6.2M21 7.8v6.2'], ['b', 'M6.5 15.5c3.5-.8 7 .2 9 2.6-1.3 1.8-3.6 2.7-6 2.4-2-.3-3-2-3-5z'], ['w', 'M8.6 11.5c0-1.4.8-2.3 2-2.5-.6.8-.9 1.8-.9 2.9z']],
+    zip: [['l', 'M1.5 9h6M1.5 15.5h5M1.5 22h6'], ['a', 'M19 2 6 18h8.5L11 30l15-17h-8.5L22 2z', 'translate(3 0) rotate(28 16 16)'], ['w', 'M18.2 5.2 10.5 15h2.6z', 'translate(3 0) rotate(28 16 16)']],
+    voltage: [['G', 'M16 2.5l-1.5 3 2 1.5-1 2.5M16 29.5l1.5-3-2-1.5 1-2.5M2.5 16l3 1.5 1.5-2 2.5 1M29.5 16l-3-1.5-1.5 2-2.5-1'], ['b', C(16, 16, 6.5)], ['a', 'M17.2 10.2 12.8 16.6h3.1l-1.6 5.2 4.4-6.6h-3.1z']],
+    thunderdrop: [['b', 'M3 28c3.5-2.5 8-3.5 13-3.5s9.5 1 13 3.5v2H3z'], ['a', 'M18 1 10 15h5.5L13 25l9-13h-5.5L21 1z'], ['l', 'M5.5 22.5 3 20.5M24.5 21.5l3-2M8.5 20 7 17.5'], ['w', 'M17.3 3.5 12 12.5h1.8z']],
+    thundergod: [['b', 'M7 9.5 8.5 3l4 3.5L16 1.5l3.5 5 4-3.5 1.5 6.5z'], ['k', C(16, 6.8, 1.2)], ['a', 'M19.5 10.5 9 21.5h6L12 31l12.5-13h-6l3.5-7.5z'], ['w', 'M18.4 12.6 12.4 19.4h1.9z']],
+    // the alchemist: a round flask, a cloud dripping acid, a healing bottle, the philosopher's stone,
+    // the cauldron
+    flask: [['b', 'M12 3h8v2h-1.5v6.5c4.5 1.6 7.5 5.6 7.5 10.2 0 5.7-4.5 8.8-10 8.8S6 27.4 6 21.7c0-4.6 3-8.6 7.5-10.2V5H12z'], ['a', 'M7.2 21c2.6-1.2 5.4-1.2 8.8 0s6.2 1.2 8.8 0c.4 4.6-3.8 7.8-8.8 7.8S6.8 25.6 7.2 21z'], ['l', 'M11.5 3h9'], ['w', C(12, 24, 1.4) + C(17, 26, 1)]],
+    cloud: [['a', 'M7 20a5 5 0 0 1 1-9.9A7 7 0 0 1 21.5 9a5.5 5.5 0 0 1 3.5 10.6z'], ['b', 'M10 22.5l-1.6 3.2a1.7 1.7 0 1 0 3.2 0zM16.5 23.5l-1.6 3.2a1.7 1.7 0 1 0 3.2 0zM23 22.5l-1.6 3.2a1.7 1.7 0 1 0 3.2 0z'], ['w', C(12.5, 14, 1.8)]],
+    elixir: [['b', 'M13 3h6v4l4.5 4.5V26a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11.5L13 7z'], ['a', 'M8.5 16h15v10a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3z'], ['w', 'M15 18h2v2.6h2.6v2H17v2.6h-2v-2.6h-2.6v-2H15z'], ['l', 'M12.5 3h7']],
+    philstone: [['a', 'M16 2.5 26.5 9v14L16 29.5 5.5 23V9z'], ['b', 'M16 2.5 5.5 9 16 15.5 26.5 9z'], ['l', 'M16 15.5v14'], ['g', 'M16 6.5l4 6.5h-8z'], ['w', 'M8.5 12 11.5 13.8 9 18.5z']],
+    // the blood mage: a lance of blood, a dagger across a drop, blood bursting up, the blood moon
+    bloodlance: [['G', 'M3.5 28.5 19 13'], ['a', 'M29.5 2.5 27 13.5l-3.2-1.6-2.6 3.6-4.7-4.7 3.6-2.6L18.5 5z'], ['b', 'M8 20.5c-1.2 1.8-2 3-2 4a2 2 0 0 0 4 0c0-1-.8-2.2-2-4z'], ['w', 'M27 5.5 24.2 10.6l.7 1.3z']],
+    pact: [['a', 'M16 3.5c5 7.5 9 11.5 9 16.5a9 9 0 0 1-18 0c0-5 4-9 9-16.5z'], ['l', 'M8.5 25 23 10.5'], ['b', 'M22 8l3.5-3.5 2 2L24 10z'], ['w', 'M11.2 18.5c0-2.4 1-4.4 2.4-6.2-.3 2.4-.2 4.4.5 6.2z']],
+    hemorrhage: [['a', 'M16 6c2.5 4 6.5 6.5 6.5 11a6.5 6.5 0 0 1-13 0c0-4.5 4-7 6.5-11z'], ['b', C(5, 12, 2) + C(27, 12, 2) + C(7, 24.5, 1.7) + C(25, 24.5, 1.7) + C(16, 2.5, 1.5)], ['l', 'M3 29.5h26'], ['w', 'M13 17c0-1.8.7-3.2 1.7-4.4-.2 1.7-.1 3.1.4 4.4z']],
+    bloodmoon: [['a', C(16, 13, 10)], ['b', 'M9 20c1 3.5 1 6-.5 7.5a1.6 1.6 0 1 0 3 0c-1-1.5-1-3.5-.5-6zM20 22.5c.8 2.5.8 4.5-.3 5.8a1.4 1.4 0 1 0 2.6 0c-.8-1.2-.8-2.9-.4-4.8z'], ['k', C(12, 10, 1.8) + C(19.5, 15, 1.3) + C(18, 8.5, 1)], ['w', 'M9 9.5c1-2.5 3-4.2 5.4-4.9-1.8 1.3-3.1 2.9-3.9 4.9z']],
+    // the astrologer: a four-pointed sparkle, a star set over the ground, a spiral nebula, a constellation
+    sparkle: [['a', 'M16 2 18.8 13.2 30 16 18.8 18.8 16 30 13.2 18.8 2 16 13.2 13.2z'], ['b', 'M25.5 2.5l.9 3.1 3.1.9-3.1.9-.9 3.1-.9-3.1-3.1-.9 3.1-.9z'], ['w', 'M16 6.5 17 13.5l-2 .3z']],
+    starplace: [['b', 'M4 27c3-2.5 7.5-3.7 12-3.7s9 1.2 12 3.7v2.5H4z'], ['l', 'M16 18.5v4.5'], ['a', 'M16 2.5 18.2 8.3l6.3.5-4.8 4 1.5 6.1L16 15.5l-5.2 3.4 1.5-6.1-4.8-4 6.3-.5z']],
+    nebula: [['b', C(16, 16, 12.5)], ['G', 'M16 16c3-2 6 0 5 3.5-1.5 4.5-8 5-11 1-3.5-4.5-.5-11 5-11.5 6-.6 10 4 9.5 9'], ['a', C(16, 16, 3)], ['w', 'M24 6l.6 1.8 1.8.6-1.8.6L24 10.8l-.6-1.8-1.8-.6 1.8-.6z']],
+    constellation: [['l', 'M5 24 11 12l8 3 7-9M19 15l3 11'], ['a', C(5, 24, 2.6) + C(11, 12, 2.6) + C(19, 15, 2.6) + C(26, 6, 3) + C(22, 26, 2.4)], ['w', C(25.2, 5.2, 1)]],
+    // the talisman master: a paper talisman, a fox's head, a ring of talismans, the sealing paper,
+    // the nine-tailed fox
+    talisman: [['b', 'M10 2.5h12v24l-6 3-6-3z'], ['l', 'M16 6v15M12.5 9.5h7M12.5 13.5h7'], ['a', C(16, 21, 2.6)]],
+    fox: [['a', 'M4 4l6 7h12l6-7-1 11c0 7-5 12-11 14C10 27 5 22 5 15z'], ['b', 'M10 18c2 3 4 5 6 6 2-1 4-3 6-6-3 1-9 1-12 0z'], ['k', C(11.5, 14.5, 1.4) + C(20.5, 14.5, 1.4) + 'M14.5 24.5h3l-1.5 1.8z']],
+    ward: [['g', 'M16 3a13 13 0 1 1 0 26a13 13 0 1 1 0-26'], ['b', 'M14 1h4v7h-4zM14 24h4v7h-4zM1 14h7v4H1zM24 14h7v4h-7z'], ['a', C(16, 16, 4)]],
+    seal: [['b', 'M8 2h16v27H8z'], ['l', 'M12 7h8M12 11h8'], ['a', C(16, 19.5, 5)], ['k', 'M14 17.5h4v4h-4z']],
+    ninetail: [['G', 'M16 18C9 14 5 8 4 2M16 18c7-4 11-10 12-16M16 18C10 16 4 15 1 11M16 18c6-2 12-3 15-7'], ['a', 'M9 15l3 3.5h8l3-3.5-.5 6c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9z'], ['k', C(13.5, 21.5, 1) + C(18.5, 21.5, 1)]],
+    cauldron: [['a', 'M4 13.5h24c0 8-4.5 14.5-12 14.5S4 21.5 4 13.5z'], ['b', 'M3 11.5h26v3.2H3z'], ['l', 'M8.5 27.5 6.5 30.5M23.5 27.5l2 3'], ['b', C(12, 7.5, 2.2) + C(18.5, 5, 1.6) + C(21.5, 8.6, 1.2)], ['w', 'M7.5 17c.5 2.6 1.8 4.8 3.6 6.3-2.4-.6-3.8-3.2-3.6-6.3z']],
     // summon cards: a small fighter with a sword, with speed lines, with an hourglass, three of them,
     // and one going off
     minion: [['b', C(11, 9, 3.6) + 'M4.5 27c0-6.5 2.9-10.5 6.5-10.5S17.5 20.5 17.5 27z'], ['G', 'M17 25 27.5 7'], ['a', 'M25.2 4.6l4.4.8-1.2 4.2z'], ['k', 'M15.4 19.6l4.6 2.7-.9 1.5-4.6-2.7z']],
@@ -198,6 +230,11 @@
     druid: { c: ['#5aa848', '#d0f4b0', '#2c5420'], style: 'vines', ico: ['paw', 'leaf'] },
     blademaster: { c: ['#e08a3a', '#ffdcb0', '#7a3410'], style: 'cuts', ico: ['katana', 'windblade'] },
     bard: { c: ['#e07ab8', '#ffd8ee', '#7e2a62'], style: 'staff', ico: ['lute', 'notes'] },
+    volt: { c: ['#4fa8e8', '#d4f0ff', '#173c78'], style: 'bolts', ico: ['fist', 'bolt'] },
+    alchemist: { c: ['#6ec04a', '#e0ffc4', '#244a16'], style: 'bubbles', ico: ['flask', 'cauldron'] },
+    bloodmage: { c: ['#c8384a', '#ffc4ca', '#4e0a14'], style: 'drips', ico: ['bloodmoon', 'drop'] },
+    astral: { c: ['#5c6ad0', '#e6eaff', '#181a52'], style: 'zodiac', ico: ['constellation', 'sparkle'] },
+    talisman: { c: ['#e8b840', '#fff3c8', '#8a1c12'], style: 'seals', ico: ['talisman', 'fox'] },
   };
   const f1 = (v) => Math.round(v * 10) / 10;
   const poly = (pts) => 'M' + pts.map(([x, y]) => f1(x) + ' ' + f1(y)).join('L') + 'Z';
@@ -347,6 +384,51 @@
       for (let i = 0; i < 5; i++) out.push(['l', `M8 ${150 + i * 9}C70 ${128 + i * 9} 160 ${178 + i * 9} 222 ${152 + i * 9}`]);
       for (const [x, y] of [[40, 150], [74, 162], [158, 168], [192, 158]]) out.push(['k', ellipse(x, y, 7, 5, -20)], ['l', `M${x + 6} ${y - 2}v-34`]);
       out.push(['l', 'M198 124l14 -6'], ['b', star4(30, 62, 9)], ['b', star4(200, 62, 9)]);
+      return out;
+    },
+    // a stormy night cut by slanted panes, great bolts of pale glass coming down through it
+    bolts() {
+      const out = [['c', 'M0 0H230V340H0Z']];
+      for (let i = 0; i < 7; i++) { const x = i * 44 - 30; out.push([i % 2 ? 'a' : 'c', poly([[x, 0], [x + 34, 0], [x - 10, 340], [x - 44, 340]])]); }
+      const bolt = (x, y, s) => poly([[x, y], [x + 26 * s, y], [x + 10 * s, y + 46 * s], [x + 28 * s, y + 46 * s], [x - 12 * s, y + 118 * s], [x + 2 * s, y + 62 * s], [x - 16 * s, y + 62 * s]]);
+      out.push(['b', bolt(26, 14, 0.9)], ['b', bolt(184, 24, 0.8)], ['w', bolt(30, 22, 0.45)], ['w', bolt(188, 32, 0.4)]);
+      for (const [x, y, r] of [[112, 20, 6], [64, 176, 5], [170, 180, 6]]) out.push(['w', star4(x, y, r)]);
+      return out;
+    },
+    // hexagon panes like an alchemist's honeycomb, bubbles rising through them
+    bubbles() {
+      const out = [], R = 24, w = Math.sqrt(3) * R;
+      for (let r = -1; r < 10; r++) for (let q = -1; q < 7; q++) {
+        const x = q * w + (r % 2 ? w / 2 : 0), y = r * R * 1.5, pts = [];
+        for (let k = 0; k < 6; k++) pts.push(at(Math.PI / 6 + (k / 6) * TAU, R, x, y));
+        out.push([(q * 3 + r + 30) % 3 === 0 ? 'b' : (q + r + 30) % 2 ? 'a' : 'c', poly(pts)]);
+      }
+      for (const [x, y, r] of [[30, 190, 9], [46, 150, 6], [36, 112, 4], [196, 196, 8], [184, 160, 5], [196, 126, 3.5]]) out.push(['b', ring(x, y, r)], ['w', ring(x - r * 0.3, y - r * 0.3, r * 0.35)]);
+      return out;
+    },
+    // dark panes, a great red moon behind them and blood running down the glass
+    drips() {
+      const out = [['c', 'M0 0H230V340H0Z']];
+      for (let i = 0; i < 6; i++) out.push([i % 2 ? 'c' : 'a', poly([[10 + i * 36, 10], [44 + i * 36, 10], [44 + i * 36, 330], [10 + i * 36, 330]])]);
+      out.push(['b', ring(CX, 70, 64)], ['w', ring(CX - 24, 46, 12)]);
+      for (const [x, L] of [[26, 124], [62, 176], [168, 156], [204, 112]]) out.push(['b', `M${x - 6} 0V${L}a6 6 0 0 0 12 0V0Z`]);
+      return out;
+    },
+    // the night sky in deep panes, a great dial ring, and constellations drawn down both sides
+    zodiac() {
+      const out = [...fan(12, -Math.PI / 2, CX, CY, 'c', 'a'), ['sb', ring(CX, CY, 78)], ['l', ring(CX, CY, 94)]];
+      for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + (i / 12) * TAU; out.push(['l', line(at(a, 78), at(a, 94))]); }
+      out.push(['l', 'M30 40L62 130L34 196'], ['l', 'M196 36L176 128L204 190']);
+      for (const [x, y] of [[30, 40], [62, 130], [34, 196], [196, 36], [176, 128], [204, 190]]) out.push(['b', star4(x, y, 11)], ['w', star4(x, y, 4)]);
+      return out;
+    },
+    // a red sun behind long paper strips hanging down, each brushed with a stroke of red ink
+    seals() {
+      const out = [['c', 'M0 0H230V340H0Z'], ['a', ring(CX, CY, 74)]];
+      for (const [x, w, L] of [[12, 30, 222], [50, 28, 172], [152, 28, 182], [188, 30, 232]]) {
+        out.push(['b', poly([[x, 0], [x + w, 0], [x + w, L], [x + w / 2, L + 12], [x, L]])]);
+        out.push(['sc', `M${x + w / 2} 22v${L - 60}`], ['l', `M${x + 6} ${L - 24}h${w - 12}M${x + 6} ${L - 12}h${w - 12}`]);
+      }
       return out;
     },
   };

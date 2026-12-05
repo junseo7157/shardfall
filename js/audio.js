@@ -8,7 +8,9 @@
   const last = {};
   const THROTTLE = { shoot: 0.045, hit: 0.03, crit: 0.04, kill: 0.035, pickup: 0.028, enemyShoot: 0.06, lightning: 0.06, explode: 0.07, blade: 0.08, burn: 0.1, slam: 0.1, telegraph: 0.12, portal: 0.15, clink: 0.05,
     flame: 0.12, whirl: 0.2, swing: 0.06, swingHeavy: 0.08, gun: 0.03, turret: 0.08, cannon: 0.1, beamHeal: 0.3, beamHurt: 0.25, cut: 0.05, tick: 0.06, rivet: 0.04, knife: 0.04, bow: 0.05, fireball: 0.05, hawk: 0.3, snap: 0.1,
-    shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1 };
+    shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
+    jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
+    star: 0.05, constel: 0.15, comet: 0.1, paper: 0.06, seal: 0.1, fox: 0.2 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -247,6 +249,28 @@
     parry(t) { tone('triangle', 2300, 1900, t, 0.002, 0.18, 0.08); tone('sine', 3400, 3300, t, 0.002, 0.12, 0.04); noise(t, 0.001, 0.08, 0.12, 'bandpass', 3000, 2000, 3); },
     windSlash(t) { noise(t, 0.01, 0.28, 0.16, 'bandpass', 1200, 3200, 1.5); tone('sine', 900, 1500, t, 0.01, 0.2, 0.03); },
     iai(t) { tone('sine', 4200, 900, t, 0.001, 0.09, 0.07); noise(t, 0.001, 0.12, 0.2, 'highpass', 6000, 2500); tone('sine', 120, 50, t + 0.02, 0.003, 0.25, 0.25); },
+    // ---- the third five: the lightning brawler ----
+    jab(t, o) { const p = U.rand(0.9, 1.12) * (o.pitch || 1); tone('sine', 230 * p, 85, t, 0.002, 0.07, 0.13); noise(t, 0.001, 0.05, 0.07, 'bandpass', 3800 * p, 2200, 2); },
+    zap(t) { tone('square', 2800, 900, t, 0.001, 0.05, 0.022, sfxBus, { f: 4200 }); noise(t, 0.001, 0.06, 0.06, 'highpass', 5400, 3600); },
+    thunder(t) { noise(t, 0.002, 0.14, 0.26, 'highpass', 5200, 2600); tone('square', 3200, 160, t, 0.001, 0.13, 0.045, sfxBus, { f: 3800 }); noise(t + 0.02, 0.01, 0.85, 0.38, 'lowpass', 2000, 60, 0.7); tone('sine', 90, 28, t, 0.004, 0.75, 0.38); },
+    voltDash(t, o) { const p = o.pitch || 1; noise(t, 0.004, 0.15, 0.14, 'bandpass', 900 * p, 4800 * p, 1.4); tone('sawtooth', 380 * p, 2400 * p, t, 0.003, 0.11, 0.03, sfxBus, { f: 3200 }); },
+    // ---- the alchemist ----
+    bottle(t) { tone('triangle', 1900, 2300, t, 0.002, 0.07, 0.05); tone('sine', 2800, 2700, t + 0.03, 0.002, 0.08, 0.03); },
+    splash(t) { noise(t, 0.003, 0.22, 0.16, 'bandpass', 1600, 500, 1.2); tone('sine', 520, 180, t, 0.004, 0.12, 0.05); [1, 2, 3].forEach((i) => tone('sine', 700 + i * 260, 1100 + i * 300, t + 0.03 * i, 0.002, 0.05, 0.03)); },
+    hiss(t) { noise(t, 0.04, 0.5, 0.09, 'highpass', 3200, 2200, 0.8); },
+    bubble(t) { [0, 0.05, 0.11, 0.18].forEach((d, i) => tone('sine', 300 + i * 90, 700 + i * 120, t + d, 0.004, 0.06, 0.05)); },
+    // ---- the blood mage ----
+    blood(t) { noise(t, 0.003, 0.18, 0.15, 'lowpass', 1200, 300, 1.2); tone('sine', 180, 70, t, 0.003, 0.16, 0.12); },
+    drain(t) { noise(t, 0.05, 0.35, 0.1, 'bandpass', 3000, 500, 2); tone('sawtooth', 900, 220, t, 0.04, 0.3, 0.03, sfxBus, { f: 1400 }); },
+    pulse(t) { tone('sine', 85, 40, t, 0.004, 0.25, 0.4); tone('sine', 80, 38, t + 0.2, 0.004, 0.25, 0.3); noise(t, 0.003, 0.2, 0.1, 'lowpass', 500, 120); },
+    // ---- the astrologer ----
+    star(t) { const m = [84, 86, 88, 91, 93][Math.floor(Math.random() * 5)]; tone('sine', mtof(m), mtof(m), t, 0.003, 0.5, 0.05); tone('sine', mtof(m + 12), mtof(m + 12), t, 0.003, 0.3, 0.02); },
+    constel(t) { [76, 81, 83, 88].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.003, t + i * 0.03, 0.02, 0.8, 0.035)); noise(t, 0.05, 0.6, 0.04, 'highpass', 6000, 9000); },
+    comet(t) { tone('sawtooth', 2400, 300, t, 0.03, 0.5, 0.04, sfxBus, { f: 2600 }); noise(t, 0.05, 0.45, 0.12, 'bandpass', 3000, 600, 1); },
+    // ---- the talisman master ----
+    paper(t) { noise(t, 0.005, 0.12, 0.09, 'bandpass', 2600, 1800, 1.5); noise(t + 0.06, 0.005, 0.08, 0.05, 'bandpass', 2200, 1600, 1.5); },
+    seal(t) { tone('sine', 1320, 1320, t, 0.002, 0.7, 0.06); tone('sine', 1980, 1980, t, 0.002, 0.45, 0.03); noise(t, 0.001, 0.06, 0.12, 'bandpass', 1800, 900, 1.5); tone('sine', 150, 60, t, 0.003, 0.15, 0.15); },
+    fox(t) { tone('triangle', 900, 1500, t, 0.01, 0.08, 0.06); tone('triangle', 1500, 1100, t + 0.08, 0.005, 0.1, 0.05); noise(t, 0.01, 0.2, 0.06, 'bandpass', 1500, 3000, 1.2); },
   };
 
   A.play = function (name, o = {}) {

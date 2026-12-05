@@ -176,7 +176,8 @@
       m.visible = false; m.renderOrder = 2; scene.add(m);
       teles.push({ mesh: m, active: false });
     }
-    for (let i = 0; i < 16; i++) {
+    // (32: the astrologer's constellation draws a dozen at once; it was 16)
+    for (let i = 0; i < 32; i++) {
       const mat = new THREE.ShaderMaterial({ uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 1 } }, vertexShader: SIMPLE_VERT, fragmentShader: BEAM_FRAG,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const m = new THREE.Mesh(planeGeo, mat);
@@ -184,7 +185,8 @@
       beams.push({ mesh: m, active: false });
     }
     const SEG = 12;
-    for (let i = 0; i < 18; i++) {
+    // (40: the lightning brawler throws a dozen at once; it was 18)
+    for (let i = 0; i < 40; i++) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SEG + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
       const idx = [];
@@ -294,7 +296,8 @@
   };
 
   FX.beam = function (x, y, z, angle, length, width, color, life = 0.25) {
-    const b = beams.find((q) => !q.active) || beams[0];
+    let b = beams.find((q) => !q.active);
+    if (!b) { b = beams[0]; for (const q of beams) if (q.t / q.life > b.t / b.life) b = q; }
     const m = b.mesh;
     b.active = true; b.t = 0; b.life = life; b.w = width;
     m.material.uniforms.uColor.value.copy(col(color)).multiplyScalar(2.5);
@@ -305,7 +308,9 @@
   };
 
   FX.lightning = function (x0, y0, z0, x1, y1, z1, color = 0xb9a4ff, width = 0.22, life = 0.16, jitter = 0.7) {
-    const b = bolts.find((q) => !q.active) || bolts[0];
+    // all of them lit: the one nearest its end makes way
+    let b = bolts.find((q) => !q.active);
+    if (!b) { b = bolts[0]; for (const q of bolts) if (q.t / q.life > b.t / b.life) b = q; }
     const pos = b.mesh.geometry.attributes.position, S = b.seg;
     const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1, px = -dz / len, pz = dx / len;
     for (let s = 0; s <= S; s++) {

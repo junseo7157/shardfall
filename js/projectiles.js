@@ -73,6 +73,9 @@
   // o: x, y, z, angle, speed, life, dmg, size, pierce, ricochet, homing, color, source, procs, by (hero), cos (visual only)
   //    grow (extra damage per metre flown, up to +60%), crit (always crits), mark (seconds), boom (blast radius on hit)
   //    hr (how far from its middle it hits, if not by its size: the wide wind blade)
+  //    lob (a thrown thing's arc: how high it rises midway), fx(b, t) (after each hit, on every
+  //    machine: what the hit leaves, a flask's splash), land(b) (it came down or struck a wall
+  //    without hitting anyone: on every machine)
   PR.spawnPlayer = function (o) {
     if (PR.player.length >= MAXP) return;
     PR.player.push({
@@ -80,6 +83,7 @@
       life: o.life, dmg: o.dmg, size: o.size || 1, pierce: o.pierce || 0, ricochet: o.ricochet || 0, homing: o.homing || 0,
       color: o.color || 0x9fd0ff, source: o.source || 'bolt', procs: !!o.procs, by: o.by || G.Player, cos: !!o.cos, knock: o.knock || 2.2,
       grow: o.grow || 0, crit: !!o.crit, mark: o.mark || 0, boom: o.boom || 0, hr: o.hr || 0, dist: 0,
+      lob: o.lob || 0, y0: o.y, life0: o.life, fx: o.fx || null, land: o.land || null, tag: o.tag || null,
       hit: new Set(), target: null, retarget: 0,
     });
   };
@@ -107,6 +111,8 @@
       const b = PR.player[i];
       b.life -= dt;
       let dead = b.life <= 0;
+      if (b.lob) { const q = 1 - Math.max(0, b.life) / b.life0; b.y = b.y0 + b.lob * 4 * q * (1 - q); }
+      if (dead && b.land) b.land(b);
       if (!dead && b.homing > 0) {
         b.retarget -= dt;
         if (b.retarget <= 0 || !b.target || !b.target.alive) { b.target = C.nearest(b.x, b.z, 10, b.hit); b.retarget = 0.15; }
@@ -120,7 +126,7 @@
       b.dist += b.speed * dt;
       for (let s = 0; s < steps && !dead; s++) {
         b.x += (b.vx * dt) / steps; b.z += (b.vz * dt) / steps;
-        if (W.hitObstacle(b.x, b.z, 0.05)) { G.FX.spark(b.x, b.y, b.z, b.color, 5, 5); dead = true; break; }
+        if (W.hitObstacle(b.x, b.z, 0.05)) { G.FX.spark(b.x, b.y, b.z, b.color, 5, 5); dead = true; if (b.land) b.land(b); break; }
         let hitT = null;
         C.forEachTarget(b.x, b.z, b.hr || 0.22 * b.size, (t) => { if (!hitT && !b.hit.has(t)) hitT = t; });
         if (!hitT) continue;
@@ -138,6 +144,7 @@
           G.FX.explosion(b.x, b.y - 1, b.z, b.boom, b.color, 0.05);
           if (!b.cos) C.forEachTarget(b.x, b.z, b.boom, (o) => { if (o !== hitT) C.damage(o, b.dmg * 0.6, { canCrit: false, kx, kz, knock: 5, source: 'explosion', by: b.by }); });
         }
+        if (b.fx) b.fx(b, hitT);
         G.FX.spark(b.x, b.y, b.z, b.color, 4, 6);
         if (b.pierce > 0) b.pierce--;
         else if (b.ricochet > 0) {

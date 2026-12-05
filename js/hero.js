@@ -474,7 +474,9 @@
         const a = base + (i - (n - 1) / 2) * spread + U.rand(-0.02, 0.02);
         G.Proj.spawnPlayer({ x: ox, z: oz, y: this.y + 1.4, angle: a, speed: s.projSpeed, life: s.projLife, dmg: s.dmg * s.dmgMult * (mod.dmgK || 1) * (shot.dmgK || 1),
           size: s.projSize * (mod.sizeK || 1), pierce: s.pierce + (shot.pierce || 0), ricochet: s.ricochet, homing: s.homing + (mod.homing || 0), boom: mod.boom || shot.boom || 0, crit: !!shot.crit,
-          knock: b.knock, color: col, source: 'bolt', procs: true, by: this, cos: !this.auth });
+          knock: b.knock, color: col, source: 'bolt', procs: true, by: this, cos: !this.auth,
+          // (a thrown flask's arc and splash, a talisman that sticks: classes3.js)
+          lob: mod.lob || 0, fx: mod.fx || null, land: mod.land || null });
       }
       G.FX.burst(ox, this.y + 1.4, oz, { count: 3, color: col, intensity: 2.4, speed: [2, 5], life: [0.08, 0.15], size: [0.28, 0.02], dir: { x: Math.cos(base), y: 0, z: Math.sin(base) }, cone: 0.5 });
       if (this === G.Player) { G.Audio.play(b.sfx || 'shoot', { pitch: this.ultT > 0 ? 1.25 : 1 }); G.UI.fireKick(); }

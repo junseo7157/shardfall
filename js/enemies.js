@@ -288,6 +288,8 @@
       this.uid = ++E.uidN;
       this.fear = 0; this.fearX = 0; this.fearZ = 0; this.root = 0; this.pull = null;
       this.dMark = null; this.markUntil = 0; this.markSent = 0;
+      this.tox = 0; this.toxT = 0; this.toxBy = null; this.toxUntil = 0; this.goldUntil = 0; this.talis = null;
+      this.bleedT = 0; this.bleedDps = 0; this.bleedBy = null; this.bleedUntil = 0; this.potT = 0;
       this.mass = T.mass * (this.elite ? 2 : 1);
       this.alive = true; this.spawnT = o.instant ? 0.15 : 0.75; this.spawnMax = 0.75;
       this.vx = 0; this.vz = 0; this.kvx = 0; this.kvz = 0;
@@ -808,6 +810,18 @@
       if (e.freeze > 0) TINT.setRGB(0.55, 0.9, 1.8);
       else if (e.slowK > 0) TINT.multiply(tmpC.setRGB(0.8, 0.95, 1.35));
       if (e.burn > 0) TINT.multiply(tmpC.setRGB(1.3 + Math.sin(t * 30) * 0.2, 0.85, 0.6));
+      // the alchemist's poison (green, bubbling) and its transmutation (gold, a statue): every machine
+      // marks them itself where the flasks, clouds and stones land (classes3.js)
+      if (e.toxUntil > gt) {
+        TINT.multiply(tmpC.setRGB(0.8, 1.35 + Math.sin(t * 9 + e.phase) * 0.12, 0.55));
+        if (Math.random() < 0.06) G.FX.P.emit(e.x + U.rand(-0.3, 0.3), e.y + U.rand(0.4, e.h), e.z + U.rand(-0.3, 0.3), 0, U.rand(0.6, 1.4), 0, 0.5, 0.3, 0.05, 1.2, 2.6, 0.6, 1, 1, 0);
+      }
+      // the blood mage's bleeding: a darker red, and drops falling
+      if (e.bleedUntil > gt) {
+        TINT.multiply(tmpC.setRGB(1.3, 0.7, 0.72));
+        if (Math.random() < 0.08) G.FX.P.emit(e.x + U.rand(-0.3, 0.3), e.y + U.rand(0.5, e.h), e.z + U.rand(-0.3, 0.3), 0, -U.rand(0.5, 1.5), 0, 0.45, 0.22, 0.04, 2.4, 0.25, 0.3, 1, 0.5, 6);
+      }
+      if (e.goldUntil > gt) TINT.setRGB(2.1, 1.5, 0.42);
       if (e.state === 'blinkOut' || e.state === 'blinkIn') s *= e.state === 'blinkOut' ? U.clamp(e.stateT / 0.3, 0, 1) : U.clamp(1 - e.stateT / 0.35, 0, 1);
       if (e.flash > 0) TINT.lerp(tmpC.setRGB(6, 6, 6), e.flash * 0.8);
       let sq = 1, lift = 0;

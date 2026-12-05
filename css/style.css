@@ -62,6 +62,9 @@ kbd {
 .dmg.burn { color: #f2a15a; font-size: 14px; }
 .dmg.chain { color: #c9b8ff; }
 .dmg.resist { color: #a39b8e; font-size: 14px; }
+.dmg.poison { color: #a8f060; font-size: 14px; }
+.dmg.blood { color: #ff5a6a; }
+.dmg.star { color: #ffe08a; }
 
 .tag {
   position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap;
