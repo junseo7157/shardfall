@@ -161,14 +161,16 @@
     G.Player = G.Heroes.add(G.Net.me, { local: true, auth: mode === 'host', color: G.Net.color, name: G.Net.name, slot: meIdx, cls: list[meIdx] && list[meIdx].cls });
     list.forEach((it, i) => {
       if (it.me) return;
-      G.Heroes.add(it.key, { local: false, drive: 'net', auth: mode === 'host', color: it.color, name: it.name, forge: it.forge, slot: i, cls: it.cls });
+      // a computer teammate is played right here on the host (ai.js); everyone else sees it like a player
+      if (it.ai && mode === 'host') G.Heroes.add(it.key, { local: false, drive: 'input', bot: true, auth: true, color: it.color, name: it.name, forge: it.forge, slot: i, cls: it.cls });
+      else G.Heroes.add(it.key, { local: false, drive: 'net', auth: mode === 'host', color: it.color, name: it.name, forge: it.forge, slot: i, cls: it.cls });
     });
   }
   Gm.COOP_MIN = 2;
   Gm.start = function (mode = 'solo') {
-    // a co-op run needs at least two people in the room (a host left alone goes back to the lobby)
+    // a co-op run needs at least two in the room, people or AI teammates (a host left alone goes back to the lobby)
     if (mode === 'host' && G.Net.roster.length < Gm.COOP_MIN) {
-      G.UI.toast('같이 하기는 2명부터 시작할 수 있어요', 'warn', 4);
+      G.UI.toast('같이 하기는 2명부터 시작할 수 있어요 · AI 동료를 넣어도 돼요', 'warn', 4);
       if (Gm.state !== 'lobby') Gm.backToLobby();
       return;
     }
@@ -596,6 +598,8 @@
     }
   }
   function remaining() { return Math.max(0, budget - spawned) + G.Enemies.count(); }
+  // where the stage is: 'intro', 'spawn', 'clear', 'inter' (cleared: heal at the altar), 'done'
+  Gm.waveState = () => ws;
   Gm.waveLabel = () => (isBoss ? '보스 · ' : '') + '스테이지 ' + Gm.wave + (Gm.endless ? '' : ' / ' + FINAL_WAVE);
   Gm.waveSub = function () {
     if (ws === 'intro') return '곧 시작합니다';
@@ -671,6 +675,8 @@
     const kind = nextPickKind();
     const roll = kind === 'E' ? { minRarity: 'epic', legendBoost: 5 } : kind === 'R' ? { minRarity: 'rare', legendBoost: 1.6 } : {};
     const titles = { L: ['레벨 업', '카드 한 장을 고르세요'], S: ['출발 준비', '시작 카드를 고르세요'], R: ['보물 상자', '희귀 등급 이상'], E: ['큰 보물 상자', '영웅 등급 이상'] };
+    // (a bot playing as the player, in tests: it chooses for itself)
+    if (G.Player.bot) { Gm.onCardPicked(G.AI.choose(G.Player, G.Upgrades.roll(G.Player, 3, roll))); return; }
     if (Gm.mode === 'solo') Gm.state = 'levelup';
     G.Input.reset();
     G.UI.showLevelUp(G.Upgrades.roll(G.Player, 3, roll), { title: titles[kind][0], sub: titles[kind][1], roll });
@@ -782,6 +788,8 @@
         if (Gm.mode === 'host') {
           Gm.pickPause = false;
           for (const h of G.Heroes.list) if (h.alive && Gm.isPicking(h)) h.invuln = Math.max(h.invuln, 0.25);
+          // AI teammates choose their cards too
+          G.AI.tick(realDt);
         }
         if (Gm.state === 'playing' || mp) {
           if (Gm.mode === 'client') updateClient(dt, realDt); else updateWorld(dt, realDt);

@@ -63,8 +63,10 @@ kbd {
 .dmg.chain { color: #c9b8ff; }
 .dmg.resist { color: #a39b8e; font-size: 14px; }
 .dmg.poison { color: #a8f060; font-size: 14px; }
+.dmg.react { color: #ffd24a; font-size: 19px; font-weight: 900; text-shadow: 0 0 6px rgba(168, 255, 90, 0.8), 0 2px 0 rgba(0, 0, 0, 0.6); }
 .dmg.blood { color: #ff5a6a; }
 .dmg.star { color: #ffe08a; }
+.dmg.moon { color: #dfe6ff; }
 
 .tag {
   position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap;
@@ -327,6 +329,13 @@ input:focus { border-color: var(--amber); }
 .roster li i { width: 14px; height: 14px; transform: rotate(45deg); border: 2px solid var(--ink); flex: none; }
 .roster li em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--paper2); }
 .roster li.empty { color: var(--muted); font-weight: 400; border-style: dashed; }
+/* AI teammates in the lobby: a tag before the name, the host's buttons after the character */
+.roster li.empty.add { justify-content: center; }
+.roster li .ai-tag { flex: none; padding: 1px 6px; font-size: 11px; letter-spacing: .5px; color: var(--ink); background: var(--amber-l); border: 1px solid var(--ink); }
+.roster li.bot .nm { color: var(--paper2); }
+.roster li .ai-act { display: flex; gap: 4px; flex: none; }
+.roster li .ai-act .btn { min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.roster li.bot em { margin-left: auto; }
 
 /* ---------- difficulty: four panes of glass ---------- */
 .d-easy { --g: var(--emerald); --gl: var(--emerald-l); --gd: var(--emerald-d); }

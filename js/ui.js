@@ -4,6 +4,8 @@
 (() => {
   const G = window.G, U = G.U, $ = U.el;
   const UI = (G.UI = { current: null, cards: null, armAt: 0, downIdx: -1 });
+  // a name someone typed, safe to put inside markup
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const E = {};
   let hpTrail = 1, bossTrail = 1, bossFrac = 1, mmT = 0, fpsT = 0, fpsN = 0, perfT = 0, perfN = 0, perfWarned = false, hitT = 0, fireT = 0;
   let teamKey = '';
@@ -261,16 +263,36 @@
       $('btn-copy-code').textContent = '초대 링크 복사';
     }
     const list = N.lobbyList(), ul = $('lobby-roster');
+    const host = N.isHost(), Gm = G.Game, dk = N.roomDiff(), inLobby = N.phase === 'lobby';
+    // the seats: people, AI teammates (the host can change or remove them) and, for the host, a way
+    // to fill the first empty seat with one. Only rebuilt when something changed (the lobby redraws
+    // many times a second, and a rebuilt button swallows the click on it)
     const html = [];
+    let addShown = false;
     for (let i = 0; i < 4; i++) {
       const it = list[i];
-      if (!it) { html.push('<li class="empty">빈 자리</li>'); continue; }
+      if (!it) {
+        if (host && inLobby && !addShown) { addShown = true; html.push('<li class="empty add"><button class="btn small" data-act="add">+ AI 동료 넣기</button></li>'); }
+        else html.push('<li class="empty">빈 자리</li>');
+        continue;
+      }
       const tag = [G.Classes.get(it.cls).name, it.host ? '방장' : '', it.me ? '나' : ''].filter(Boolean).join(' · ');
-      html.push(`<li><i style="background:${G.HERO_PAL[it.color].css}"></i><span class="nm"></span><em>${tag}</em></li>`);
+      const act = it.ai && host && inLobby ? `<span class="ai-act"><button class="btn small" data-act="cycle" data-k="${esc(it.key)}">캐릭터 바꾸기</button><button class="btn small ghost" data-act="del" data-k="${esc(it.key)}" aria-label="AI 빼기">✕</button></span>` : '';
+      html.push(`<li${it.ai ? ' class="bot"' : ''}><i style="background:${G.HERO_PAL[it.color].css}"></i>${it.ai ? '<b class="ai-tag">AI</b>' : ''}<span class="nm">${esc(it.ai ? it.name.replace(/^AI /, '') : it.name)}</span><em>${tag}</em>${act}</li>`);
     }
-    ul.innerHTML = html.join('');
-    ul.querySelectorAll('li:not(.empty) .nm').forEach((el, i) => { el.textContent = list[i].name; });
-    const host = N.isHost(), Gm = G.Game, dk = N.roomDiff();
+    const rosterHtml = html.join('');
+    if (ul.dataset.v !== rosterHtml) { ul.dataset.v = rosterHtml; ul.innerHTML = rosterHtml; }
+    if (!ul.dataset.wired) {
+      ul.dataset.wired = '1';
+      ul.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-act]');
+        if (!b || !G.Net.isHost()) return;
+        G.Audio.play('ui');
+        if (b.dataset.act === 'add') G.Net.addAI();
+        else if (b.dataset.act === 'cycle') G.Net.cycleAI(b.dataset.k);
+        else if (b.dataset.act === 'del') G.Net.removeAI(b.dataset.k);
+      });
+    }
     // The lobby re-renders on every network update (many times a second). The buttons are made
     // once and only their state changes here; rebuilding them each time swallowed the host's clicks.
     const seg = $('lobby-diff');
@@ -306,24 +328,27 @@
     for (const b of grid.children) {
       const it = byCls.get(b.dataset.c), mine = !!it && it.me, who = b.querySelector('.cls-who');
       b.classList.toggle('mine', mine);
-      b.disabled = !!it && !mine;
+      // (an AI teammate's character can still be taken: the bot moves to another)
+      b.disabled = !!it && !mine && !it.ai;
       who.textContent = it ? (mine ? '나' : it.name) : '';
       who.style.display = it ? '' : 'none';
     }
     renderClsInfo();
     // what a bigger party changes, for the people in the room right now
     const pa = Gm.PARTY(Math.max(1, list.length)), x = (v) => '×' + (Math.round(v * 100) / 100);
-    $('lobby-party').innerHTML = pa.pc < 2 ? '사람이 늘수록 섬이 넓어지고 적이 강해져요'
-      : `<b>${pa.pc}명</b> · 섬 넓이 ${x(pa.area)} · 적 수 ${x(pa.count)} · 적 체력 ${x(pa.hp)} · 적 공격력 ${x(pa.dmg)} · 보스 체력 ${x(pa.boss)}`;
+    const bots = list.filter((it) => it.ai).length, people = list.length - bots;
+    const skill = bots ? ` · AI 실력 <b>${G.AI.profile(dk).name}</b> (난이도를 따라요)` : '';
+    $('lobby-party').innerHTML = (pa.pc < 2 ? '사람이 늘수록 섬이 넓어지고 적이 강해져요'
+      : `<b>${pa.pc}명</b> · 섬 넓이 ${x(pa.area)} · 적 수 ${x(pa.count)} · 적 체력 ${x(pa.hp)} · 적 공격력 ${x(pa.dmg)} · 보스 체력 ${x(pa.boss)}`) + skill;
     $('btn-lobby-start').classList.toggle('hidden', !host);
-    // co-op needs a partner: the host can start once at least two people are in the room
+    // co-op needs a partner (a person or an AI teammate): the host can start once there are two
     $('btn-lobby-start').disabled = N.status !== 'inroom' || list.length < Gm.COOP_MIN;
     const wait = N.waiting();
     if (N.reason) setStatus('lobby-status', N.reason, true);
     else if (!N.connected) setStatus('lobby-status', '연결이 잠시 끊겼어요. 다시 잇는 중...', true);
     else if (host && N.oddGuest) setStatus('lobby-status', '버전이 다른 친구가 들어오려 해요. 그 친구에게 새로고침을 부탁해 주세요', true);
-    else if (host && list.length < Gm.COOP_MIN) setStatus('lobby-status', '친구를 기다리는 중이에요 · 같이 하기는 2명부터 시작할 수 있어요');
-    else if (host) setStatus('lobby-status', list.length + '명 모였어요. 준비되면 시작을 누르세요');
+    else if (host && list.length < Gm.COOP_MIN) setStatus('lobby-status', '친구를 기다리거나 AI 동료를 넣어 주세요 · 같이 하기는 2명부터 시작할 수 있어요');
+    else if (host) setStatus('lobby-status', (bots ? `${people}명 + AI ${bots}명` : list.length + '명') + ' 모였어요. 준비되면 시작을 누르세요');
     else setStatus('lobby-status', wait || '방장이 시작하기를 기다리는 중', !!wait && !wait.endsWith('...'));
   };
 

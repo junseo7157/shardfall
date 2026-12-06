@@ -10,8 +10,9 @@
 // ============================================================
 (() => {
   const G = window.G, U = G.U;
-  // (sf39: five more heroes and their events; an older copy can't show them)
-  const PROTO = 'sf39', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  // (sf40: computer teammates, the dragged ultimate, and the astrologer's moon with its events; an
+  // older copy can't show them)
+  const PROTO = 'sf40', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
   // positions travel as 12 bits: ±81.9 m in 4 cm steps, enough for the widest (4-player) island
   const POS_O = 81.9, POS_K = 25;
   const enc = new TextEncoder();
@@ -116,6 +117,7 @@
     N.code = code; N.role = role; N.reason = ''; N.status = 'joining';
     N.phase = role === 'host' ? 'lobby' : 'none';
     N.roster = []; N.hostPeer = null; N.hostSeen = false; N.me = null;
+    N.ai = []; N.aiInfo = new Map();
     N.lastSeq = -1; N.snaps = []; N.offs = []; N.evBuf = []; N.seenRun = -1;
     G.Events.emit('net');
     try {
@@ -149,7 +151,7 @@
     const nr = N.nr;
     N.nr = null;
     if (nr) { try { await nr.leave(); } catch (e) { /* ignore */ } }
-    N.role = null; N.code = ''; N.roster = []; N.phase = 'none'; N.hostPeer = null;
+    N.role = null; N.code = ''; N.roster = []; N.phase = 'none'; N.hostPeer = null; N.ai = []; N.aiInfo = new Map();
     if (N.status === 'inroom' || N.status === 'joining') N.status = N.room ? 'ready' : 'unavailable';
     if (!quiet) { try { if (location.hash) location.hash = ''; } catch (e) { /* ignore */ } G.Events.emit('net'); }
   };
@@ -173,13 +175,21 @@
     if (!N.me) return;
     const live = new Set(N.peers.filter(valid).map((p) => p.peer));
     const before = N.roster.slice();
-    N.roster = N.roster.filter((k) => k === N.me || live.has(k));
+    N.roster = N.roster.filter((k) => k === N.me || live.has(k) || botKey(k));
     if (!N.roster.includes(N.me)) N.roster.unshift(N.me);
     if (N.phase === 'lobby') {
       for (const p of N.peers) {
-        if (N.roster.length >= MAX_PLAYERS) break;
-        if (valid(p) && !p.isMe && p.presence.rl === 'g' && !N.roster.includes(p.peer)) N.roster.push(p.peer);
+        if (!valid(p) || p.isMe || p.presence.rl !== 'g' || N.roster.includes(p.peer)) continue;
+        // a person always gets a seat: the last AI teammate makes room
+        if (N.roster.length >= MAX_PLAYERS) {
+          const k = N.roster.slice().reverse().find(botKey);
+          if (!k) break;
+          dropBot(k);
+        }
+        N.roster.push(p.peer);
       }
+      // people first, then the AI teammates
+      N.roster = N.roster.filter((k) => !botKey(k)).concat(N.roster.filter(botKey));
     }
     for (const k of before) if (!N.roster.includes(k)) G.Game.netPlayerLeft(k);
   }
@@ -187,10 +197,52 @@
     const byPeer = new Map(N.peers.map((p) => [p.peer, p]));
     if (N.role === 'host' && N.phase === 'lobby') assignClasses();
     return N.roster.map((k, i) => {
+      const bot = botInfo(k);
+      if (bot) return { key: k, me: false, host: false, ai: true, name: 'AI ' + bot.name, color: bot.color, forge: bot.forge || '', cls: N.classOf(k) };
       const p = byPeer.get(k), pr = (p && p.presence) || {};
       const me = k === N.me;
       return { key: k, me, host: i === 0, name: me ? N.name : U.clean(pr.nm, 12) || '모험가', color: me ? N.color : U.clamp(U.num(pr.cl, 0) | 0, 0, 3), forge: me ? G.Upgrades.forgeCode() : String(pr.fg || '').replace(/[^0-9]/g, '').slice(0, 11), cls: N.classOf(k) };
     });
+  };
+
+  // ---------------- AI teammates (the host keeps them; everyone else hears about them in w.an) ----------------
+  // { key: 'ai1'.., name, color, cls, forge }: the host's own soul forge, so a bot is as well kitted as its host
+  N.ai = [];
+  N.aiInfo = new Map();
+  const botKey = (k) => N.ai.some((a) => a.key === k);
+  const botInfo = (k) => N.ai.find((a) => a.key === k) || N.aiInfo.get(k) || null;
+  N.isAI = (k) => !!botInfo(k);
+  function dropBot(k) {
+    N.ai = N.ai.filter((a) => a.key !== k);
+    N.roster = N.roster.filter((q) => q !== k);
+    N.assigned.delete(k);
+  }
+  N.addAI = function () {
+    if (N.role !== 'host' || N.phase !== 'lobby' || N.roster.length >= MAX_PLAYERS) return false;
+    let n = 1;
+    while (N.ai.some((a) => a.key === 'ai' + n)) n++;
+    const list = N.lobbyList(), used = list.map((it) => it.color);
+    const color = [0, 1, 2, 3].find((c) => !used.includes(c)) ?? n % 4;
+    const a = { key: 'ai' + n, name: G.AI.nameFor(N.ai.map((q) => q.name)), color, cls: G.AI.suggestClass(list.map((it) => it.cls)), forge: G.Upgrades.forgeCode() };
+    N.ai.push(a);
+    N.roster.push(a.key);
+    assignClasses();
+    G.Events.emit('net');
+    return true;
+  };
+  N.removeAI = function (k) {
+    if (N.role !== 'host' || N.phase !== 'lobby') return;
+    dropBot(k);
+    G.Events.emit('net');
+  };
+  // the next character nobody has
+  N.cycleAI = function (k) {
+    const a = N.ai.find((q) => q.key === k);
+    if (!a || N.phase !== 'lobby') return;
+    const taken = new Set(N.roster.filter((q) => q !== k).map((q) => N.classOf(q))), order = G.Classes.order, i = order.indexOf(a.cls);
+    for (let j = 1; j <= order.length; j++) { const c = order[(i + j) % order.length]; if (!taken.has(c)) { a.cls = c; break; } }
+    assignClasses();
+    G.Events.emit('net');
   };
 
   // ---------------- characters: one each, no two alike ----------------
@@ -201,18 +253,23 @@
   function assignClasses() {
     const byPeer = new Map(N.peers.map((p) => [p.peer, p])), taken = new Set();
     N.assigned = new Map();
+    // (people come before the AI teammates in the roster, so a person's choice always wins; a bot
+    // whose character a person took moves to the one it was given)
     for (const k of N.roster) {
-      const pr = k === N.me ? null : byPeer.get(k) && byPeer.get(k).presence;
-      let want = k === N.me ? N.cls : pr && pr.ch;
-      if (!G.Classes.valid(want) || taken.has(want)) want = G.Classes.order.find((c) => !taken.has(c)) || 'shard';
+      const bot = N.ai.find((a) => a.key === k);
+      const pr = k === N.me || bot ? null : byPeer.get(k) && byPeer.get(k).presence;
+      let want = bot ? bot.cls : k === N.me ? N.cls : pr && pr.ch;
+      // (a bot that has to move picks round the other bots' characters too, so the party stays mixed)
+      if (!G.Classes.valid(want) || taken.has(want)) want = bot ? G.AI.suggestClass([...taken, ...N.ai.filter((q) => q !== bot).map((q) => q.cls)]) : G.Classes.order.find((c) => !taken.has(c)) || 'shard';
+      if (bot) bot.cls = want;
       taken.add(want);
       N.assigned.set(k, want);
     }
     return N.roster.map((k) => N.assigned.get(k));
   }
   N.classOf = (k) => N.assigned.get(k) || (k === N.me ? N.cls : 'shard');
-  // who already holds a character (another player's key), or null
-  N.classTaker = (id) => { for (const [k, c] of N.assigned) if (c === id && k !== N.me) return k; return null; };
+  // who already holds a character (another player's key), or null (an AI teammate gives way to a person)
+  N.classTaker = (id) => { for (const [k, c] of N.assigned) if (c === id && k !== N.me && !N.isAI(k)) return k; return null; };
   N.setClass = function (id) {
     if (!G.Classes.valid(id) || N.classTaker(id)) return false;
     N.cls = id;
@@ -259,7 +316,7 @@
     // (the class cards: a song change carries '앙코르', the auto-built turrets and second hawks are summons)
     'bdSong', 'enTurret', 'rgHawk',
     // (the third five: the thunder god carries its brawler from strike to strike)
-    'vtZap', 'vtClap', 'vtArc', 'vtReset', 'alPot', 'hmMoon', 'stJudge', 'tsSealed', 'tsNine']);
+    'vtZap', 'vtClap', 'vtArc', 'vtReset', 'alPot', 'hmMoon', 'stEclipse', 'stRing', 'tsSealed', 'tsNine']);
   function pushEv(e, critical) {
     N.seq++;
     e.unshift(N.seq);
@@ -369,7 +426,10 @@
     const w = { ht: Math.round(performance.now()), ph: N.phase, rs: N.roster.slice(), rid: N.runId, df: N.diff };
     // characters are settled in the lobby and stay fixed for the run
     w.cl = N.phase === 'lobby' ? assignClasses() : N.roster.map((k) => N.classOf(k));
+    // the AI teammates: who they are, and (in a run) their heroes as a player's presence would carry them
+    if (N.ai.length) w.an = N.ai.map((a) => [a.key, a.name, a.color, a.forge]);
     if (N.phase === 'lobby' || N.mode !== 'host') return w;
+    if (N.ai.length) w.ai = N.ai.map((a) => { const h = G.Heroes.get(a.key); return h ? [a.key, h.netState(), h.picks, h.netPr | 0] : null; }).filter(Boolean);
     Object.assign(w, G.Game.netInfo());
     w.h = N.roster.map((k) => {
       const h = G.Heroes.get(k);
@@ -437,6 +497,19 @@
     if (!w || w === N.lastW || typeof w !== 'object') return;
     N.lastW = w;
     if (Array.isArray(w.rs)) N.roster = w.rs.filter((s) => typeof s === 'string').slice(0, MAX_PLAYERS);
+    // the host's AI teammates
+    N.aiInfo = new Map((Array.isArray(w.an) ? w.an : []).filter(Array.isArray).slice(0, 3).map((q) => [String(q[0]).slice(0, 8),
+      { name: U.clean(q[1], 8) || 'AI', color: U.clamp(U.num(q[2], 0) | 0, 0, 3), forge: String(q[3] || '').replace(/[^0-9]/g, '').slice(0, 11) }]));
+    if (Array.isArray(w.ai)) {
+      for (const q of w.ai.slice(0, 3)) {
+        if (!Array.isArray(q)) continue;
+        const h = G.Heroes.get(String(q[0]));
+        if (!h || h === G.Player || !N.aiInfo.has(h.key)) continue;
+        if (Array.isArray(q[1])) h.applyNet(q[1].map((v) => cleanVal(v)));
+        if (typeof q[2] === 'string') h.syncPicks(q[2].slice(0, 120));
+        h.netPr = U.num(q[3], 0, 0, 999) | 0;
+      }
+    }
     // the host's word on who plays which character; if someone beat me to mine, take what I was given
     if (Array.isArray(w.cl)) {
       const before = N.classOf(N.me);

@@ -10,7 +10,7 @@
     flame: 0.12, whirl: 0.2, swing: 0.06, swingHeavy: 0.08, gun: 0.03, turret: 0.08, cannon: 0.1, beamHeal: 0.3, beamHurt: 0.25, cut: 0.05, tick: 0.06, rivet: 0.04, knife: 0.04, bow: 0.05, fireball: 0.05, hawk: 0.3, snap: 0.1,
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
-    star: 0.05, constel: 0.15, comet: 0.1, paper: 0.06, seal: 0.1, fox: 0.2 };
+    star: 0.05, constel: 0.15, comet: 0.1, paper: 0.06, seal: 0.1, fox: 0.2, moonHit: 0.07, moonThrow: 0.1, tide: 0.3, moonLeap: 0.15, eclipse: 0.5 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -267,6 +267,13 @@
     star(t) { const m = [84, 86, 88, 91, 93][Math.floor(Math.random() * 5)]; tone('sine', mtof(m), mtof(m), t, 0.003, 0.5, 0.05); tone('sine', mtof(m + 12), mtof(m + 12), t, 0.003, 0.3, 0.02); },
     constel(t) { [76, 81, 83, 88].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.003, t + i * 0.03, 0.02, 0.8, 0.035)); noise(t, 0.05, 0.6, 0.04, 'highpass', 6000, 9000); },
     comet(t) { tone('sawtooth', 2400, 300, t, 0.03, 0.5, 0.04, sfxBus, { f: 2600 }); noise(t, 0.05, 0.45, 0.12, 'bandpass', 3000, 600, 1); },
+    // the moon: a soft struck bell as it hits, a rushing sweep when thrown, the tide's pull drawn in,
+    // a bright shimmer as it trades places, and the eclipse's low drone under a cold chord
+    moonHit(t) { const m = [79, 83, 86][Math.floor(Math.random() * 3)]; tone('sine', mtof(m), mtof(m) * 0.998, t, 0.002, 0.35, 0.045); tone('triangle', 160, 90, t, 0.002, 0.09, 0.08); },
+    moonThrow(t) { noise(t, 0.02, 0.4, 0.13, 'bandpass', 500, 2600, 1.2); tone('sine', 220, 520, t, 0.01, 0.3, 0.06); tone('sine', mtof(88), mtof(88), t + 0.05, 0.005, 0.4, 0.025); },
+    tide(t) { noise(t, 0.15, 0.7, 0.16, 'lowpass', 300, 1400, 0.8); tone('sine', 70, 140, t, 0.08, 0.6, 0.25); [64, 71, 76].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + 0.25 + i * 0.05, 0.02, 0.6, 0.03)); },
+    moonLeap(t) { [88, 91, 95, 100].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + i * 0.025, 0.003, 0.35, 0.035)); noise(t, 0.005, 0.25, 0.1, 'highpass', 4000, 9000); tone('sine', 140, 60, t, 0.004, 0.2, 0.18); },
+    eclipse(t) { tone('sawtooth', 55, 52, t, 0.3, 2.2, 0.1, sfxBus, { f: 380 }); tone('sine', 41, 41, t, 0.2, 2.4, 0.3); [57, 60, 64, 69].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.004, t + 0.1 + i * 0.08, 0.3, 1.8, 0.03)); noise(t, 0.4, 1.6, 0.05, 'highpass', 5000, 8000); },
     // ---- the talisman master ----
     paper(t) { noise(t, 0.005, 0.12, 0.09, 'bandpass', 2600, 1800, 1.5); noise(t + 0.06, 0.005, 0.08, 0.05, 'bandpass', 2200, 1600, 1.5); },
     seal(t) { tone('sine', 1320, 1320, t, 0.002, 0.7, 0.06); tone('sine', 1980, 1980, t, 0.002, 0.45, 0.03); noise(t, 0.001, 0.06, 0.12, 'bandpass', 1800, 900, 1.5); tone('sine', 150, 60, t, 0.003, 0.15, 0.15); },

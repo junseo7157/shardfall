@@ -290,6 +290,9 @@
       this.dMark = null; this.markUntil = 0; this.markSent = 0;
       this.tox = 0; this.toxT = 0; this.toxBy = null; this.toxUntil = 0; this.goldUntil = 0; this.talis = null;
       this.bleedT = 0; this.bleedDps = 0; this.bleedBy = null; this.bleedUntil = 0; this.potT = 0;
+      // (a monster is a used one from the pool: what a hero left on it in an earlier run, whose clock
+      // has since started again, must go: it floated a fresh monster, and kept the moon off it)
+      this.levUntil = 0; this.stMoonBy = this.stTwinBy = null; this.stMoonAt = this.stTwinAt = -9;
       this.mass = T.mass * (this.elite ? 2 : 1);
       this.alive = true; this.spawnT = o.instant ? 0.15 : 0.75; this.spawnMax = 0.75;
       this.vx = 0; this.vz = 0; this.kvx = 0; this.kvz = 0;

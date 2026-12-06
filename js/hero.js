@@ -213,6 +213,8 @@
       this.name = o.name || '';
       this.local = !!o.local;
       this.drive = o.drive || (this.local ? 'input' : 'net');
+      // a computer teammate (ai.js): driven on the host like a player's own hero
+      this.bot = !!o.bot;
       this.auth = o.auth !== false;
       this.slot = o.slot || 0;
       this.forge = o.forge != null ? String(o.forge) : G.Upgrades.forgeCode();
@@ -327,6 +329,7 @@
       this.net = null;
       this.rv = 0; this.rvh = 0;
       this.res = 0; // a character's gauge (souls, momentum)
+      this.ai = null; this.netPr = 0; // a bot starts every run with a fresh mind (and no cards)
       this.lastOp = 1;
       this.stopLanceSound();
       this.syncOrbiters();
@@ -573,7 +576,7 @@
       this.dashT = 0.17;
       this.invuln = Math.max(this.invuln, 0.27);
       this.dashCharges--;
-      G.Audio.play('dash');
+      if (!this.bot || this === G.Player) G.Audio.play('dash');
       G.FX.ring(this.x, this.y + 0.15, this.z, 0.4, 2, 0.25, this.energy, 1.8);
     }
     stopLanceSound() { if (this.lanceSound) { this.lanceSound.stop(); this.lanceSound = null; } }
@@ -607,7 +610,30 @@
       if (il > 1) { ix /= il; iz /= il; }
       this.moving = il > 0.01;
       this.moveX = ix; this.moveZ = iz;
-      const spd = s.speed * G.Classes.moveK(this);
+      this.moveBody(dt, ix, iz);
+
+      if (locked) {
+        this.firing = false;
+        if (this.charging) { this.charging = false; this.stopLanceSound(); }
+        if (this.chan) this.endChannel(true);
+        if (this.aimLine) this.aimLine.visible = false;
+        if (T) T.drop();
+        return;
+      }
+      if (I.wasPressed('Space', 'ShiftLeft', 'ShiftRight') && this.dashCharges > 0 && this.dashT <= 0 && !this.leap) this.startDash(ix, iz);
+      if (!this.leap) for (let i = 1; i <= 3; i++) this.skillInput(i, T, m, dt);
+      if (I.wasPressed('KeyR') && this.ult >= 100 && this.ultT <= 0 && performance.now() - this.ultReq > 600) {
+        this.seq.us++;
+        this.ultReq = performance.now();
+        if (this.auth) this.ultStart();
+      }
+      this.firing = wantFire && !this.charging && !this.chan && !this.leap;
+      this.drawAimLine(T);
+    }
+    // the body follows what the controls say this frame (a player's hands or a bot's, ai.js):
+    // a berserker's leap, a dash, or walking toward (ix, iz); then the ground and the dash charges
+    moveBody(dt, ix, iz) {
+      const s = this.stats, spd = s.speed * G.Classes.moveK(this);
       if (this.leap) {
         // the berserker's jump: straight to the chosen spot, over everything
         const L = this.leap;
@@ -644,24 +670,6 @@
         this.dashRecharge += dt;
         if (this.dashRecharge >= s.dashCd) { this.dashRecharge = 0; this.dashCharges++; }
       } else this.dashRecharge = 0;
-
-      if (locked) {
-        this.firing = false;
-        if (this.charging) { this.charging = false; this.stopLanceSound(); }
-        if (this.chan) this.endChannel(true);
-        if (this.aimLine) this.aimLine.visible = false;
-        if (T) T.drop();
-        return;
-      }
-      if (I.wasPressed('Space', 'ShiftLeft', 'ShiftRight') && this.dashCharges > 0 && this.dashT <= 0 && !this.leap) this.startDash(ix, iz);
-      if (!this.leap) for (let i = 1; i <= 3; i++) this.skillInput(i, T, m, dt);
-      if (I.wasPressed('KeyR') && this.ult >= 100 && this.ultT <= 0 && performance.now() - this.ultReq > 600) {
-        this.seq.us++;
-        this.ultReq = performance.now();
-        if (this.auth) this.ultStart();
-      }
-      this.firing = wantFire && !this.charging && !this.chan && !this.leap;
-      this.drawAimLine(T);
     }
     // one skill slot: hold, release, or a single press, as its kind wants
     skillInput(i, T, m, dt) {
@@ -798,7 +806,8 @@
       const picking = G.Game.isPicking(this);
       this.syncOrbiters();
       if (this.auth) this.maxHp = s.maxHp;
-      if (this.drive === 'input') this.controlInput(dt);
+      // a bot on the host plays its hero the way a player's own machine does (ai.js)
+      if (this.drive === 'input') { if (this.bot) G.AI.control(this, dt); else this.controlInput(dt); }
       else { this.controlNet(dt); this.dashT = Math.max(0, this.dashT - dt); }
       this.invuln = Math.max(0, this.invuln - dt);
       this.hurtFlash = Math.max(0, this.hurtFlash - dt * 4);

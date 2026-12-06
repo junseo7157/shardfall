@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=21">
+<link rel="stylesheet" href="css/style.css?v=22">
 <script type="importmap">
 {
   "imports": {
@@ -197,6 +197,7 @@
         <div><kbd>◎ 유지</kbd><span>(방패 세우기, 화염 방사 등) 누르고 있는 동안 계속. 버튼을 끌면 그쪽으로</span></div>
         <div><kbd>➚ 방향</kbd><span>(방패 던지기, 그림자 걸음 등) 버튼을 끌어 방향을 정하고 떼면 시전. 톡 누르면 보는 쪽으로</span></div>
         <div><kbd>⊙ 자리</kbd><span>(운석, 포탑 등) 버튼을 끌면 바닥에 자리가 보이고, 손을 떼면 그곳에 시전</span></div>
+        <div><kbd>궁극기</kbd><span>끌면 떨어질 자리(방향)가 보이고, 손을 떼면 그곳에 시전. 톡 누르면 보는 쪽으로. 내 주변에 쓰는 궁극기는 누르는 즉시</span></div>
         <div><kbd>질주</kbd><span>움직이는 방향으로 돌진. 질주하는 동안은 맞지 않음</span></div>
         <div><kbd>궁극기</kbd><span>적을 쓰러뜨려 천천히 모으는 궁극기. 가득 차면 버튼이 빛남</span></div>
       </div>
@@ -315,7 +316,7 @@ const loadScript = (src) => new Promise((res, rej) => {
   s.onload = res; s.onerror = () => rej(new Error('스크립트를 받지 못함: ' + src));
   document.head.appendChild(s);
 });
-const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '58';
+const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '59';
 window.SF_BUILD = BUILD;
 // The friend link (GitHub Pages) may hand out a page the browser kept from an older build, and two
 // builds can't share a room. Read the live page first and move to the newest build if this isn't it
@@ -348,7 +349,7 @@ try {
     EffectComposer: ec.EffectComposer, RenderPass: rp.RenderPass, UnrealBloomPass: ub.UnrealBloomPass,
     ShaderPass: sp.ShaderPass, OutputPass: op.OutputPass, mergeGeometries: bgu.mergeGeometries,
   };
-  const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ui', 'touch', 'game'];
+  const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
   for (let i = 0; i < files.length; i++) {
     setStatus('게임 데이터 받는 중 · ' + files[i]);
     await loadScript('js/' + files[i] + '.js?v=' + BUILD);

@@ -48,7 +48,7 @@
       '<div class="tpad">' + ['r', 'e', 'q', 'lance', 'dash'].map((k) =>
         `<button class="tb tb-${k}" data-b="${k}" aria-label="${NAMES[k]}"><span class="tb-ico">${G.Icons.svg(ICONS[k])}</span>` +
         '<span class="tb-cd"></span><b class="tb-num"></b>' +
-        (k === 'dash' ? '<span class="tb-pips"></span>' : '') + (SLOT[k] ? '<span class="tb-charge"><i></i></span><span class="tb-how"></span>' : '') +
+        (k === 'dash' ? '<span class="tb-pips"></span>' : '') + (SLOT[k] ? '<span class="tb-charge"><i></i></span>' : '') + (SLOT[k] || k === 'r' ? '<span class="tb-how"></span>' : '') +
         `<em>${NAMES[k]}</em></button>`).join('') + '</div>' +
       '<button class="tmini tb-pause" aria-label="일시정지"><i></i><i></i><i></i></button>';
     document.body.appendChild(root);
@@ -80,14 +80,16 @@
         try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
         b.classList.add('down');
         if (i) skillDown(i, e);
+        else if (k === 'r') ultDown(e);
         else press(KEYS[k]);
         // a tiny buzz, once the page has been touched for real (browsers refuse it before that)
         try { const ua = navigator.userActivation; if (navigator.vibrate && (!ua || ua.hasBeenActive)) navigator.vibrate(8); } catch (err) { /* not allowed */ }
       });
-      b.addEventListener('pointermove', (e) => { if (i) skillMove(i, e); });
+      b.addEventListener('pointermove', (e) => { if (i) skillMove(i, e); else if (k === 'r') ultMove(e); });
       const up = (e) => {
         b.classList.remove('down');
         if (i) { const g = gest[i]; if (g && g.id === e.pointerId) skillUp(i, e.type === 'pointerup'); }
+        else if (k === 'r') ultUp(e, e.type === 'pointerup');
         else release(KEYS[k]);
       };
       b.addEventListener('pointerup', up);
@@ -173,6 +175,7 @@
   function releaseAll() {
     for (const k of ['move', 'aim']) if (ptr[k]) stickEnd(k);
     for (let i = 1; i <= 3; i++) { if (gest[i]) skillUp(i, false); hold[i] = false; req[i] = null; rel[i] = null; }
+    if (ug) { if (ug.ring) ug.ring.kill(); ug = null; }
     for (const k in btn) btn[k].el.classList.remove('down');
     for (const k in KEYS) release(KEYS[k]);
   }
@@ -222,6 +225,45 @@
     } else req[i] = {};
   }
 
+  // ---------------- the ultimate button ----------------
+  // An ultimate that lands somewhere is dragged like a place skill: a ring shows where (a full drag
+  // reaches as far as it can go), letting go casts it there; a tap casts it where the hero looks, as
+  // before. One that goes off around its caster casts the moment it is touched.
+  let ug = null;
+  const ultAimOf = (P) => (G.Classes.ULT_AIM && G.Classes.ULT_AIM[P.cls.id]) || { self: 6 };
+  function ultDown(e) {
+    const P = G.Player;
+    if (!P || P.ult < 100 || P.ultT > 0) return;
+    const A = ultAimOf(P);
+    if (A.self != null) { G.Input.pressed.add(KEYS.r); return; }
+    ug = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, moved: false, ring: null, A };
+  }
+  // where it lands for this drag (a direction ultimate: a marker a few metres out that way)
+  function ultSpotOf(g) {
+    const P = G.Player, A = g.A, d = Math.hypot(g.dx, g.dy) || 1, a = Math.atan2(g.dy, g.dx);
+    if (A.dir) return { x: P.x + Math.cos(a) * 5, z: P.z + Math.sin(a) * 5, r: 3 };
+    const r = U.clamp(Math.min(1, d / PLACE_PX) * A.r, A.min || 0, A.r);
+    return { x: P.x + Math.cos(a) * r, z: P.z + Math.sin(a) * r, r: A.ring || 4 };
+  }
+  function ultMove(e) {
+    const g = ug;
+    if (!g || g.id !== e.pointerId) return;
+    g.dx = e.clientX - g.ox; g.dy = e.clientY - g.oy;
+    if (Math.hypot(g.dx, g.dy) > DRAG) g.moved = true;
+    if (g.moved && !g.ring) { const p = ultSpotOf(g); g.ring = G.FX.telegraph({ shape: 'circle', x: p.x, z: p.z, r: p.r, hold: true, color: 0xffb347, k: 1.5 }); }
+  }
+  function ultUp(e, cast) {
+    const g = ug;
+    if (!g || g.id !== e.pointerId) return;
+    ug = null;
+    if (g.ring) g.ring.kill();
+    const P = G.Player;
+    if (!cast || !P || P.ult < 100 || P.ultT > 0) return;
+    // the aim holds on the chosen spot a moment, so it also reaches the host in co-op
+    if (g.moved) { const p = ultSpotOf(g); T.ultAim = { x: p.x, z: p.z, until: performance.now() + 450 }; }
+    G.Input.pressed.add(KEYS.r);
+  }
+
   // ---------------- what the hero asks ----------------
   T.held = (i) => hold[i];
   T.take = (i) => { const r = req[i]; req[i] = null; return r; };
@@ -243,6 +285,11 @@
   T.steer = function (h) {
     let tx, tz, fire = false, d = null;
     const now = performance.now();
+    // an ultimate just dragged to a spot: the aim stays there a moment
+    if (T.ultAim) {
+      if (now < T.ultAim.until) { h.aimX = T.ultAim.x; h.aimZ = T.ultAim.z; return false; }
+      T.ultAim = null;
+    }
     for (let i = 1; i <= 3 && !d; i++) {
       if (rel[i] && now - rel[i].at > 250) rel[i] = null;
       const g = gest[i];
@@ -276,7 +323,9 @@
       b.el.dataset.kind = kind || '';
     };
     for (let i = 1; i <= 3; i++) { const v = G.Classes.skillView(h, i), sk = c.skills[i - 1]; set(BTN_OF[i], v.icon || sk.icon, v.name || sk.name, sk.kind); }
-    set('r', c.ult.icon, c.ult.name, 'self');
+    // (an ultimate that lands somewhere wears the drag mark of its kind)
+    const A = ultAimOf(h);
+    set('r', c.ult.icon, c.ult.name, A.self != null ? 'self' : A.dir ? 'aim' : 'place');
     ammoEl.classList.toggle('hidden', !c.ammo);
     ammoEl.innerHTML = c.ammo ? '<i></i>'.repeat(c.ammo) : '';
   };
@@ -331,10 +380,11 @@
       ammoEl.classList.toggle('reload', P.reloadT > 0);
       [...ammoEl.children].forEach((p, i) => p.classList.toggle('on', i < P.ammo));
     }
-    // a place skill's ring rides along with the hero while you hold the button
+    // a place skill's ring (and a dragged ultimate's) rides along with the hero while you hold the button
     for (let i = 1; i <= 3; i++) {
       const g = gest[i];
       if (g && g.ring) { const p = spotOf(i, g); g.ring.set(p.x, p.z); }
     }
+    if (ug && ug.ring) { const p = ultSpotOf(ug); ug.ring.set(p.x, p.z); }
   };
 })();
