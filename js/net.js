@@ -10,9 +10,9 @@
 // ============================================================
 (() => {
   const G = window.G, U = G.U;
-  // (sf40: computer teammates, the dragged ultimate, and the astrologer's moon with its events; an
-  // older copy can't show them)
-  const PROTO = 'sf40', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  // (sf41: the astrologer's constellations with their events, and bosses that grow harder with more
+  // players; an older copy can't show them)
+  const PROTO = 'sf41', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
   // positions travel as 12 bits: ±81.9 m in 4 cm steps, enough for the widest (4-player) island
   const POS_O = 81.9, POS_K = 25;
   const enc = new TextEncoder();
@@ -316,7 +316,9 @@
     // (the class cards: a song change carries '앙코르', the auto-built turrets and second hawks are summons)
     'bdSong', 'enTurret', 'rgHawk',
     // (the third five: the thunder god carries its brawler from strike to strike)
-    'vtZap', 'vtClap', 'vtArc', 'vtReset', 'alPot', 'hmMoon', 'stEclipse', 'stRing', 'tsSealed', 'tsNine']);
+    'vtZap', 'vtClap', 'vtArc', 'vtReset', 'alPot', 'hmMoon', 'tsSealed', 'tsNine',
+    // (the astrologer's constellations: a rising one's second leap, its twin, its shards, the Big Dipper)
+    'stArrow', 'stLion', 'stSwan', 'stSeek', 'stDipper']);
   function pushEv(e, critical) {
     N.seq++;
     e.unshift(N.seq);

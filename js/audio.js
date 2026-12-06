@@ -10,7 +10,7 @@
     flame: 0.12, whirl: 0.2, swing: 0.06, swingHeavy: 0.08, gun: 0.03, turret: 0.08, cannon: 0.1, beamHeal: 0.3, beamHurt: 0.25, cut: 0.05, tick: 0.06, rivet: 0.04, knife: 0.04, bow: 0.05, fireball: 0.05, hawk: 0.3, snap: 0.1,
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
-    star: 0.05, constel: 0.15, comet: 0.1, paper: 0.06, seal: 0.1, fox: 0.2, moonHit: 0.07, moonThrow: 0.1, tide: 0.3, moonLeap: 0.15, eclipse: 0.5 };
+    paper: 0.06, seal: 0.1, fox: 0.2, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -263,17 +263,52 @@
     blood(t) { noise(t, 0.003, 0.18, 0.15, 'lowpass', 1200, 300, 1.2); tone('sine', 180, 70, t, 0.003, 0.16, 0.12); },
     drain(t) { noise(t, 0.05, 0.35, 0.1, 'bandpass', 3000, 500, 2); tone('sawtooth', 900, 220, t, 0.04, 0.3, 0.03, sfxBus, { f: 1400 }); },
     pulse(t) { tone('sine', 85, 40, t, 0.004, 0.25, 0.4); tone('sine', 80, 38, t + 0.2, 0.004, 0.25, 0.3); noise(t, 0.003, 0.2, 0.1, 'lowpass', 500, 120); },
-    // ---- the astrologer ----
-    star(t) { const m = [84, 86, 88, 91, 93][Math.floor(Math.random() * 5)]; tone('sine', mtof(m), mtof(m), t, 0.003, 0.5, 0.05); tone('sine', mtof(m + 12), mtof(m + 12), t, 0.003, 0.3, 0.02); },
-    constel(t) { [76, 81, 83, 88].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.003, t + i * 0.03, 0.02, 0.8, 0.035)); noise(t, 0.05, 0.6, 0.04, 'highpass', 6000, 9000); },
-    comet(t) { tone('sawtooth', 2400, 300, t, 0.03, 0.5, 0.04, sfxBus, { f: 2600 }); noise(t, 0.05, 0.45, 0.12, 'bandpass', 3000, 600, 1); },
-    // the moon: a soft struck bell as it hits, a rushing sweep when thrown, the tide's pull drawn in,
-    // a bright shimmer as it trades places, and the eclipse's low drone under a cold chord
-    moonHit(t) { const m = [79, 83, 86][Math.floor(Math.random() * 3)]; tone('sine', mtof(m), mtof(m) * 0.998, t, 0.002, 0.35, 0.045); tone('triangle', 160, 90, t, 0.002, 0.09, 0.08); },
-    moonThrow(t) { noise(t, 0.02, 0.4, 0.13, 'bandpass', 500, 2600, 1.2); tone('sine', 220, 520, t, 0.01, 0.3, 0.06); tone('sine', mtof(88), mtof(88), t + 0.05, 0.005, 0.4, 0.025); },
-    tide(t) { noise(t, 0.15, 0.7, 0.16, 'lowpass', 300, 1400, 0.8); tone('sine', 70, 140, t, 0.08, 0.6, 0.25); [64, 71, 76].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + 0.25 + i * 0.05, 0.02, 0.6, 0.03)); },
-    moonLeap(t) { [88, 91, 95, 100].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + i * 0.025, 0.003, 0.35, 0.035)); noise(t, 0.005, 0.25, 0.1, 'highpass', 4000, 9000); tone('sine', 140, 60, t, 0.004, 0.2, 0.18); },
-    eclipse(t) { tone('sawtooth', 55, 52, t, 0.3, 2.2, 0.1, sfxBus, { f: 380 }); tone('sine', 41, 41, t, 0.2, 2.4, 0.3); [57, 60, 64, 69].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.004, t + 0.1 + i * 0.08, 0.3, 1.8, 0.03)); noise(t, 0.4, 1.6, 0.05, 'highpass', 5000, 8000); },
+    // ---- the astrologer's constellations ----
+    // the next one rising: a soft fifth (its pitch says which); the archer's string and the star it
+    // looses; star shards pinging home; the lion's spring and its roar under a starry chord; the swan's
+    // two wingbeats; the Big Dipper called (a slow celestial chord), each of its stars landing on the
+    // next note of a scale, and the bowl pouring
+    starRise(t, o) { const p = o.pitch || 1; tone('sine', mtof(84) * p, mtof(84) * p, t, 0.01, 0.45, 0.04); tone('sine', mtof(91) * p, mtof(91) * p, t + 0.07, 0.01, 0.5, 0.035); noise(t, 0.02, 0.3, 0.025, 'highpass', 6000, 9000); },
+    starArrow(t, o) {
+      const p = o.pitch || 1;
+      tone('triangle', 190 * p, 110 * p, t, 0.002, 0.12, 0.13);
+      noise(t, 0.004, 0.28, 0.16, 'bandpass', 1300, 5200, 1.2);
+      tone('sine', 120, 55, t, 0.003, 0.16, 0.16);
+      [88, 95, 100].forEach((m, i) => tone('sine', mtof(m) * p, mtof(m) * p, t + 0.02 + i * 0.025, 0.003, 0.28, 0.028));
+    },
+    starShard(t, o) { const p = o.pitch || 1; for (let i = 0; i < 3; i++) { const m = [93, 96, 98, 100, 103][Math.floor(Math.random() * 5)]; tone('sine', mtof(m) * p, mtof(m) * p, t + i * 0.035, 0.002, 0.22, 0.028); } },
+    leoLeap(t) { noise(t, 0.02, 0.32, 0.12, 'bandpass', 300, 1900, 1.1); tone('sine', 190, 430, t, 0.01, 0.28, 0.05); },
+    leoRoar(t, o) {
+      const p = o.pitch || 1;
+      tone('sawtooth', 150 * p, 62 * p, t, 0.02, 0.55, 0.15, sfxBus, { f: 850 });
+      noise(t, 0.02, 0.5, 0.24, 'lowpass', 1100, 240, 0.8);
+      tone('sine', 72 * p, 42 * p, t, 0.02, 0.5, 0.3);
+      [72, 79, 84].forEach((m, i) => tone('sine', mtof(m) * p, mtof(m) * p, t + 0.04 + i * 0.03, 0.02, 0.55, 0.022));
+    },
+    swanWing(t, o) {
+      const p = o.pitch || 1;
+      noise(t, 0.01, 0.12, 0.13, 'bandpass', 800 * p, 1500 * p, 1.4);
+      noise(t + 0.13, 0.01, 0.12, 0.11, 'bandpass', 850 * p, 1600 * p, 1.4);
+      noise(t, 0.04, 0.35, 0.04, 'highpass', 5000, 8500);
+      [91, 96].forEach((m, i) => tone('sine', mtof(m) * p, mtof(m) * p, t + 0.05 + i * 0.05, 0.01, 0.3, 0.022));
+    },
+    starCall(t) {
+      [69, 76, 81, 85, 88].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.003, t + i * 0.06, 0.15, 1.3, 0.035));
+      tone('sine', 55, 55, t, 0.1, 1.2, 0.18);
+      noise(t, 0.2, 1.1, 0.045, 'highpass', 5000, 9000);
+    },
+    starFall(t, o) {
+      const p = o.pitch || 1;
+      tone('sine', mtof(76) * p, mtof(76) * p, t, 0.003, 0.7, 0.055);
+      tone('sine', mtof(88) * p, mtof(88) * p, t, 0.003, 0.4, 0.022);
+      tone('sine', 130, 50, t, 0.003, 0.22, 0.24);
+      noise(t, 0.003, 0.25, 0.14, 'lowpass', 900, 150, 0.8);
+    },
+    starPour(t) {
+      tone('sine', 62, 30, t, 0.01, 1.2, 0.42);
+      [64, 69, 73, 76, 81].forEach((m, i) => tone('sawtooth', mtof(m), mtof(m) * 1.002, t + i * 0.02, 0.05, 1.2, 0.035, sfxBus, { f: 2200 }));
+      noise(t, 0.05, 1.0, 0.08, 'highpass', 4000, 9000);
+    },
     // ---- the talisman master ----
     paper(t) { noise(t, 0.005, 0.12, 0.09, 'bandpass', 2600, 1800, 1.5); noise(t + 0.06, 0.005, 0.08, 0.05, 'bandpass', 2200, 1600, 1.5); },
     seal(t) { tone('sine', 1320, 1320, t, 0.002, 0.7, 0.06); tone('sine', 1980, 1980, t, 0.002, 0.45, 0.03); noise(t, 0.001, 0.06, 0.12, 'bandpass', 1800, 900, 1.5); tone('sine', 150, 60, t, 0.003, 0.15, 0.15); },

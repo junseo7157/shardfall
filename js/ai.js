@@ -44,6 +44,10 @@
     hell: { name: '달인', react: [0.15, 0.22], see: 0.97, seeShot: 0.995, aim: 0.035, turn: 22, tol: 0.07, lead: 0.95, think: [0.07, 0.11], skill: 0.95, ult: 0.95, dash: 0.93, lapse: 0.012, pick: 0.95, keep: 0.97 },
   };
   AI.profile = (diff) => AI.PROFILES[diff] || AI.PROFILES.normal;
+  // its basic attack's pace against a person's with the same character (hero.js rateK): it never
+  // tires, never looks away and never lets go of the button, so its hand is a little slower
+  // (2026-12-06: players found AI teammates out-damaging them by far)
+  AI.FIRE_K = 0.85;
   // names for the lobby (shown as "AI 하늘")
   AI.NAMES = ['하늘', '바람', '노을', '이슬', '별빛', '가람', '나래', '서리', '보라', '한별', '누리', '미르', '단비', '여울'];
 
@@ -53,7 +57,7 @@
   CL.ULT_AIM = {
     shard: { r: 18, min: 3, ring: 6.5 }, ranger: { r: 22, min: 6, ring: 5 }, pyro: { r: 18, min: 5, ring: 5 }, engineer: { r: 20, min: 4, ring: 6 },
     assassin: { r: 14, min: 4, ring: 5.5 }, necro: { r: 16, min: 4, ring: 7 }, gravity: { r: 18, min: 5, ring: 9 }, blademaster: { r: 8, min: 2.5, ring: 4.5 },
-    alchemist: { r: 14, min: 3, ring: 6 }, astral: { self: 7.5 },
+    alchemist: { r: 14, min: 3, ring: 6 }, astral: { r: 18, min: 5, ring: 5 },
     berserker: { dir: true, len: 8.5, arc: 1.4 }, gunslinger: { dir: true, len: 14, arc: 0.6 },
     guardian: { self: 7.5 }, cleric: { self: 10 }, chrono: { self: 12 }, druid: { self: 9 }, bard: { self: 9 },
     volt: { self: 12 }, bloodmage: { self: 10 }, talisman: { self: 13 },
@@ -207,11 +211,10 @@
   const shotReach = (h) => h.stats.projSpeed * h.stats.projLife;
   // how far away each character likes to fight (the rest: from its reach)
   const PREF = { pyro: 5.5, ranger: 14, gunslinger: 8, bard: 7.5, cleric: 8, chrono: 6.5, gravity: 7, astral: 8.5, alchemist: 8.5, talisman: 8.5, bloodmage: 8.5, necro: 9, engineer: 9, shard: 9.5, druid: 8 };
-  // while its own ultimate lasts, an ultimate that strikes in a band round its caster wants them
-  // in that band: the eclipse's black sun swings round at 5.2 m (and they are slowed, and thrown
-  // back by it, so standing that close is safe enough). Not in a boss fight: nobody walks a caster
-  // up to a colossus's knees
-  const ULT_PREF = { astral: 4.2 };
+  // while its own ultimate lasts, an ultimate that strikes in a band round its caster would want them
+  // in that band (none now: the astrologer's eclipse, which swung round it, is gone). Never in a boss
+  // fight: nobody walks a caster up to a colossus's knees
+  const ULT_PREF = {};
   // (from the target's edge). In a thick spray of shots everyone steps back a little: right next to
   // where they come from there is no time to see them coming. A fighter that hits backs off as far
   // as its reactions need (a quick one stays closer)
@@ -750,7 +753,7 @@
     // (the pact is its only drink: taken into a fight whatever its health, since the price is a share
     // of what it has left)
     bloodmage: [RU.line(22, 2, 2, { hp: 0.3 }), RU.fight(10, 2), RU.spot(4, 16, 2, { hp: 0.25 })],
-    astral: [RU.fn(astralToss), RU.fn(astralTide), RU.fn(astralLeap)],
+    astral: [RU.fn(astralArrow), RU.fn(astralLion), RU.fn(astralSwan)],
     talisman: [RU.fight(12, 1), RU.fn(talismanWard), RU.line(16, 1.8, 2)],
   };
   // a fighter's crowd threshold: a sharper player waits for a better moment, a beginner fires it off
@@ -953,49 +956,91 @@
     const want = hurt ? 1 : W.bosses.length && b.p.skill > 0.6 ? 2 : 0;
     return (h.song || 0) !== want ? { self: true } : null;
   }
-  // the astrologer's moon (classes3.js): thrown onto the thickest crowd and left to come home by
-  // itself (through them again); the tide pulled where the moon is when enough stand round it (fewer
-  // under a full moon, which freezes them); the leap to trade places with a moon sitting in a crowd,
-  // or out of trouble
-  const moonOf = (h) => (h.stMoon && !h.stMoon.gone ? h.stMoon : null);
-  const moonAway = (m) => m.mode === 'out' || m.mode === 'hold';
-  function astralToss(h, b, W) {
-    const m = moonOf(h);
-    if (!m || moonAway(m) || m.ecT > 0) return null;
-    const P = bestSpot(W, h.x, h.z, 14, 2.6);
-    if (!P || (P.n < needOf(b, 2) && !bossNear(W, P.x, P.z, 2.6))) return null;
+  // the astrologer's constellations (classes3.js): one of the three is always rising (gold), and the
+  // one called while it rises comes down brighter and gives half its cooldown back, so a player who
+  // knows it calls them in their turn: the rising one is cast for less (one more in the line, a smaller
+  // crowd), while one that is not rising waits for a really good moment (a sharp player keeps it; a
+  // beginner just fires it off). The swan carries it 9 m, untouchable: out of trouble, or through a line
+  // of them when it is rising and the landing is safe
+  const upOf = (h, i) => (CL.list.astral && CL.list.astral.hot ? CL.list.astral.hot(h, i) : false);
+  const holdNotUp = (b, n, need) => b.p.skill > 0.55 && n < need;
+  // (a sharp player calls the rising one first when it is ready: that hands the turn on, and the
+  // next one comes down bright too)
+  const upReady = (h, b) => b.p.skill > 0.55 && [1, 2, 3].some((i) => upOf(h, i) && h.cd['s' + i] <= 0.2);
+  function astralArrow(h, b, W) {
+    const up = upOf(h, 1), L = bestLine(W, h, 24, up ? 3 : 2), t = b.target, boss = !!(t && t.isBoss);
+    if (!L || (!up && upReady(h, b))) return null;
+    if (L.n < needOf(b, up ? 1 : 2) && !boss) return null;
+    if (!up && !boss && holdNotUp(b, L.n, needOf(b, 5))) return null;
+    return { x: h.x + Math.cos(L.a) * 8, z: h.z + Math.sin(L.a) * 8, ang: L.a };
+  }
+  function astralLion(h, b, W) {
+    const up = upOf(h, 2), P = bestSpot(W, h.x, h.z, 13, 4);
+    if (!P || (!up && upReady(h, b))) return null;
+    const boss = bossNear(W, P.x, P.z, 4);
+    if (P.n < needOf(b, up ? 2 : 3) && !boss) return null;
+    if (!up && !boss && holdNotUp(b, P.n, needOf(b, 6))) return null;
     return { x: P.x, z: P.z, place: true };
   }
-  function astralTide(h, b, W) {
-    const m = moonOf(h);
-    if (!m) return null;
-    const full = (h.res || 0) >= 8;
-    // the moon at its side: the tide would drag the crowd in onto the caster itself. Only when they
-    // are on top of it already (then they are slowed, or frozen under a full moon, as it walks off)
-    if (U.dist(m.x, m.z, h.x, h.z) < 5) return count(W, h.x, h.z, 3.5) >= needOf(b, 2) ? { self: true } : null;
-    const n = count(W, m.x, m.z, 6.5);
-    return n >= needOf(b, full ? 2 : 3) || (bossNear(W, m.x, m.z, 6) && full) ? { self: true } : null;
+  // where the swan comes down flying along ang: its full 9 m, over rocks, onto open ground (as
+  // classes3.js works it out)
+  function swanLand(h, ang) {
+    const L = G.World.ARENA_R - 1.5;
+    let x = h.x + Math.cos(ang) * 9, z = h.z + Math.sin(ang) * 9;
+    const d = Math.hypot(x, z);
+    if (d > L) { x *= L / d; z *= L / d; }
+    const p = CL.kit.freeSpot(x, z, 0.55);
+    return { x: p.x, z: p.z, ang };
   }
-  function astralLeap(h, b, W, i, sk, melee, hp) {
-    const m = moonOf(h);
-    // with the moon away (or still well out on its way home) the leap is a swap with it, wherever the
-    // cursor points: landing where the moon is, so never while that is on a boss (it is often thrown
-    // there) or about to be
-    const swap = !!m && (moonAway(m) || (m.mode === 'back' && U.dist(m.x, m.z, h.x, h.z) > 4));
-    // (a swap needs no aim: it goes the moment it is pressed)
-    const to = swap ? { x: m.x, z: m.z, ang: Math.atan2(m.z - h.z, m.x - h.x), quick: true } : null;
-    if (swap && (bossNear(W, m.x, m.z, 4.5) || (m.mode === 'out' && bossNear(W, m.tx, m.tz, 4.5)))) return null;
-    if (hp < 0.4 && count(W, h.x, h.z, 4) >= 2) {
-      // in trouble: to the moon if it sits somewhere quieter, else a leap away from the crowd
-      if (swap) return count(W, m.x, m.z, 4) < count(W, h.x, h.z, 4) ? to : null;
-      const e = C.nearest(h.x, h.z, 6);
+  function astralSwan(h, b, W, i, sk, melee, hp) {
+    const up = upOf(h, 3);
+    // in trouble: away from the nearest, untouchable on the way (rising: a shield where it lands)
+    const inc = incoming(h, b, W, 0.5);
+    if ((hp < 0.45 && count(W, h.x, h.z, 4) >= 2) || (inc && inc.n >= 3 && hp < 0.7)) {
+      const e = C.nearest(h.x, h.z, 7);
       if (!e) return null;
-      const a = Math.atan2(h.z - e.z, h.x - e.x), s = stepAlong(W, h, a, 8, 8, true);
-      return s ? { x: s.x, z: s.z, ang: a } : null;
+      const away = Math.atan2(h.z - e.z, h.x - e.x);
+      // (the way that ends furthest from them and clear of a boss)
+      let best = null, bc = Infinity;
+      for (const da of [0, 0.6, -0.6, 1.2, -1.2]) {
+        const s = swanLand(h, away + da);
+        if (U.dist(h.x, h.z, s.x, s.z) < 4 || bossNear(W, s.x, s.z, 2.5)) continue;
+        const c = count(W, s.x, s.z, 4) + Math.abs(da) * 0.5;
+        if (c < bc) { bc = c; best = s; }
+      }
+      return best ? { x: best.x, z: best.z, ang: best.ang, quick: true } : null;
     }
-    // a moon sitting in the thick of them: trade places, for the burst (and the moon flies home through them)
-    if (swap && m.mode === 'hold' && hp > 0.6 && count(W, m.x, m.z, 3.5) >= needOf(b, 3)) return to;
-    return null;
+    // through a line of them, when it is rising (or they are many), landing somewhere quiet
+    if (hp >= 0.5) {
+      const Ln = bestLine(W, h, 9, 2.4);
+      if (Ln && Ln.n >= needOf(b, up ? 2 : 4) && (up || (!holdNotUp(b, Ln.n, needOf(b, 6)) && !upReady(h, b)))) {
+        const s = swanLand(h, Ln.a);
+        if (U.dist(h.x, h.z, s.x, s.z) >= 4 && !bossNear(W, s.x, s.z, 3) && count(W, s.x, s.z, 3) <= (up ? 3 : 2)) return { x: s.x, z: s.z, ang: Ln.a };
+      }
+    }
+    // rising, with a boss to fight or another one waiting on it (a boss is no line to fly through, and
+    // the turn would stop on the swan for good): flown round the fight to quiet ground at the
+    // distance it likes, for the shield there and its feathers at whatever is near
+    if (!up || hp < 0.3 || (!W.bosses.length && !(h.cd.s1 <= 0.5 || h.cd.s2 <= 0.5))) return null;
+    const t = b.target;
+    if (!t) return null;
+    const toT = Math.atan2(t.z - h.z, t.x - h.x);
+    let best = null, bc = Infinity;
+    for (const da of [1.57, -1.57, 1.1, -1.1, 2.1, -2.1]) {
+      const s = swanLand(h, toT + da);
+      if (U.dist(h.x, h.z, s.x, s.z) < 4 || bossNear(W, s.x, s.z, 3) || !quietAt(W, s.x, s.z)) continue;
+      const c = Math.abs(U.dist(s.x, s.z, t.x, t.z) - PREF.astral) + count(W, s.x, s.z, 3) * 2 + Math.abs(Math.abs(da) - 1.57);
+      if (c < bc) { bc = c; best = s; }
+    }
+    return best ? { x: best.x, z: best.z, ang: best.ang } : null;
+  }
+  // (x, z) clear of every warning that goes off there in the next `ahead` s, and of a boss's body
+  function quietAt(W, x, z, ahead = 1) {
+    for (const hz of W.hz) {
+      if (hz.body) { if (inside(hz, x, z, W.now, 1)) return false; continue; }
+      for (let T = W.now; T <= W.now + ahead + 0.01; T += 0.25) if (inside(hz, x, z, T, 0.5)) return false;
+    }
+    return true;
   }
   function talismanWard(h, b, W) {
     const inc = incoming(h, b, W, 1.2);
@@ -1050,7 +1095,7 @@
       let w = judge(h, b, W, i, sk, rule, melee, hp);
       // a beginner sometimes fires one off for nothing, and often forgets one that would pay (only the
       // plain ones: a skill with a rule of its own may do something else entirely, like the astrologer's
-      // leap, a swap onto wherever the moon is)
+      // swan, a flight wherever the cursor points)
       if (!w && Math.random() < (1 - b.p.skill) * 0.015 && count(W, h.x, h.z, 12) >= 1 && sk.kind !== 'channel' && rule.t !== 'fn') {
         const t = b.target;
         w = t ? { x: t.x, z: t.z, place: sk.kind === 'place', self: sk.kind === 'self' } : null;
@@ -1257,7 +1302,7 @@
     cleric: { regen: 1.2, vitality: 1.2, barrier: 1.2, lance: 1.25 }, guardian: { armor: 1.4, vitality: 1.3, thorns: 1.5, resolve: 1.3 },
     berserker: { berserk: 1.4, vampire: 1.3, vitality: 1.2 }, bloodmage: { vitality: 1.3, regen: 1.3, vampire: 1.3 },
     ranger: { precision: 1.3, executioner: 1.3, pierce: 1.2 }, gunslinger: { precision: 1.2, executioner: 1.3, rapid: 1.2 },
-    pyro: { ignite: 1.4, chain: 1.1 }, alchemist: { enlarge: 1.3, ignite: 1.1 }, astral: { lance: 1.3, arcane: 1.2 }, talisman: { rapid: 1.2, multishot: 1.2 },
+    pyro: { ignite: 1.4, chain: 1.1 }, alchemist: { enlarge: 1.3, ignite: 1.1 }, astral: { lance: 1.3, meteor: 1.2, glacial: 1.15, arcane: 1.2 }, talisman: { rapid: 1.2, multishot: 1.2 },
   };
   function cardScore(h, d) {
     const id = d.id, lv = G.Upgrades.level(h, id);

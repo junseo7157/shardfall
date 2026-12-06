@@ -6,8 +6,8 @@
 //              cauldron
 //   bloodmage  pays for its spells in its own blood and drinks it back: the blood lance, the pact,
 //              the hemorrhage, the blood moon
-//   astral     one moon kept in orbit: thrown and called back, the tide, the leap that trades
-//              places with it, the total eclipse
+//   astral     calls the constellations down: the archer, the lion, the swan (one of the three
+//              always rising, brightest when called), and the Big Dipper
 //   talisman   talismans that stick and go off together, the fox spirit, the barrier, the sealing
 //              talisman, the nine-tailed fox
 // Same rules as the others: the caster's machine runs a skill at once, the host deals the damage,
@@ -1078,150 +1078,221 @@
   };
 
   // ======================================================================
-  // 19. astrologer: one moon, kept in orbit, thrown, called back and traded places with
+  // 19. astrologer: calls the constellations down (the archer, the lion, the swan) and the Big Dipper
   // ======================================================================
   CL.order.push('astral');
-  const SC = 0xffe08a, SB = 0xa8b4ff, MW = 0xe6ebff;
-  // (2026-12-06: it used to set stars that shot by themselves, joined by burning lines: it played
-  // like the engineer's turrets. Now everything turns on one moon that the player moves about.)
-  // moon: round the astrologer at r m (w rad/s, y m up); whatever it touches takes dmg, each enemy
-  //   once every `every` s. The gauge (월광, up to full): gBolt for each star bolt that hits, gMoon
-  //   for each enemy the moon hits. Full, the moon swells (big ×) and hits fullK × as hard, and the
-  //   next skill is the full-moon kind, which spends it
-  // toss: thrown to the aim (up to range m, at v m/s), striking whatever it passes (dmg, once each
-  //   way); there it holds `hold` s grinding what is within r (grind every `every` s), then comes
-  //   back at `back` m/s. Pressed while the moon is away, it comes back at once (and the cooldown
-  //   runs). Full: where it lands bursts (burst within burstR)
-  // tide: everything within r of the moon is dragged in to it, hit and slowed (full: frozen)
-  // leap: the astrologer trades places with the moon (with the moon at its side: a leap of len m
-  //   toward the aim); moonlight bursts where it lands, and a moon traded with flies back through
-  //   whatever stands between. Full: twice the burst, and a shield
-  // eclipse: the ultimate. The moon swells into a black sun (k ×) swinging round at r (w rad/s),
-  //   hitting each enemy every `every` s; everything within slowR is slowed; as it ends the diamond
-  //   ring bursts within ringR, and the gauge is full
-  // (first numbers: touch 12, toss 26 every 4 s, grind 10 every 0.4 s for 3 s, burst 55, leap 35, full
-  // 1.5× and 0.2 a bolt: a wave went down in 14.0 s with no cards and 9.4 s with the mid ones, the
-  // quickest of all; the others 16.7-20.4 and 10.9-12.9, the stars before it 17.9 and 11.1. And the
-  // orbit, 2.4 m out, passed round the monsters at its feet without touching one: 2.0 m, a wider touch)
+  const SC = 0xffe08a, SB = 0xa8b4ff, MW = 0xe6ebff, SG = 0xffc95a;
+  // (2026-12-06, its third shape. It first set stars that shot by themselves (the engineer's turrets
+  // again), then kept a moon circling it (a weapon that orbits): neither was its own. Now it calls the
+  // constellations down, figures of stars and lines that do what their creatures do, and the stars
+  // keep their course: one of the three is always rising, and the one called while it rises comes
+  // down at its brightest.)
+  // refund: the part of its cooldown a rising one gives back (refundUp more a level of '1등성의 광휘',
+  //   whose levels also make the rising part brightUp × as hard again)
+  // arrow: 사수자리, drawn like the shard mage's lance: len m, (w + wCh × charge) wide, dmg + dmgCh ×
+  //   charge. Rising: ascK × as hard and ascW × as wide, and the farthest one it pierces bursts into
+  //   `shards` star shards seeking whatever is within shardR (`shard` each)
+  // lion: 사자자리 leaps to the spot (t s) and lands on whatever is within r (dmg, stun). Rising: it
+  //   leaps on to the thickest crowd within `again` m and lands again (againK × as hard)
+  // swan: 백조자리 carries the astrologer len m (t s, untouchable, hop m up); its wings strike whatever
+  //   is within w of the way (dmg). Rising: a shield (shield, sdur s) and `darts` feathers seeking
+  //   whatever is within dartR (`dart` each)
+  // dipper: 북두칠성, the ultimate: seven stars fall one by one from the end of the handle (on the
+  //   astrologer's side) to the bowl (on the spot), the first `first` s in and then one every `every`
+  //   s, each on whatever is within handleR / bowlR; pourT s after the last the bowl pours (pour within
+  //   pourR, and a stun)
+  // twin: '쌍둥이자리' calls a rising one again t s later, k × as hard. zodiac: '황도 12궁', s
+  // (2026-12-06, measured against the shard mage: a 40-monster wave cleared in 17.0 / 10.2 / 6.8 s
+  // with no / a mid / a late pack of cards, the mage 17.6 / 11.7 / 6.9; the ultimate 4.3k on a tight
+  // crowd of 12, 4.9k on a loose 20, the mage's 3.8k / 5.5k. At first the rising archer's arrow was
+  // twice as wide as the mage's lance and the lion's two pounces cleared two crowds a time)
   const ST = (CL.ST = {
-    moon: { r: 2.0, w: 3.4, y: 1.35, dmg: 8, every: 0.5, full: 8, big: 1.45, fullK: 1.4, gBolt: 0.14, gMoon: 0.2 },
-    toss: { range: 14, v: 32, dmg: 16, hold: 2.5, r: 2.6, every: 0.5, grind: 5, back: 36, burst: 50, burstR: 4 },
-    tide: { r: 6.5, dmg: 30, slow: 0.4, sdur: 2, stun: 1.2 },
-    leap: { len: 8, r: 3.5, dmg: 30, shield: 30, sdur: 3 },
-    eclipse: { r: 5.2, w: 4.4, k: 2.4, dmg: 40, every: 0.35, slowR: 9, slow: 0.35, ringR: 8, ring: 120, stun: 1 },
+    refund: 0.5, refundUp: 0.1, brightUp: 0.25,
+    arrow: { len: 24, w: 1.0, wCh: 0.9, dmg: 30, dmgCh: 65, knock: 7, ascK: 1.35, ascW: 1.3, shards: 6, shardR: 9, shard: 18 },
+    lion: { range: 13, r: 4, t: 0.42, dmg: 42, stun: 0.9, again: 9, againR: 3, againK: 0.75 },
+    swan: { len: 9, t: 0.42, hop: 1.4, w: 2.4, dmg: 35, shield: 40, sdur: 3, darts: 6, dartR: 10, dart: 18 },
+    dipper: { R: 18, min: 5, first: 0.45, every: 0.28, handle: 50, handleR: 3, bowl: 65, bowlR: 2.8, pourT: 0.4, pour: 160, pourR: 4.8, stun: 1.2 },
+    twin: { t: 0.6, k: 0.5 },
+    zodiac: 7,
   });
-  // (every machine keeps each astrologer's moon and moves it the same way: told by the same events)
-  const moonOf = (h) => (h && h.stMoon && !h.stMoon.gone ? h.stMoon : null);
-  const moonFor = (key) => moonOf(ownerOf(key));
-  const away = (m) => m.mode === 'out' || m.mode === 'hold';
-  const fullOf = (h) => (h.res || 0) >= ST.moon.full - 0.01;
-  // (host) a full moon spent by a skill ('영원한 보름' keeps half of it)
-  const spend = (h) => { if (h.auth) h.res = cv(h, 'stFull') ? ST.moon.full / 2 : 0; };
-  // (host) moonlight gathered by a hit ('영원한 보름': half as much again; none in the eclipse)
-  const glow = (h, n) => { if (!(h.ultT > 0)) CL.gain(h, n * (cv(h, 'stFull') ? 1.5 : 1)); };
-  // where a leap or a trade of places started: carried in the cast itself, so the host and everyone
-  // else draw it from the same spot. (A cast carries little: ang within ±10, ch within 0-1. A trade
-  // turns ang, the way back to where it stood, by LEAP_SWAP; ch is the distance over 40 m.)
-  const LEAP_SWAP = 6.5;
-  function leapFrom(a) {
-    const swap = (a.ang || 0) > 3.3, ang = swap ? a.ang - LEAP_SWAP : a.ang || 0, d = U.clamp(a.ch || 0, 0, 1) * 40, k = swap ? d : -d;
-    return { swap, x: a.x + Math.cos(ang) * k, z: a.z + Math.sin(ang) * k };
+  CL.TIMERS.push('stZodT');
+  // which one is rising, kept by the machine that plays the hero (stAsc 0-2: the archer, the lion, the
+  // swan); for a while after the Big Dipper with '황도 12궁', all three
+  const rising = (h, i) => (h.stZodT || 0) > 0 || (h.stAsc || 0) === i - 1;
+  // A cast carries little (ang within ±10, ch within 0-1): a rising archer or swan turns its ang by ASC
+  // (the swan's ch is how far it flew, over 40 m); a rising lion sets ch
+  const ASC = 6.5;
+  const normA = (a) => Math.atan2(Math.sin(a || 0), Math.cos(a || 0));
+  const bright = (h) => 1 + ST.brightUp * cv(h, 'stBright');
+  // (the caster's machine and the host, the same) a rising one gives part of its cooldown back
+  const refund = (h, i) => { h.cd['s' + i] *= 1 - Math.min(0.8, ST.refund + ST.refundUp * cv(h, 'stBright')); };
+  const inArena = (x, z) => { const L = G.World.ARENA_R - 1.5, d = Math.hypot(x, z); return d > L ? { x: (x * L) / d, z: (z * L) / d } : { x, z }; };
+  let stN = 0;
+
+  // ---- the figures: stars joined by lines, drawn facing the camera ----
+  // every star a soft round glow with a four-pointed glint, every line a soft-edged strip (each drawn
+  // once on a canvas, and shared)
+  const stTexC = {};
+  function stTex(line) {
+    const key = line ? 'l' : 's';
+    if (stTexC[key]) return stTexC[key];
+    const n = 64, c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = line ? 4 : n; c.height = n;
+    const grad = (g, list) => { for (const [k, a] of list) g.addColorStop(k, `rgba(255,255,255,${a})`); return g; };
+    if (line) { x.fillStyle = grad(x.createLinearGradient(0, 0, 0, n), [[0, 0], [0.34, 0.28], [0.5, 1], [0.66, 0.28], [1, 0]]); x.fillRect(0, 0, 4, n); }
+    else {
+      x.fillStyle = grad(x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2), [[0, 1], [0.14, 0.92], [0.38, 0.26], [1, 0]]);
+      x.fillRect(0, 0, n, n);
+      x.fillStyle = grad(x.createLinearGradient(0, 0, n, 0), [[0, 0], [0.5, 0.95], [1, 0]]); x.fillRect(0, n / 2 - 1, n, 2);
+      x.fillStyle = grad(x.createLinearGradient(0, 0, 0, n), [[0, 0], [0.5, 0.95], [1, 0]]); x.fillRect(n / 2 - 1, 0, 2, n);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return (stTexC[key] = t);
   }
-  const MOON_RECALL = { name: '달 불러들이기', icon: 'moonrecall' };
+  const stMat = (line, color, k) => new THREE.MeshBasicMaterial({ map: stTex(line), color: U.hdr(color, k), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const stPlane = () => geo('stPlane', () => new THREE.PlaneGeometry(1, 1));
+  // a line from p to q in the figure's plane, w wide
+  function stSeg(m, p, q, w) {
+    const dx = q[0] - p[0], dy = q[1] - p[1];
+    m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0);
+    m.rotation.z = Math.atan2(dy, dx);
+    m.scale.set(Math.max(0.01, Math.hypot(dx, dy)), w, 1);
+  }
+  // a figure from F.pts ([x, y, size]: m, x to the right and y up, its feet at 0) and F.lines ([a, b]);
+  // its two materials go to own(m)
+  // (the stars at 1.7 and 0.62 m: brighter and bigger, the bloom ran them together into a haze)
+  const STAR_K = 1.7, STAR_S = 0.62;
+  // (w: how wide its lines are; k: how bright, for the big figures that leap about)
+  function stFig(F, starC, lineC, own, w = 0.2, k = 1) {
+    const g = new THREE.Group(), pl = stPlane(), pts = F.pts.map((p) => p.slice());
+    const sm = own(stMat(false, starC, STAR_K * k)), lm = own(stMat(true, lineC, 1.5 * k));
+    const stars = pts.map(([x, y, r]) => { const m = new THREE.Mesh(pl, sm); m.position.set(x, y, 0.02); m.scale.setScalar(STAR_S * (r || 1)); m.renderOrder = 9; g.add(m); return m; });
+    const lines = F.lines.map(([a, b]) => { const m = new THREE.Mesh(pl, lm); m.renderOrder = 8; stSeg(m, pts[a], pts[b], w); g.add(m); return m; });
+    return { g, sm, lm, stars, lines, pts, L: F.lines, w };
+  }
+  const stQ = new THREE.Quaternion(), stQ2 = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1);
+  // the way a heading on the ground goes on the screen (the camera looks down at about 37°, so depth
+  // shows at 0.6)
+  const stScreen = (ang) => Math.atan2(-Math.sin(ang) * 0.6, Math.cos(ang));
+  // a figure faces the camera, turned roll in its own plane
+  const stFace = (g, roll) => { g.quaternion.copy(G.Render.camera.quaternion).multiply(stQ2.setFromAxisAngle(ZAX, roll || 0)); };
+  // a figure facing the way it heads: mirrored when that is to the left on the screen, tilted toward
+  // it (no more than lim), and `nod` more (nose up for more than 0); k: its size
+  function stHead(g, ang, k, lim = 0.6, nod = 0) {
+    const sa = stScreen(ang), dir = Math.cos(sa) >= 0 ? 1 : -1;
+    stFace(g, U.clamp(normA(dir > 0 ? sa : sa - Math.PI), -lim, lim) + nod * dir);
+    g.scale.set(k * dir, k, k);
+  }
+  // 사수자리, the archer (0 the head, 1 the shoulders, 2 the drawing hand, 3 the bow hand, 4 / 5 the
+  // bow's tips, 6 the arrow's head, 7 the hips, 8-11 the legs, 12 / 13 the bow's curve)
+  const ARCHER = {
+    pts: [[0.05, 2.75, 1], [0, 2.25, 0.8], [0.1, 2.2, 0.9], [0.9, 2.2, 0.9], [0.62, 3.05, 0.75], [0.62, 1.35, 0.75], [1.6, 2.2, 1.3],
+      [0, 1.3, 0.8], [0.45, 0.65, 0.7], [0.55, 0, 0.8], [-0.4, 0.6, 0.7], [-0.65, 0, 0.8], [0.84, 2.72, 0.45], [0.84, 1.68, 0.45]],
+    lines: [[0, 1], [1, 2], [1, 3], [4, 12], [12, 3], [3, 13], [13, 5], [4, 2], [2, 5], [2, 6], [1, 7], [7, 8], [8, 9], [7, 10], [10, 11]],
+  };
+  // 사자자리, the lion as the sky draws it: Regulus at its heart, the sickle of its mane, Denebola at
+  // its tail
+  const LION = {
+    pts: [[1.3, 0.75, 1.35], [1.35, 1.35, 1], [1.1, 1.85, 0.8], [1.45, 2.3, 0.9], [2.0, 2.4, 0.8], [2.35, 2.05, 0.8], [-0.6, 1.55, 1],
+      [-1.8, 1.2, 1.15], [-0.55, 0.85, 0.8], [1.55, 0, 0.7], [-0.85, 0, 0.7], [-2.4, 1.75, 0.6]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [1, 6], [6, 7], [7, 8], [8, 0], [6, 8], [0, 9], [8, 10], [7, 11]],
+  };
+  // 백조자리, the swan: the northern cross, flying up (0 the tail, 1 the breast, 2 / 3 the neck and the
+  // head, 4-7 the wings)
+  const SWAN = {
+    pts: [[0, -1.7, 1.3], [0, 0, 1], [0, 1.15, 0.7], [0, 2.3, 1.05], [-1.15, 0.3, 0.8], [-2.3, -0.2, 0.85], [1.15, 0.3, 0.8], [2.3, -0.2, 0.85]],
+    lines: [[0, 1], [1, 2], [2, 3], [1, 4], [4, 5], [1, 6], [6, 7]],
+  };
+  // 북두칠성 on the ground (u toward the spot, v across, m): the end of the handle first, the bowl's
+  // four last (round the spot); DIP_LINES join them, the last closing the bowl
+  const DIPPER = [[-8.2, 0.4], [-6.0, 1.3], [-3.9, 1.5], [-1.75, 1.2], [-1.45, -1.3], [1.6, -1.5], [1.8, 1.3]];
+  const DIP_LINES = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]];
+  function dipperPts(x, z, ang) {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    return DIPPER.map(([u, v]) => { const p = inArena(x + c * u - s * v, z + s * u + c * v); return [p.x, p.z]; });
+  }
+  const bowlMid = (P) => [(P[3][0] + P[4][0] + P[5][0] + P[6][0]) / 4, (P[3][1] + P[4][1] + P[5][1] + P[6][1]) / 4];
+
+  const arrowW = (s, ch, asc) => (ST.arrow.w + ST.arrow.wCh * ch) * s.lanceWidth * (asc ? ST.arrow.ascW : 1);
+  const A0 = ST.arrow, L0 = ST.lion, S0 = ST.swan, D0 = ST.dipper;
   def({
-    id: 'astral', tier: 2, name: '점성술사', role: '달을 던지고 불러들이는 천체 술사', emblem: 'eclipse', css: '#9fa8ff', energy: SC, ultDur: 6,
-    resource: { max: ST.moon.full, name: '월광' },
-    viewKey: (h) => { const m = moonOf(h); return m && away(m) ? 1 : 0; },
-    trait: { name: '달의 위상', desc: '달 하나가 곁을 돌며 닿는 적에게 피해 8을 줍니다(적마다 0.5초에 한 번). 별빛 탄이나 달이 적을 맞힐 때마다 월광이 차오르고(최대 8), 가득 차면 보름달: 달이 커져 1.4배로 아프게 때리고, 다음에 쓰는 스킬이 보름달의 힘으로 강해집니다(월광을 모두 씀).' },
-    basic: { name: '별빛 탄', icon: 'sparkle', desc: '적 하나를 꿰뚫고 살짝 따라가는 별빛. 맞힐 때마다 월광이 차오름', spread: 0.1, sfx: 'shardShot' },
+    id: 'astral', tier: 2, name: '성좌술사', role: '별자리를 불러내 싸우는 천체 술사', emblem: 'dipper', css: '#9fa8ff', energy: SC, ultDur: 2.6,
+    trait: { name: '별의 운행', desc: `세 별자리가 사수자리 → 사자자리 → 백조자리 차례로 떠오릅니다(그 스킬 칸이 금빛으로 빛남). 떠오른 별자리를 부르면 1등성으로 내려와 더 강해지고 대기시간의 ${Math.round(ST.refund * 100)}%를 돌려받으며, 다음 별자리가 떠오릅니다.` },
+    basic: { name: '별빛 탄', icon: 'sparkle', desc: '적 하나를 꿰뚫고 살짝 따라가는 별빛', spread: 0.1, sfx: 'shardShot' },
     stats(s) { s.maxHp = 95; s.dmg = 12; s.fireRate = 3.3; s.projSpeed = 30; s.projLife = 0.75; s.projSize = 0.95; s.pierce += 1; s.homing += 0.2; },
+    // (the skill slot glows gold while its constellation rises: ui.js, touch.js)
+    hot: (h, i) => rising(h, i),
+    // (the caster's machine) the rising one is called: it comes down bright, and the next one rises
+    castArgs(h, i, a) {
+      a.asc = rising(h, i);
+      if (!a.asc || h.stZodT > 0) return;
+      h.stAsc = i % 3;
+      if (h === G.Player) riseFx(h);
+    },
     skills: [
-      { name: '달 던지기', icon: 'moonthrow', kind: 'place', cd: 6, range: ST.toss.range, ring: () => ST.toss.r,
-        desc: '달을 정한 자리로 던짐: 날아가며 지나는 적에게 피해 16, 2.5초 동안 그 자리에 머물며 2.6m 안의 적을 갈아 냄(0.5초마다 피해 5), 그다음 돌아오며 다시 피해 16. 달이 나가 있을 때 다시 누르면 곧바로 불러들임(그때부터 대기시간이 돎). 보름달: 떨어진 자리가 터져 4m 안의 적에게 피해 50',
-        up: '달 던지기 피해 <b>+45%</b>, 달 크기 <b>+10%</b>',
-        // (the moon away: the slot shows that pressing it calls the moon back)
-        view: (h) => { const m = moonOf(h); return m && away(m) ? MOON_RECALL : null; },
+      { name: '사수자리', icon: 'sagittarius', kind: 'charge', cd: 6, chargeTime: 1,
+        line: (ch, s, h) => ({ len: A0.len, w: arrowW(s, ch, h.drive === 'input' && rising(h, 1)) }),
+        desc: `별의 궁수가 활시위를 당김: 모을수록 굵고 세지는 별빛 화살이 ${A0.len}m를 꿰뚫음(피해 ${A0.dmg}~${A0.dmg + A0.dmgCh}). 1등성: 피해 ${A0.ascK}배에 화살이 훨씬 굵어지고, 가장 멀리 꿰뚫은 적에게서 별 조각 ${A0.shards}개가 튀어 곁의 적을 쫓아감(각 피해 ${A0.shard})`,
+        up: '사수자리 피해 <b>+45%</b>, 화살 굵기 <b>+20%</b>',
         use(h, a) {
-          const m = moonOf(h);
-          // (in the eclipse the moon keeps swinging round: nothing to throw)
-          if (m && m.ecT > 0) { h.cd.s1 = 0.25; return; }
-          // (the caster says which it is: on another machine the moon may be home a moment sooner)
-          if (h.drive === 'input') a.ch = m && away(m) ? 1 : 0;
-          if (a.ch > 0.5) { if (shows(h)) vb(h, 'stRecall', h.key); return; }
-          // thrown: pressed again, it calls the moon back
-          h.cd.s1 = 0.35;
-          const full = fullOf(h);
-          if (shows(h)) vb(h, 'stToss', R1(a.x), R1(a.z), full ? 1 : 0, h.key);
-          if (full) spend(h);
+          // (the caster says whether it comes down bright: ang turned by ASC)
+          if (h.drive === 'input') a.ang = normA(a.ang) + (a.asc ? ASC : 0);
+          const asc = (a.ang || 0) > 3.3, ang = asc ? a.ang - ASC : a.ang || 0;
+          if (asc) refund(h, 1);
+          shootArrow(h, a.x || 0, a.z || 0, ang, U.clamp(a.ch || 0, 0, 1), asc, 1, false);
         } },
-      { name: '조석', icon: 'tide', kind: 'self', cd: 10,
-        desc: '달이 있는 곳(곁이든 던져 둔 곳이든)으로 밀물이 몰려듦: 6.5m 안의 적을 달 쪽으로 끌어당기며 피해 30과 2초 동안 40% 둔화. 보름달: 둔화 대신 1.2초 동안 얼어붙음',
-        up: '조석 대기시간 <b>-15%</b>, 둔화·빙결 <b>+0.5초</b>',
-        use(h) {
-          const m = moonOf(h), x = m ? m.x : h.x, z = m ? m.z : h.z, full = fullOf(h);
-          if (shows(h)) vb(h, 'stTide', R1(x), R1(z), full ? 1 : 0, h.key);
-          if (!h.auth) return;
-          if (full) spend(h);
-          const s = h.stats, T = ST.tide;
-          C.forEachTarget(x, z, T.r, (t) => {
-            // dragged in to the moon's edge (they end up heaped round it)
-            const d = U.dist(t.x, t.z, x, z);
-            if (t.pullTo && !t.isBoss && d > 1.6) { const k = (d - 1.4) / d; t.pullTo(t.x + (x - t.x) * k, t.z + (z - t.z) * k); }
-            C.damage(t, T.dmg * s.dmgMult, { source: 'skill', by: h });
-            if (full) stun(t, T.stun + extra(s)); else slow(t, T.slow, T.sdur + extra(s));
-          });
-        } },
-      { name: '월면 도약', icon: 'moonleap', kind: 'aim', cd: 8, range: ST.leap.len, line: () => ({ len: ST.leap.len, w: 1.2 }),
-        desc: '달과 자리를 바꿈(달이 곁에 있으면 조준한 쪽으로 8m 도약, 그동안 무적): 내려선 자리에 달빛이 터져 3.5m 안의 적에게 피해 30. 자리를 바꾼 달은 원래 자리에서 날아 돌아오며 길목의 적을 침. 보름달: 피해 두 배와 3초 동안 피해 30을 막는 보호막',
-        up: '월면 도약 피해 <b>+40%</b>, 범위 <b>+15%</b>',
+      { name: '사자자리', icon: 'leo', kind: 'place', cd: 9, range: L0.range, ring: () => L0.r,
+        desc: `별의 사자가 정한 자리로 뛰어올라 덮침: ${L0.r}m 안의 적에게 피해 ${L0.dmg} · ${L0.stun}초 기절. 1등성: 사자가 곁에서 가장 붐비는 무리로 한 번 더 뛰어 덮침(피해 ${Math.round(L0.againK * 100)}%)`,
+        up: '사자자리 대기시간 <b>-15%</b>, 기절 <b>+0.5초</b>',
         use(h, a) {
-          const s = h.stats, m = moonOf(h);
+          if (h.drive === 'input') a.ch = a.asc ? 1 : 0;
+          const asc = (a.ch || 0) > 0.5, p = inArena(a.x || 0, a.z || 0);
+          if (asc) refund(h, 2);
+          if (shows(h)) vb(h, 'stLion', R1(h.x), R1(h.z), R1(p.x), R1(p.z), asc ? 1 : 0, h.key);
+          if (h.auth) G.Enemies.later(L0.t, () => lionLand(h, p.x, p.z, asc ? 1 : 0));
+        } },
+      { name: '백조자리', icon: 'cygnus', kind: 'aim', cd: 8, range: S0.len, line: (ch, s) => ({ len: S0.len, w: S0.w * s.meteorRadius }),
+        desc: `별의 백조를 타고 조준한 쪽으로 ${S0.len}m 날아감(그동안 무적, 바위나 기둥도 넘음): 날개 아래 지나는 적에게 피해 ${S0.dmg}. 1등성: 내려서며 ${S0.sdur}초 동안 피해를 ${S0.shield}만큼 막는 보호막을 두르고, 깃털 ${S0.darts}개가 곁의 적을 쫓아감(각 피해 ${S0.dart})`,
+        up: '백조자리 피해 <b>+40%</b>, 날개 폭 <b>+15%</b>',
+        use(h, a) {
           if (h.drive === 'input') {
-            const x0 = h.x, z0 = h.z;
-            let p, swap = false;
-            // the moon away (or still well on its way home): trade places with it
-            if (m && (away(m) || (m.mode === 'back' && U.dist(m.x, m.z, x0, z0) > 4))) { p = freeSpot(m.x, m.z, 0.55); swap = true; }
-            else { const [rx, rz] = reach(x0, z0, a.ang, ST.leap.len, 0.55); p = { x: rx, z: rz }; }
-            const d = U.dist(x0, z0, p.x, p.z);
-            if (d > 0.5) h.facing = Math.atan2(p.z - z0, p.x - x0);
-            a.x = p.x; a.z = p.z;
-            a.ang = swap ? Math.atan2(z0 - p.z, x0 - p.x) + LEAP_SWAP : Math.atan2(Math.sin(a.ang || 0), Math.cos(a.ang || 0));
-            a.ch = Math.min(1, d / 40);
-            h.x = p.x; h.z = p.z; h.vx = h.vz = 0;
-            h.invuln = Math.max(h.invuln, 0.45);
+            // the caster takes off at once, over whatever stands in the way (a rock, a pillar) to open
+            // ground beyond; the cast carries where it lands, the way and how far
+            const x0 = h.x, z0 = h.z, q = inArena(x0 + Math.cos(normA(a.ang)) * S0.len, z0 + Math.sin(normA(a.ang)) * S0.len), p = freeSpot(q.x, q.z, 0.55);
+            const x1 = p.x, z1 = p.z, d = U.dist(x0, z0, x1, z1), ang = d > 0.1 ? Math.atan2(z1 - z0, x1 - x0) : normA(a.ang);
+            a.x = x1; a.z = z1; a.ch = Math.min(1, d / 40); a.ang = ang + (a.asc ? ASC : 0);
+            h.facing = ang;
+            if (d > 0.3) h.leap = { x0, z0, x1, z1, t: 0, dur: S0.t, h: S0.hop };
+            h.invuln = Math.max(h.invuln, S0.t + 0.15);
           }
-          const o = leapFrom(a), full = fullOf(h);
-          if (shows(h)) vb(h, 'stLeap', R1(o.x), R1(o.z), R1(a.x), R1(a.z), o.swap ? 1 : 0, full ? 1 : 0, h.key);
-          if (!h.auth) return;
-          if (full) spend(h);
-          const R = ST.leap.r * s.meteorRadius, k = full ? 2 : 1, x = a.x, z = a.z;
-          C.forEachTarget(x, z, R, (t) => { const [kx, kz] = outward(t, x, z); C.damage(t, ST.leap.dmg * k * s.meteorMult * s.dmgMult, { kx, kz, knock: 8, source: 'skill', by: h }); });
-          if (full) { h.shieldHp = Math.max(h.shieldHp || 0, ST.leap.shield); h.shieldT = Math.max(h.shieldT || 0, ST.leap.sdur); }
+          const asc = (a.ang || 0) > 3.3, ang = asc ? a.ang - ASC : a.ang || 0, d = U.clamp(a.ch || 0, 0, 1) * 40;
+          if (asc) refund(h, 3);
+          swanFly(h, (a.x || 0) - Math.cos(ang) * d, (a.z || 0) - Math.sin(ang) * d, a.x || 0, a.z || 0, asc, 1, false);
         } },
     ],
-    ult: { name: '개기월식', icon: 'eclipse', desc: '6초 동안 달이 검은 해가 되어 부풀어 오름: 5.2m 둘레를 빠르게 돌며 닿는 적에게 피해 40(적마다 0.35초에 한 번), 9m 안의 적은 35% 느려짐. 끝날 때 다이아몬드 고리가 터져 8m 안의 적에게 피해 120과 1초 기절, 월광이 가득 참' },
-    // (every machine) its moon, made when it is missing (a new run, a hero back on its feet)
-    timers(h) { if (!moonOf(h)) h.stMoon = CL.addSummon('moon', { id: 'moon-' + h.key, owner: String(h.key), x: h.x, z: h.z, dur: Infinity }); },
-    reset(h) { if (h.stMoon) h.stMoon.dead = true; h.stMoon = null; },
-    onHitK(h, t, dealt, crit, killed, o) { if (o.source === 'bolt' && dealt > 0) glow(h, ST.moon.gBolt); },
+    ult: { name: '북두칠성', icon: 'dipper', desc: `정한 자리에 북두칠성을 내림: 손잡이 끝(내 쪽)부터 국자까지 일곱 별이 차례로 떨어져 곁의 적에게 피해 ${D0.handle}(국자의 네 별은 ${D0.bowl}), 마지막에 국자가 쏟아지며 ${D0.pourR}m 안의 적에게 피해 ${D0.pour} · ${D0.stun}초 기절` },
     ultStart(h) {
+      const D = ST.dipper, s = h.stats, p = ultSpot(h, D.R, D.min), x = R1(p.x), z = R1(p.z);
+      const ang = R2(U.dist(h.x, h.z, x, z) > 0.5 ? Math.atan2(z - h.z, x - h.x) : normA(h.facing));
       G.Net.vis('ultFx', 'astral', R1(h.x), R1(h.z), h.key);
-      G.Net.vis('stEclipse', R1(h.ultT), h.key);
-      h.ultTick = 0.1;
-      // the diamond ring, as the eclipse ends
-      G.Enemies.later(Math.max(0.5, h.ultT - 0.05), () => {
-        if (!h.alive) return;
-        const E = ST.eclipse, s = h.stats, x = h.x, z = h.z;
-        G.Net.vis('stRing', R1(x), R1(z), h.key);
-        C.forEachTarget(x, z, E.ringR, (t) => { const [kx, kz] = outward(t, x, z); C.damage(t, E.ring * s.dmgMult, { kx, kz, knock: 12, source: 'ult', by: h }); stun(t, E.stun); });
-        h.res = ST.moon.full;
+      G.Net.vis('stDipper', x, z, ang, h.key);
+      const P = dipperPts(x, z, ang), [cx, cz] = bowlMid(P);
+      P.forEach(([px, pz], i) => G.Enemies.later(D.first + i * D.every, () => {
+        const bowl = i >= 3, dmg = (bowl ? D.bowl : D.handle) * s.dmgMult;
+        C.forEachTarget(px, pz, bowl ? D.bowlR : D.handleR, (t) => { const [kx, kz] = outward(t, px, pz); C.damage(t, dmg, { kx, kz, knock: 5, source: 'ult', by: h }); });
+      }));
+      G.Enemies.later(D.first + 6 * D.every + D.pourT, () => {
+        C.forEachTarget(cx, cz, D.pourR, (t) => { const [kx, kz] = outward(t, cx, cz); C.damage(t, D.pour * s.dmgMult, { kx, kz, knock: 12, source: 'ult', by: h }); stun(t, D.stun); });
       });
     },
-    // (the moon itself does the hitting: SUM.moon) the dark round it slows
-    ultTick(h) {
-      h.ultTick = 0.25;
-      if (h.alive) C.forEachTarget(h.x, h.z, ST.eclipse.slowR, (t) => slow(t, ST.eclipse.slow, 0.45));
+    // (every machine) '황도 12궁': all three rise for a while once the Big Dipper is called
+    timers(h) {
+      const u = h.ultT > 0;
+      if (u && !h.stUlt && cv(h, 'stZodiac')) h.stZodT = ST.zodiac;
+      h.stUlt = u;
     },
+    reset(h) { h.stAsc = 0; h.stZodT = 0; h.stUlt = false; h.stArK = 0; },
     model(h, add, M) {
       const gold = shine(h, SC, 2.8), night = skin(h, 0x2c2a5e, { roughness: 0.7 });
       // a tall pointed hat of night blue with a gold band and a crescent on its tip
@@ -1238,252 +1309,378 @@
     },
     anim(h, dt, t) {
       const r = h.parts.rings;
-      if (!r) return;
-      r[0].rotation.set(Math.PI / 2 + Math.sin(t * 0.8) * 0.45, Math.sin(t * 0.5) * 0.3, t * 1.1);
-      r[1].rotation.set(Math.PI / 2 + Math.cos(t * 0.7) * 0.55, Math.cos(t * 0.4) * 0.35, -t * 0.8);
+      if (r) {
+        r[0].rotation.set(Math.PI / 2 + Math.sin(t * 0.8) * 0.45, Math.sin(t * 0.5) * 0.3, t * 1.1);
+        r[1].rotation.set(Math.PI / 2 + Math.cos(t * 0.7) * 0.55, Math.cos(t * 0.4) * 0.35, -t * 0.8);
+      }
+      archerAnim(h, dt);
     },
-    // (in the eclipse) motes of gold and of night drifting up round it
+    // (while the Big Dipper falls) motes of gold and of night drifting up round it
     look(h) { if (Math.random() < 0.6) G.FX.trail(h.x + U.rand(-1.2, 1.2), h.y + U.rand(0.4, 2.8), h.z + U.rand(-1.2, 1.2), Math.random() < 0.5 ? SC : SB, 0.4, 0.5, 2.6); },
   });
   cards('astral', [
-    UPD('stOrbit', '넓은 궤도', 'moonthrow', 'common', 2, (l) => `달이 도는 반지름 <b>+${0.5 * l}m</b>, 달이 닿는 피해 <b>+${25 * l}%</b>`, addStat('stOrbit', 1)),
-    UPD('stTwin', '쌍둥이 달', 'twinmoon', 'epic', 1, () => '작은 달 하나가 <b>반대편</b>에서 함께 돎(닿는 피해 60%). 큰 달을 던져도 곁에 남아 지켜 줌', addStat('stTwin', 1)),
-    UPD('stFull', '영원한 보름', 'fullmoon', 'legendary', 1, () => '월광이 <b>1.5배</b>로 차오르고, 보름달 스킬을 써도 월광이 <b>절반</b>만 줄어듦', addStat('stFull', 1)),
+    UPD('stBright', '1등성의 광휘', 'brightstar', 'common', 2, (l) => `1등성으로 부른 별자리의 힘 <b>+${Math.round(ST.brightUp * 100 * l)}%</b>, 돌려받는 대기시간 <b>+${Math.round(ST.refundUp * 100 * l)}%p</b>`, addStat('stBright', 1)),
+    UPD('stGemini', '쌍둥이자리', 'gemini', 'epic', 1, () => `1등성으로 부른 별자리를 <b>${ST.twin.t}초</b> 뒤 쌍둥이 별자리가 한 번 더 불러냄(피해 <b>${Math.round(ST.twin.k * 100)}%</b>)`, addStat('stGemini', 1)),
+    UPD('stZodiac', '황도 12궁', 'zodiac', 'legendary', 1, () => `북두칠성을 부르면 <b>${ST.zodiac}초</b> 동안 세 별자리가 모두 떠올라, 무엇을 불러도 1등성`, addStat('stZodiac', 1)),
   ]);
 
-  // ---- the moon (every machine moves and draws it; the host's does the hitting) ----
-  // (host) its blows: a touch as it circles (each enemy once every `every` s), a strike as it flies
-  // past (once each way), a grind while it holds
-  function moonHits(s, o, dt, full, ecl) {
-    const M = ST.moon, T = ST.toss, st = o.stats, R = 0.5 * s.k + 0.3, now = G.Game.time;
-    if (s.mode === 'orbit') {
-      const every = ecl ? ST.eclipse.every : M.every;
-      const dmg = (ecl ? ST.eclipse.dmg : M.dmg * (full ? M.fullK : 1) * (1 + 0.25 * cv(o, 'stOrbit'))) * st.dmgMult;
-      C.forEachTarget(s.x, s.z, R, (t) => {
-        if (t.stMoonBy === o && now - t.stMoonAt < every) return;
-        t.stMoonBy = o; t.stMoonAt = now;
-        const [kx, kz] = outward(t, o.x, o.z);
-        C.damage(t, dmg, { kx, kz, knock: ecl ? 7 : 3, source: ecl ? 'ult' : 'moon', cls: full || ecl ? 'star' : 'moon', by: o });
-        if (!ecl) glow(o, M.gMoon);
-        if (near(s.x, s.z) > 0.5) G.Audio.play('moonHit');
-      });
-    } else if (s.mode === 'hold') {
-      s.grind -= dt;
-      if (s.grind > 0) return;
-      s.grind = T.every;
-      let any = false;
-      C.forEachTarget(s.x, s.z, T.r, (t) => { any = true; C.damage(t, T.grind * st.lanceMult * st.dmgMult, { canCrit: false, source: 'moon', cls: 'moon', by: o }); });
-      if (any) { glow(o, M.gMoon); if (near(s.x, s.z) > 0.5) G.Audio.play('moonHit'); }
-    } else {
-      C.forEachTarget(s.x, s.z, R + 0.35, (t) => {
-        if (s.hitL.has(t)) return;
-        s.hitL.add(t);
-        const [kx, kz] = outward(t, s.x, s.z);
-        C.damage(t, T.dmg * st.lanceMult * st.dmgMult, { kx, kz, knock: 5, source: 'moon', by: o });
-        glow(o, M.gMoon);
-        if (near(s.x, s.z) > 0.5) G.Audio.play('moonHit');
-      });
-    }
+  // ---- what the skills do (the caster's machine shows them at once, the host deals them) ----
+  // (the player's own machine) the next one rises: a chime, and motes of gold over the hat
+  function riseFx(h) {
+    G.Audio.play('starRise', { pitch: Math.pow(2, [0, 4, 7][h.stAsc || 0] / 12) });
+    G.FX.burst(h.x, h.y + 2.8, h.z, { count: 10, color: SC, intensity: 2.6, speed: [1, 3], life: [0.3, 0.6], size: [0.35, 0.03], up: 2, drag: 2 });
   }
-  // where it was thrown: a ring as it lands, and a full moon bursts
-  function moonLand(s, o) {
-    const y = hy(s.x, s.z);
-    G.FX.ring(s.x, y + 0.25, s.z, 0.4, ST.toss.r, 0.3, s.burst ? SC : SB, 2.4);
-    if (!s.burst) return;
-    s.burst = false;
-    const R = ST.toss.burstR, x = s.x, z = s.z;
-    G.FX.explosion(x, y, z, R * 0.85, SC, 0.2 * near(x, z));
-    G.FX.ring(x, y + 0.2, z, 0.5, R, 0.4, 0xfff4c0, 3);
-    G.Audio.play('explode');
-    if (!G.auth()) return;
-    const st = o.stats;
-    C.forEachTarget(x, z, R, (t) => { const [kx, kz] = outward(t, x, z); C.damage(t, ST.toss.burst * st.lanceMult * st.dmgMult, { kx, kz, knock: 9, source: 'skill', by: o }); });
+  // the arrow from (x, z) toward ang; k: how hard (the twin's echo is weaker)
+  function shootArrow(h, x, z, ang, ch, asc, k, twin) {
+    const s = h.stats, A = ST.arrow, w = arrowW(s, ch, asc), fl = (asc ? 1 : 0) | (ch > 0.95 ? 2 : 0) | (twin ? 4 : 0);
+    if (twin) G.Net.vis('stArrow', R1(x), R1(z), R2(ang), R2(w), fl, h.key);
+    else if (shows(h)) vb(h, 'stArrow', R1(x), R1(z), R2(ang), R2(w), fl, h.key);
+    if (!h.auth) return;
+    const dx = Math.cos(ang), dz = Math.sin(ang);
+    const dmg = (A.dmg + A.dmgCh * ch) * (asc ? A.ascK * bright(h) : 1) * k * s.lanceMult * s.dmgMult;
+    let far = null, fp = -1;
+    C.line(x, z, ang, A.len, w, (t, p) => {
+      C.damage(t, dmg, { kx: dx, kz: dz, knock: A.knock + 6 * ch, source: 'skill', cls: asc ? 'star' : undefined, by: h });
+      if (p > fp) { fp = p; far = t; }
+    });
+    if (!asc) return;
+    if (h === G.Player && !twin && ch > 0.95) G.Game.hitstop(0.05);
+    if (far) seek(h, far.x, far.z, A.shardR, A.shards, A.shard * bright(h) * k * s.lanceMult * s.dmgMult, 0, far);
+    if (!twin && cv(h, 'stGemini')) G.Enemies.later(ST.twin.t, () => { if (h.alive) shootArrow(h, x, z, ang, ch, true, ST.twin.k, true); });
   }
-  // '쌍둥이 달': a small moon on the far side of the orbit that never leaves (60% of a touch)
-  function moonTwin(s, o, tt, full, idle) {
-    if (!cv(o, 'stTwin')) { if (s.twinG) s.twinG.visible = false; return; }
-    if (!s.twinG) {
-      const g = (s.twinG = new THREE.Group());
-      addM(g, geo('stMoon', () => new THREE.SphereGeometry(0.5, 24, 16)), s.coreMat, 0, 0, 0);
-      addM(g, geo('stHalo', () => new THREE.SphereGeometry(0.8, 16, 12)), s.haloMat, 0, 0, 0, false);
-      g.scale.setScalar(0.6);
-      scene().add(g);
+  // (host) star shards (kind 0) or feathers (1) from (x, z), each to one of what is within R, nearest
+  // first (round again when there are fewer than n; the one they burst from last): `dmg` each as they
+  // land
+  const SEEK_T = 0.26;
+  function seek(h, x, z, R, n, dmg, kind, from) {
+    const list = [];
+    C.forEachTarget(x, z, R, (t) => { if (t !== from) list.push(t); });
+    list.sort((p, q) => U.dist2(x, z, p.x, p.z) - U.dist2(x, z, q.x, q.z));
+    if (from && from.alive) list.push(from);
+    if (!list.length) return;
+    const to = [], pts = [];
+    for (let i = 0; i < n; i++) { const t = list[i % list.length]; to.push(t); pts.push(R1(t.x), R1(t.z)); }
+    G.Net.vis('stSeek', R1(x), R1(z), pts, kind, h.key);
+    G.Enemies.later(SEEK_T, () => { for (const t of to) C.damage(t, dmg, { source: 'skill', cls: 'star', by: h }); });
+  }
+  // (host) the lion comes down at (x, z). mode: 0 called, 1 called while rising (it leaps on to the next
+  // crowd, and with '쌍둥이자리' its twin follows), 2 that second leap, 3 the twin
+  function lionLand(h, x, z, mode) {
+    const s = h.stats, L = ST.lion, k = mode === 2 ? L.againK * bright(h) : mode === 3 ? ST.twin.k : 1, st = (L.stun + extra(s)) * (mode === 3 ? 0.6 : 1);
+    C.forEachTarget(x, z, L.r, (t) => {
+      const [kx, kz] = outward(t, x, z);
+      C.damage(t, L.dmg * k * s.dmgMult, { kx, kz, knock: 9, source: 'skill', by: h });
+      stun(t, st);
+    });
+    if (mode !== 1) return;
+    const q = nextCrowd(x, z);
+    if (q) {
+      const p = inArena(q.x, q.z);
+      G.Net.vis('stLion', R1(x), R1(z), R1(p.x), R1(p.z), 2, h.key);
+      G.Enemies.later(L.t, () => lionLand(h, p.x, p.z, 2));
     }
-    const g = s.twinG, a = s.a + Math.PI, r = Math.max(1.7, s.rr * 0.75), x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
-    g.visible = true;
-    g.position.set(x, hy(x, z) + ST.moon.y + Math.sin(tt * 2.6) * 0.1, z);
-    if (Math.random() < 0.2) G.FX.trail(x, g.position.y, z, full ? SC : SB, 0.22, 0.35, 2);
-    if (idle || !G.auth()) return;
-    const now = G.Game.time, dmg = ST.moon.dmg * 0.6 * (full ? ST.moon.fullK : 1) * (1 + 0.25 * cv(o, 'stOrbit')) * o.stats.dmgMult;
-    C.forEachTarget(x, z, 0.45, (t) => {
-      if (t.stTwinBy === o && now - t.stTwinAt < ST.moon.every) return;
-      t.stTwinBy = o; t.stTwinAt = now;
-      const [kx, kz] = outward(t, o.x, o.z);
-      C.damage(t, dmg, { kx, kz, knock: 2, source: 'moon', cls: 'moon', by: o });
-      glow(o, ST.moon.gMoon);
+    if (cv(h, 'stGemini')) G.Enemies.later(ST.twin.t, () => {
+      if (!h.alive) return;
+      G.Net.vis('stLion', R1(h.x), R1(h.z), R1(x), R1(z), 4, h.key);
+      G.Enemies.later(L.t, () => lionLand(h, x, z, 3));
     });
   }
-  SUM.moon = {
+  // the thickest crowd within `again` m of where the lion landed (somewhere else, if there is one)
+  function nextCrowd(x, z) {
+    const L = ST.lion, list = [], r2 = L.againR * L.againR;
+    C.forEachTarget(x, z, L.again, (q) => list.push(q));
+    let best = null, bn = -1;
+    for (const q of list) {
+      let n = U.dist2(q.x, q.z, x, z) > 6.25 ? 100 : 0;
+      for (const e of list) if (U.dist2(e.x, e.z, q.x, q.z) < r2) n++;
+      if (n > bn) { bn = n; best = q; }
+    }
+    return best;
+  }
+  // the swan flies from (x0, z0) to (x1, z1), carrying the astrologer (or as the twin, on its own); the
+  // host strikes what is under its wings as it passes, a third of the way at a time
+  function swanFly(h, x0, z0, x1, z1, asc, k, twin) {
+    const s = h.stats, S = ST.swan, fl = (asc ? 1 : 0) | (twin ? 4 : 0);
+    if (twin) G.Net.vis('stSwan', R1(x0), R1(z0), R1(x1), R1(z1), fl, h.key);
+    else if (shows(h)) vb(h, 'stSwan', R1(x0), R1(z0), R1(x1), R1(z1), fl, h.key);
+    if (!h.auth) return;
+    const d = U.dist(x0, z0, x1, z1), ang = d > 0.1 ? Math.atan2(z1 - z0, x1 - x0) : h.facing, w = S.w * s.meteorRadius;
+    const px = -Math.sin(ang), pz = Math.cos(ang), dmg = S.dmg * k * s.meteorMult * s.dmgMult, hit = new Set();
+    for (let j = 1; j <= 3; j++) G.Enemies.later((S.t * j) / 3, () => {
+      C.line(x0, z0, ang, Math.max(1.2, (d * j) / 3), w, (t) => {
+        const o = t.boss || t;
+        if (hit.has(o)) return;
+        hit.add(o);
+        const sd = (t.x - x0) * px + (t.z - z0) * pz >= 0 ? 1 : -1;
+        C.damage(t, dmg, { kx: px * sd, kz: pz * sd, knock: 7, source: 'skill', by: h });
+      });
+    });
+    if (!asc) return;
+    G.Enemies.later(S.t, () => {
+      if (!twin && h.alive) { h.shieldHp = Math.max(h.shieldHp || 0, S.shield * bright(h)); h.shieldT = Math.max(h.shieldT || 0, S.sdur); }
+      seek(h, x1, z1, S.dartR, S.darts, S.dart * bright(h) * k * s.meteorMult * s.dmgMult, 1, null);
+    });
+    if (!twin && cv(h, 'stGemini')) G.Enemies.later(ST.twin.t, () => { if (h.alive) swanFly(h, x0, z0, x1, z1, true, ST.twin.k, true); });
+  }
+
+  // ---- the archer: drawn while 사수자리 charges (every machine knows who is charging what) ----
+  // It stands behind the astrologer facing the aim, its string drawn back with the charge (gold when it
+  // will come down bright: the caster's own machine knows); it flares as the arrow flies, and fades.
+  // (A child of the hero's group, which turns with the hero: turned back to face the camera.)
+  function archerAnim(h, dt) {
+    const on = h.charging && h.chgSlot === 1 && h.alive;
+    h.stArK = U.clamp((h.stArK || 0) + (on ? dt * 5 : -dt * 2.4), 0, 1);
+    let A = h.parts.archer;
+    if (!A) {
+      if (!on) return;
+      A = h.parts.archer = stFig(ARCHER, MW, SB, (m) => { h.geos.push(m); return m; });
+      A.dir = 1; A.flash = 0; A.ch = 0; A.gold = false;
+      h.group.add(A.g);
+    }
+    A.flash = Math.max(0, A.flash - dt * 2.8);
+    const vis = h.stArK > 0.01 || A.flash > 0.01;
+    A.g.visible = vis;
+    if (!vis) return;
+    if (on) { A.ch = h.lanceCharge; A.gold = h.drive === 'input' && rising(h, 1); }
+    else if (A.flash > 0) A.ch = Math.max(0, A.ch - dt * 12); // the string snaps back
+    A.sm.color.setHex(A.gold ? SC : MW).multiplyScalar(STAR_K);
+    A.lm.color.setHex(A.gold ? SG : SB).multiplyScalar(1.5);
+    const k = Math.max(h.stArK, A.flash);
+    A.sm.opacity = Math.min(1, k * (0.55 + 0.45 * A.ch) + A.flash * 0.5);
+    A.lm.opacity = Math.min(1, k * (0.4 + 0.4 * A.ch) + A.flash * 0.3);
+    const P = A.pts, hx = 0.1 - 0.6 * A.ch;
+    P[2][0] = hx; P[6][0] = hx + 1.5;
+    A.stars[2].position.x = hx; A.stars[6].position.x = hx + 1.5;
+    A.stars[6].scale.setScalar(STAR_S * (1.1 + 1.6 * A.ch + A.flash));
+    for (const j of [1, 7, 8, 9]) stSeg(A.lines[j], P[A.L[j][0]], P[A.L[j][1]], A.w);
+    const f = h.facing, sa = stScreen(f);
+    if (Math.abs(Math.cos(sa)) > 0.2) A.dir = Math.cos(sa) >= 0 ? 1 : -1;
+    const roll = U.clamp(normA(A.dir > 0 ? sa : sa - Math.PI), -0.6, 0.6);
+    const inv = stQ.copy(h.group.quaternion).invert();
+    A.g.quaternion.copy(inv).multiply(G.Render.camera.quaternion).multiply(stQ2.setFromAxisAngle(ZAX, roll));
+    A.g.position.set(-Math.cos(f) * 0.9, 0.1, -Math.sin(f) * 0.9 - 0.4).applyQuaternion(inv);
+    const sc = 1.2 + 0.12 * A.ch + 0.18 * A.flash;
+    A.g.scale.set(sc * A.dir, sc, sc);
+  }
+
+  // ---- the lion: a figure leaping from where it was called to where it lands, then breaking up ----
+  // fl: 1 rising, 2 its second leap, 4 the twin
+  SUM.stLion = {
     make(s) {
+      const gold = s.fl & 3, twin = s.fl & 4;
+      // (1.45 × the sky's own size, its lines thick: smaller, it was lost among the monsters)
+      s.f = stFig(LION, gold ? SC : twin ? 0xcfdcff : MW, gold ? SG : SB, (m) => ownMat(s, m), 0.34, 1.25);
+      s.mesh = s.f.g;
+      s.ang = Math.atan2(s.z1 - s.z0, s.x1 - s.x0); s.d = U.dist(s.x0, s.z0, s.x1, s.z1); s.k = twin ? 1.15 : 1.45; s.landed = false;
+      scene().add(s.mesh);
+      SUM.stLion.update(s, 0, 0);
+    },
+    update(s) {
+      const L = ST.lion, k = Math.min(1, s.t / L.t), f = s.f;
+      if (k >= 1 && !s.landed) { s.landed = true; lionFx(s); }
+      const x = U.lerp(s.x0, s.x1, k), z = U.lerp(s.z0, s.z1, k), y = hy(x, z) + 0.2 + Math.sin(k * Math.PI) * Math.min(3.5, 1.2 + s.d * 0.22);
+      // after it lands it holds a moment, then swells and fades
+      const after = Math.max(0, s.t - L.t), fade = U.clamp(1 - (after - 0.18) / 0.32, 0, 1), rise = Math.min(1, s.t / 0.08);
+      s.mesh.position.set(x, y, z);
+      stHead(s.mesh, s.ang, s.k * (0.8 + 0.2 * k + after * 0.4), 0.5, k < 1 ? (0.5 - k) * 0.7 : 0);
+      f.sm.opacity = rise * fade; f.lm.opacity = 0.85 * rise * fade;
+      if (k < 1 && Math.random() < 0.8) G.FX.trail(x + U.rand(-1.2, 1.2), y + U.rand(0.4, 2), z + U.rand(-0.5, 0.5), s.fl & 3 ? SC : MW, 0.5, 0.35, 2.4);
+    },
+    end(s) { dropAll(s); },
+  };
+  function lionFx(s) {
+    const x = s.x1, z = s.z1, y = hy(x, z), R = ST.lion.r, gold = s.fl & 3, twin = s.fl & 4, c = gold ? SC : MW;
+    G.FX.ring(x, y + 0.25, z, 0.5, R, 0.35, c, 3);
+    G.FX.ring(x, y + 0.8, z, 0.3, R * 0.7, 0.3, SB, 2.2);
+    G.FX.burst(x, y + 0.5, z, { count: gold ? 36 : 26, color: c, intensity: 2.8, spread: 'ring', speed: [6, 12], life: [0.25, 0.5], size: [0.5, 0.04], drag: 3, up: 3 });
+    G.FX.burst(x, y + 1.5, z, { count: 14, color: SB, intensity: 2.4, speed: [2, 5], life: [0.4, 0.7], size: [0.4, 0.03], drag: 2 });
+    G.FX.smoke(x, y + 0.4, z, 5, 0x34345e, 2, 3);
+    if (near(x, z) > 0.25) G.Audio.play('leoRoar', { pitch: twin ? 1.25 : 1 });
+    if (mine(s.owner)) G.Render.shake(twin ? 0.12 : 0.28);
+  }
+
+  // ---- the swan: from (x0, z0) to (x1, z1) in ST.swan.t s, wings beating, then a drift of feathers ----
+  // fl: 1 rising, 4 the twin (on its own)
+  SUM.stSwan = {
+    make(s) {
+      const gold = s.fl & 1, twin = s.fl & 4;
+      s.f = stFig(SWAN, gold ? SC : twin ? 0xcfdcff : 0xffffff, gold ? SG : SB, (m) => ownMat(s, m), 0.3, 1.2);
+      s.mesh = s.f.g;
+      const o = ownerOf(s.owner);
+      s.ang = U.dist(s.x0, s.z0, s.x1, s.z1) > 0.1 ? Math.atan2(s.z1 - s.z0, s.x1 - s.x0) : o ? o.facing : 0;
+      s.done = false;
+      scene().add(s.mesh);
+      SUM.stSwan.update(s, 0, performance.now() / 1000);
+    },
+    update(s, dt, tt) {
+      const S = ST.swan, k = Math.min(1, s.t / S.t), f = s.f, P = f.pts;
+      const x = U.lerp(s.x0, s.x1, k), z = U.lerp(s.z0, s.z1, k), y = hy(x, z) + 1.0 + Math.sin(k * Math.PI) * S.hop;
+      if (k >= 1 && !s.done) { s.done = true; swanFx(s, x, y, z); }
+      const after = Math.max(0, s.t - S.t), fade = U.clamp(1 - after / 0.3, 0, 1), rise = Math.min(1, s.t / 0.06);
+      // the wings beat: their tips swing forward and back
+      const b = Math.sin(tt * 15);
+      P[4][1] = P[6][1] = 0.3 + 0.35 * b; P[5][1] = P[7][1] = -0.2 + 0.8 * b;
+      P[5][0] = -2.3 + 0.25 * Math.abs(b); P[7][0] = -P[5][0];
+      for (const j of [4, 5, 6, 7]) f.stars[j].position.set(P[j][0], P[j][1], 0.02);
+      for (const j of [3, 4, 5, 6]) stSeg(f.lines[j], P[f.L[j][0]], P[f.L[j][1]], f.w);
+      s.mesh.position.set(x, y, z);
+      stFace(s.mesh, stScreen(s.ang) - Math.PI / 2);
+      s.mesh.scale.setScalar((s.fl & 4 ? 1.05 : 1.3) * (1 + after));
+      f.sm.opacity = rise * fade; f.lm.opacity = 0.85 * rise * fade;
+      if (k < 1 && Math.random() < 0.9) G.FX.P.emit(x + U.rand(-1.6, 1.6), y + U.rand(-0.4, 0.6), z + U.rand(-0.8, 0.8), U.rand(-1, 1), -0.6, U.rand(-1, 1), U.rand(0.5, 0.8), 0.38, 0.05, 2.4, 2.4, 2.6, 1, 2, 1.5);
+    },
+    end(s) { dropAll(s); },
+  };
+  function swanFx(s, x, y, z) {
+    const gold = s.fl & 1;
+    G.FX.burst(x, y, z, { count: 22, color: 0xffffff, intensity: 2.4, speed: [2, 6], life: [0.45, 0.85], size: [0.42, 0.04], drag: 2.5, grav: 1.5 });
+    G.FX.ring(x, hy(x, z) + 0.25, z, 0.4, 2.6, 0.3, gold ? SC : MW, 2.4);
+    if (gold) G.FX.burst(x, y + 0.5, z, { count: 16, color: SC, intensity: 2.8, speed: [3, 7], life: [0.3, 0.5], size: [0.4, 0.03] });
+  }
+
+  // ---- 북두칠성: the seven stars fall one by one (where each will fall marked on the ground), each one
+  // staying lit where it fell and joined to the one before by a line of light, till the bowl pours ----
+  const FALL = 0.32;
+  SUM.stDipper = {
+    make(s) {
+      const D = ST.dipper, pl = stPlane(), flat = geo('stFlat', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+      s.P = dipperPts(s.x, s.z, s.ang); s.Y = s.P.map(([x, z]) => hy(x, z)); s.C = bowlMid(s.P);
       const g = (s.mesh = new THREE.Group());
-      // a pale moon with dark seas, a soft halo, and a gold corona that shows when it is full (and
-      // round the eclipse's black face)
-      s.coreMat = ownMat(s, std(0xe2e6f6, { emissive: 0x8a94c8, emissiveIntensity: 0.5, roughness: 0.95, metalness: 0, flatShading: false }));
-      s.core = addM(g, geo('stMoon', () => new THREE.SphereGeometry(0.5, 24, 16)), s.coreMat, 0, 0, 0);
-      const sea = mat('stSea', () => std(0x6c7598, { roughness: 1, metalness: 0, flatShading: false }));
-      for (const [x, y, z, r] of [[0.26, 0.18, 0.36, 0.16], [-0.22, -0.06, 0.42, 0.12], [0.08, 0.34, -0.32, 0.14], [-0.38, 0.22, -0.12, 0.1], [0.3, -0.3, -0.2, 0.12]]) {
-        const k = 0.505 / Math.hypot(x, y, z);
-        const c = addM(s.core, geo('stSeaD', () => new THREE.CircleGeometry(1, 12)), sea, x * k, y * k, z * k, false);
-        c.scale.setScalar(r);
-        c.lookAt(x * 2, y * 2, z * 2);
-      }
-      s.haloMat = ownMat(s, addMat(SB, 1.1, 0.2));
-      s.halo = addM(g, geo('stHalo', () => new THREE.SphereGeometry(0.8, 16, 12)), s.haloMat, 0, 0, 0, false);
-      s.corMat = ownMat(s, addMat(SC, 2.4, 0));
-      s.corona = addM(g, geo('stCorona', () => new THREE.TorusGeometry(0.66, 0.06, 8, 48)), s.corMat, 0, 0, 0, false);
-      s.corona.rotation.x = -1.0; // (turned to face the camera)
-      s.twinG = null;
-      s.mode = 'orbit'; s.a = Math.random() * TAU; s.rr = ST.moon.r; s.k = 1; s.ecT = 0; s.hold = 0; s.tx = s.x; s.tz = s.z; s.grind = 0; s.hitL = new Set(); s.burst = false;
-      s.y = hy(s.x, s.z) + ST.moon.y;
-      g.position.set(s.x, s.y, s.z);
-      g.scale.setScalar(0.01);
+      s.sm = ownMat(s, stMat(false, SC, 2.2)); s.lm = ownMat(s, stMat(true, SG, 1.8));
+      s.stars = s.P.map(() => { const m = new THREE.Mesh(pl, s.sm); m.visible = false; m.renderOrder = 9; g.add(m); return m; });
+      s.lines = DIP_LINES.map(() => { const m = new THREE.Mesh(flat, s.lm); m.visible = false; m.renderOrder = 8; g.add(m); return m; });
+      s.landed = 0; s.poured = false;
       scene().add(g);
-      G.FX.burst(s.x, s.y, s.z, { count: 14, color: MW, intensity: 2.4, speed: [2, 5], life: [0.2, 0.45], size: [0.35, 0.02] });
+      s.P.forEach(([x, z], i) => G.FX.telegraph({ shape: 'circle', x, z, r: i >= 3 ? D.bowlR : D.handleR, dur: D.first + i * D.every, color: SC, k: 0.7 }));
+      G.FX.telegraph({ shape: 'circle', x: s.C[0], z: s.C[1], r: D.pourR, dur: D.first + 6 * D.every + D.pourT, color: 0xfff4c0, k: 0.6 });
     },
-    update(s, dt, tt, o, idle) {
-      const M = ST.moon, E = ST.eclipse, T = ST.toss, st = o.stats;
-      if (!o.alive) {
-        s.mesh.visible = false;
-        if (s.twinG) s.twinG.visible = false;
-        s.mode = 'orbit'; s.x = o.x; s.z = o.z; s.ecT = 0;
-        return;
+    update(s, dt, tt) {
+      const D = ST.dipper, tp = D.first + 6 * D.every + D.pourT, fade = s.t > tp ? Math.max(0, 1 - (s.t - tp) / 0.9) : 1, cam = G.Render.camera.quaternion;
+      for (let i = 0; i < 7; i++) {
+        const tl = D.first + i * D.every, m = s.stars[i];
+        if (s.t < tl - FALL) continue;
+        const [x, z] = s.P[i], y = s.Y[i];
+        m.visible = true;
+        m.quaternion.copy(cam);
+        if (s.t < tl) {
+          // falling, slanting in from high over the far side
+          const q = 1 - (s.t - (tl - FALL)) / FALL, e = q * q, fx = x - 3 * e, fy = y + 0.8 + 22 * e, fz = z - 7 * e;
+          m.position.set(fx, fy, fz); m.scale.setScalar(2.4);
+          G.FX.trail(fx, fy, fz, SC, 1.1, 0.3, 3);
+          G.FX.trail(fx - 0.5, fy + 1.4, fz - 1.1, SG, 0.7, 0.25, 2.4);
+        } else {
+          if (s.landed <= i) { s.landed = i + 1; dipLand(s, i); }
+          const fl = Math.max(0, 1 - (s.t - tl) / 0.25);
+          m.position.set(x, y + 0.7, z);
+          m.scale.setScalar((1.25 + 1.5 * fl + 0.12 * Math.sin(tt * 7 + i)) * (s.poured && i >= 3 ? 1.4 : 1));
+        }
       }
-      s.mesh.visible = true;
-      const full = fullOf(o);
-      if (s.ecT > 0) s.ecT -= dt;
-      const ecl = s.ecT > 0;
-      // its orbit (wider and faster in the eclipse, wider with '넓은 궤도') and its size, eased in
-      s.rr += ((ecl ? E.r : M.r + 0.5 * cv(o, 'stOrbit')) - s.rr) * Math.min(1, dt * 3);
-      s.a += (ecl ? E.w : M.w) * dt;
-      s.k += ((ecl ? E.k : full ? M.big : 1) * (0.9 + 0.1 * st.lanceWidth) - s.k) * Math.min(1, dt * 5);
-      const ox = o.x + Math.cos(s.a) * s.rr, oz = o.z + Math.sin(s.a) * s.rr;
-      let fly = false;
-      if (s.mode === 'orbit') { s.x = ox; s.z = oz; }
-      else if (s.mode === 'out') {
-        const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz), step = T.v * dt;
-        if (d <= step) { s.x = s.tx; s.z = s.tz; s.mode = 'hold'; s.hold = T.hold; s.grind = 0.1; moonLand(s, o); }
-        else { s.x += (dx / d) * step; s.z += (dz / d) * step; fly = true; }
-      } else if (s.mode === 'hold') {
-        s.hold -= dt;
-        if (s.hold <= 0) { s.mode = 'back'; s.hitL.clear(); }
-      } else {
-        // on its way home: to its place in the orbit
-        const dx = ox - s.x, dz = oz - s.z, d = Math.hypot(dx, dz), step = T.back * (ecl ? 1.5 : 1) * dt;
-        if (d <= Math.max(step, 0.5)) { s.mode = 'orbit'; s.x = ox; s.z = oz; }
-        else { s.x += (dx / d) * step; s.z += (dz / d) * step; fly = true; }
-      }
-      // drawn: pale; full, bright and crowned in gold; eclipsed, black in a blazing corona
-      s.y = hy(s.x, s.z) + (ecl ? 2.1 : M.y) + Math.sin(tt * 2.2 + s.a) * 0.12;
-      s.mesh.position.set(s.x, s.y, s.z);
-      s.mesh.scale.setScalar(Math.max(0.01, Math.min(1, s.t / 0.3)) * s.k);
-      const hold = s.mode === 'hold';
-      s.core.rotation.y += dt * (hold ? 6 : 0.7);
-      s.core.rotation.x += dt * (hold ? 2 : 0.2);
-      const cm = s.coreMat;
-      if (ecl) { cm.color.setHex(0x16121e); cm.emissive.setHex(0x000000); }
-      else { cm.color.setHex(0xe2e6f6); cm.emissive.setHex(full ? 0xd8c890 : 0x8a94c8); cm.emissiveIntensity = full ? 0.9 : 0.5; }
-      s.corMat.opacity += ((ecl ? 1 : full ? 0.65 : 0) - s.corMat.opacity) * Math.min(1, dt * 6);
-      s.haloMat.opacity = ecl ? 0.12 : full ? 0.32 : 0.2;
-      s.corona.rotation.z += dt * (ecl ? 2.5 : 1);
-      if (fly || ecl) { if (Math.random() < 0.9) G.FX.trail(s.x, s.y, s.z, full || ecl ? SC : MW, 0.5 * s.k, 0.3, 2.4); }
-      else if (Math.random() < 0.25) G.FX.trail(s.x, s.y, s.z, full ? SC : SB, 0.3 * s.k, 0.4, 2);
-      // grinding where it holds: motes whirling round it
-      if (hold && Math.random() < 0.7) {
-        const a = tt * 9 + Math.random() * 0.5, r = T.r * 0.85;
-        G.FX.P.emit(s.x + Math.cos(a) * r, s.y - 0.7, s.z + Math.sin(a) * r, -Math.sin(a) * 5, 0.4, Math.cos(a) * 5, 0.3, 0.38, 0.05, 1.6, 1.8, 2.8, 1, 0, 0);
-      }
-      moonTwin(s, o, tt, full, idle);
-      if (G.auth() && !idle) moonHits(s, o, dt, full, ecl);
+      // each line drawn from the star before to the one that just fell (the last closes the bowl)
+      DIP_LINES.forEach(([a, b], j) => {
+        const m = s.lines[j], tl = D.first + Math.max(a, b) * D.every;
+        if (s.t < tl) return;
+        const k = Math.min(1, (s.t - tl) / 0.18), [ax, az] = s.P[a], ex = U.lerp(ax, s.P[b][0], k), ez = U.lerp(az, s.P[b][1], k);
+        m.visible = true;
+        m.position.set((ax + ex) / 2, (s.Y[a] + s.Y[b]) / 2 + 0.18, (az + ez) / 2);
+        m.rotation.y = -Math.atan2(ez - az, ex - ax);
+        m.scale.set(Math.max(0.01, Math.hypot(ex - ax, ez - az)), 1, 0.55);
+      });
+      if (!s.poured && s.t >= tp) { s.poured = true; dipPour(s); }
+      s.sm.opacity = fade; s.lm.opacity = 0.9 * fade;
     },
-    end(s) {
-      if (s.twinG) { scene().remove(s.twinG); s.twinG = null; }
-      s.gone = true;
-      dropAll(s);
-    },
+    end(s) { dropAll(s); },
   };
-  // (every machine) what the moon is told
-  V.stToss = (x, z, full, key) => {
-    const m = moonFor(key);
-    if (!m || m.ecT > 0) return;
-    const L = G.World.ARENA_R - 1.5;
-    x = +x || 0; z = +z || 0;
-    const d = Math.hypot(x, z);
-    if (d > L) { x *= L / d; z *= L / d; }
-    m.mode = 'out'; m.tx = x; m.tz = z; m.hitL.clear(); m.burst = +full === 1;
-    const y = hy(m.x, m.z) + ST.moon.y;
-    G.FX.burst(m.x, y, m.z, { count: 12, color: MW, intensity: 2.4, speed: [2, 6], life: [0.15, 0.35], size: [0.35, 0.02] });
-    G.FX.telegraph({ shape: 'circle', x, z, r: ST.toss.r, dur: U.dist(m.x, m.z, x, z) / ST.toss.v + 0.05, color: m.burst ? SC : SB, k: 0.8 });
-    if (near(m.x, m.z) > 0.3) G.Audio.play('moonThrow');
-  };
-  V.stRecall = (key) => {
-    const m = moonFor(key);
-    if (!m || !away(m)) return;
-    m.mode = 'back'; m.hitL.clear();
-    G.FX.ring(m.x, hy(m.x, m.z) + 0.3, m.z, 0.3, 2, 0.25, SB, 2.2);
-    if (near(m.x, m.z) > 0.3) G.Audio.play('star');
-  };
-  V.stTide = (x, z, full, key) => {
-    const m = moonFor(key);
-    if (m) { x = m.x; z = m.z; } else { x = +x || 0; z = +z || 0; }
-    const y = hy(x, z), R = ST.tide.r, big = +full === 1;
-    // the sea drawn in from all round to the moon
-    G.FX.ring(x, y + 0.3, z, R, 0.8, 0.5, big ? 0xcfe8ff : SB, 2.6);
-    G.FX.ring(x, y + 0.6, z, R * 0.7, 0.6, 0.4, MW, 2);
-    for (let i = 0; i < 46; i++) {
-      const a = Math.random() * TAU, r = R * U.rand(0.75, 1.05), sp = r / 0.42;
-      G.FX.P.emit(x + Math.cos(a) * r, y + U.rand(0.2, 1.2), z + Math.sin(a) * r, -Math.cos(a) * sp, U.rand(0, 1.5), -Math.sin(a) * sp, 0.42, 0.45, 0.08, 1.3, 1.9, 2.8, 1, 0, 0);
+  // a star lands: the seven ring up a scale as they fall
+  const DIP_NOTES = [0, 2, 4, 7, 9, 12, 14];
+  function dipLand(s, i) {
+    const [x, z] = s.P[i], y = s.Y[i], D = ST.dipper, R = i >= 3 ? D.bowlR : D.handleR;
+    G.FX.ring(x, y + 0.25, z, 0.4, R, 0.35, SC, 3);
+    G.FX.burst(x, y + 0.6, z, { count: 24, color: SC, intensity: 3, speed: [4, 10], life: [0.25, 0.5], size: [0.45, 0.03], drag: 2.5, up: 2 });
+    G.FX.burst(x, y + 0.3, z, { count: 10, color: MW, intensity: 2.4, spread: 'ring', speed: [5, 9], life: [0.2, 0.4], size: [0.4, 0.03], drag: 3 });
+    G.FX.smoke(x, y + 0.3, z, 3, 0x3a3456, 1.6, 2.5);
+    if (near(x, z) > 0.2) G.Audio.play('starFall', { pitch: Math.pow(2, DIP_NOTES[i] / 12) });
+    if (mine(s.owner)) G.Render.shake(0.14);
+  }
+  // the bowl pours: a column of light out of the sky into it
+  function dipPour(s) {
+    const [x, z] = s.C, y = hy(x, z), D = ST.dipper;
+    G.FX.pillar(x, z, SC, 90, 18);
+    G.FX.explosion(x, y, z, D.pourR * 0.8, 0xfff0b0, mine(s.owner) ? 0 : 0.12 * near(x, z));
+    G.FX.ring(x, y + 0.3, z, 1, D.pourR, 0.5, SC, 3);
+    G.FX.ring(x, y + 1.4, z, 0.5, D.pourR * 0.8, 0.45, 0xffffff, 2.6);
+    for (let i = 0; i < 70; i++) {
+      const a = Math.random() * TAU, r = Math.random() * D.pourR * 0.5;
+      G.FX.P.emit(x + Math.cos(a) * r, y + U.rand(4, 18), z + Math.sin(a) * r, 0, -U.rand(16, 30), 0, U.rand(0.35, 0.6), 0.6, 0.05, 2.8, 2.5, 1.5, 1, 0, 0);
     }
-    if (big) { G.FX.burst(x, y + 1, z, { count: 30, color: 0xdff4ff, intensity: 2.8, speed: [3, 8], life: [0.4, 0.8], size: [0.4, 0.05] }); G.Audio.play('freeze'); }
-    G.Audio.play('tide');
-    if (mine(key)) G.Render.shake(0.12);
+    G.Render.flash(x, y + 2, z, 0xfff0c0, 220, 0.5, 28);
+    G.Audio.play('starPour'); G.Audio.play('explode', { big: true });
+    if (mine(s.owner)) { G.Render.shake(0.5); G.Game.hitstop(0.06); }
+  }
+
+  // ---- what every machine draws ----
+  // the arrow: a streak of starlight racing down its whole length (0.16 s) and a burning trace on the
+  // ground; the archer flares. fl: 1 rising, 2 fully drawn, 4 the twin's echo
+  V.stArrow = (x, z, ang, w, fl, key) => {
+    x = +x || 0; z = +z || 0; ang = +ang || 0; w = U.clamp(+w || 1, 0.3, 8); fl = +fl || 0;
+    const A = ST.arrow, gold = fl & 1, twin = fl & 4, y = hy(x, z) + 1.3, c = gold ? SC : twin ? 0xcfdcff : MW, dx = Math.cos(ang), dz = Math.sin(ang);
+    const o = ownerOf(key);
+    if (o && o.parts && o.parts.archer && !twin) o.parts.archer.flash = 1;
+    const T = 0.16;
+    let done = 0.8;
+    G.FX.emitter(T + 0.02, (e) => {
+      const to = Math.min(1, e.t / T) * A.len;
+      for (; done < to; done += 0.55) {
+        const px = x + dx * done, pz = z + dz * done, j = U.rand(-0.4, 0.4) * w;
+        G.FX.trail(px, y, pz, c, 0.5 + w * 0.22, 0.3, 2.8);
+        if (Math.random() < 0.6) G.FX.trail(px - dz * j, y + U.rand(-0.3, 0.3), pz + dx * j, gold ? SG : SB, 0.3, 0.45, 2.2);
+      }
+    });
+    G.FX.beam(x, hy(x, z) + 0.2, z, ang, A.len, w * 0.9, c, 0.35);
+    G.FX.burst(x + dx, y, z + dz, { count: gold ? 26 : 14, color: c, intensity: 2.8, speed: [4, 12], life: [0.15, 0.35], size: [0.45, 0.03], dir: { x: dx, y: 0.1, z: dz }, cone: 0.35 });
+    if (near(x, z) > 0.2) G.Audio.play('starArrow', { pitch: twin ? 1.3 : fl & 2 ? 0.9 : 1.05 });
+    if (mine(key)) G.Render.shake(gold ? 0.22 : 0.1);
   };
-  V.stLeap = (x0, z0, x1, z1, swap, full, key) => {
-    x0 = +x0 || 0; z0 = +z0 || 0; x1 = +x1 || 0; z1 = +z1 || 0;
-    const y0 = hy(x0, z0), y1 = hy(x1, z1), big = +full === 1, R = ST.leap.r;
-    // a streak of moonlight from where it was to where it lands, and a burst there
-    const n = Math.max(2, Math.min(40, Math.round(U.dist(x0, z0, x1, z1) * 2)));
-    for (let i = 0; i <= n; i++) { const f = i / n; G.FX.trail(U.lerp(x0, x1, f), U.lerp(y0, y1, f) + 1.2, U.lerp(z0, z1, f), MW, 0.6, 0.35, 2.6); }
-    G.FX.ring(x1, y1 + 0.25, z1, 0.4, R, 0.35, big ? SC : MW, 2.8);
-    G.FX.burst(x1, y1 + 1, z1, { count: big ? 40 : 24, color: big ? SC : MW, intensity: 2.8, speed: [3, 9], life: [0.2, 0.5], size: [0.4, 0.03] });
-    if (big) G.FX.explosion(x1, y1, z1, R, SC, 0.15 * near(x1, z1));
-    // traded places: the moon is where the astrologer stood, and flies home to it
-    const m = moonFor(key);
-    if (m && +swap === 1) {
-      m.x = x0; m.z = z0; m.mode = 'back'; m.hitL.clear();
-      G.FX.burst(x0, y0 + 1.3, z0, { count: 14, color: SB, intensity: 2.4, speed: [2, 5], life: [0.2, 0.4], size: [0.35, 0.02] });
-    }
-    G.Audio.play('moonLeap');
-    if (mine(key)) G.Render.shake(big ? 0.25 : 0.12);
-  };
-  V.stEclipse = (dur, key) => {
-    const m = moonFor(key), h = ownerOf(key);
-    if (m) { m.ecT = U.clamp(+dur || 6, 1, 12); if (m.mode !== 'orbit') { m.mode = 'back'; m.hitL.clear(); } }
-    if (!h) return;
-    const y = hy(h.x, h.z);
-    G.FX.ring(h.x, y + 0.3, h.z, 1, ST.eclipse.slowR, 0.7, SB, 2.2);
-    G.FX.burst(h.x, y + 2, h.z, { count: 40, color: SC, intensity: 2.6, speed: [4, 10], life: [0.4, 0.8], size: [0.5, 0.04], drag: 2 });
-    G.Audio.play('eclipse');
-  };
-  V.stRing = (x, z, key) => {
+  // star shards (kind 0) or feathers (1) flying from (x, z) to each point of pts ([x, z, x, z, ...]),
+  // on a bow to one side
+  V.stSeek = (x, z, pts, kind, key) => {
     x = +x || 0; z = +z || 0;
-    const y = hy(x, z), R = ST.eclipse.ringR;
-    G.FX.explosion(x, y, z, R * 0.7, 0xfff6d8, 0.45 * near(x, z));
-    G.FX.ring(x, y + 0.3, z, 1, R, 0.5, SC, 3);
-    G.FX.ring(x, y + 1.2, z, 0.5, R * 0.8, 0.4, 0xffffff, 2.6);
-    G.FX.pillar(x, z, SC, 70, 14);
-    G.Render.flash(x, y + 2, z, 0xfff0c0, 200, 0.45, 26);
-    G.Audio.play('supernova'); G.Audio.play('explode', { big: true });
-    if (mine(key)) { G.Render.shake(0.5); G.Game.hitstop(0.06); }
+    if (!Array.isArray(pts)) return;
+    const c = +kind === 1 ? 0xffffff : SC, y0 = hy(x, z) + 1.3;
+    for (let i = 0; i + 1 < pts.length; i += 2) {
+      const tx = +pts[i] || 0, tz = +pts[i + 1] || 0, ty = hy(tx, tz) + 1.1;
+      const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz) || 1, bend = U.rand(1.2, 2.6) * ((i / 2) % 2 ? 1 : -1);
+      const mx = (x + tx) / 2 - (dz / d) * bend, mz = (z + tz) / 2 + (dx / d) * bend, my = Math.max(y0, ty) + U.rand(1, 2.5);
+      let q = 0, hit = false;
+      G.FX.emitter(SEEK_T + 0.02, (e) => {
+        const k = Math.min(1, e.t / SEEK_T);
+        for (; q <= k; q += 0.07) {
+          const a = 1 - q;
+          G.FX.trail(a * a * x + 2 * a * q * mx + q * q * tx, a * a * y0 + 2 * a * q * my + q * q * ty, a * a * z + 2 * a * q * mz + q * q * tz, c, 0.42, 0.22, 2.8);
+        }
+        if (k >= 1 && !hit) { hit = true; G.FX.burst(tx, ty, tz, { count: 8, color: c, intensity: 2.8, speed: [2, 6], life: [0.12, 0.3], size: [0.35, 0.03] }); }
+      });
+    }
+    G.FX.burst(x, y0, z, { count: 14, color: c, intensity: 2.8, speed: [3, 8], life: [0.15, 0.35], size: [0.4, 0.03] });
+    if (near(x, z) > 0.2) G.Audio.play('starShard', { pitch: +kind === 1 ? 1.2 : 1 });
+  };
+  V.stLion = (x0, z0, x1, z1, fl, key) => {
+    const o = { owner: String(key), x0: +x0 || 0, z0: +z0 || 0, x1: +x1 || 0, z1: +z1 || 0, fl: +fl || 0 };
+    CL.addSummon('stLion', Object.assign(o, { id: 'leo-' + key + '-' + ++stN, x: o.x1, z: o.z1, dur: ST.lion.t + 0.6 }));
+    G.FX.telegraph({ shape: 'circle', x: o.x1, z: o.z1, r: ST.lion.r, dur: ST.lion.t, color: o.fl & 3 ? SC : SB, k: 0.8 });
+    if (near(o.x0, o.z0) > 0.25) G.Audio.play('leoLeap');
+  };
+  V.stSwan = (x0, z0, x1, z1, fl, key) => {
+    const o = { owner: String(key), x0: +x0 || 0, z0: +z0 || 0, x1: +x1 || 0, z1: +z1 || 0, fl: +fl || 0 };
+    CL.addSummon('stSwan', Object.assign(o, { id: 'swan-' + key + '-' + ++stN, x: o.x0, z: o.z0, dur: ST.swan.t + 0.4 }));
+    if (near(o.x0, o.z0) > 0.25) G.Audio.play('swanWing', { pitch: o.fl & 4 ? 1.2 : 1 });
+  };
+  V.stDipper = (x, z, ang, key) => {
+    const D = ST.dipper;
+    CL.addSummon('stDipper', { id: 'dip-' + key + '-' + ++stN, owner: String(key), x: +x || 0, z: +z || 0, ang: +ang || 0, dur: D.first + 6 * D.every + D.pourT + 1.1 });
+    const o = ownerOf(key);
+    if (o) G.FX.burst(o.x, hy(o.x, o.z) + 2.5, o.z, { count: 30, color: SC, intensity: 2.8, spread: 'up', speed: [4, 10], life: [0.4, 0.8], size: [0.45, 0.03] });
+    G.Audio.play('starCall');
+    if (mine(key)) G.Render.shake(0.15);
   };
 
   // ======================================================================

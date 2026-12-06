@@ -163,7 +163,7 @@
       if (it.me) return;
       // a computer teammate is played right here on the host (ai.js); everyone else sees it like a player
       if (it.ai && mode === 'host') G.Heroes.add(it.key, { local: false, drive: 'input', bot: true, auth: true, color: it.color, name: it.name, forge: it.forge, slot: i, cls: it.cls });
-      else G.Heroes.add(it.key, { local: false, drive: 'net', auth: mode === 'host', color: it.color, name: it.name, forge: it.forge, slot: i, cls: it.cls });
+      else G.Heroes.add(it.key, { local: false, drive: 'net', auth: mode === 'host', aiMate: !!it.ai, color: it.color, name: it.name, forge: it.forge, slot: i, cls: it.cls });
     });
   }
   Gm.COOP_MIN = 2;

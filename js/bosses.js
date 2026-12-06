@@ -53,6 +53,15 @@
     };
   }
   function mesh(geo, mat, parent, cast = true) { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; parent.add(m); return m; }
+  // the heroes a boss can see (one hidden in the shadows, or untouchable, doesn't count)
+  const seen = () => G.Heroes.alive().filter((h) => !(h.stealthT > 0) && !G.Classes.immune(h));
+  // (a party) the next of the other heroes a boss turns on, in turn; null when P is alone
+  function otherHero(boss, P) {
+    const hs = seen().filter((h) => h !== P);
+    if (!hs.length) return null;
+    boss.otherI = ((boss.otherI || 0) + 1) % hs.length;
+    return hs[boss.otherI];
+  }
 
   class Boss {
     // o: armor, dm (attack damage), cd (time between attacks) from DEFS
@@ -66,6 +75,12 @@
       this.dk = (o.dm || 1) * (this.aw ? 1.7 + 0.3 * (this.aw - 1) : 1); // attack damage
       this.spk = this.aw ? 1.25 : 1; // movement
       this.cdk = (o.cd || 1) * (this.aw ? 0.7 : 1); // time between attacks
+      // More heroes, harder patterns (2026-12-06: four of them took a boss apart before it could do
+      // much; more health alone only made it last). px: heroes beyond the first (0-3, counted on the
+      // machine that runs it). Its attacks come 8% sooner for each, and every kind of attack does more:
+      // more rings, boulders, bullets, beams and zones, follow-ups at the others (see each pick())
+      this.px = this.puppet ? 0 : U.clamp(G.Game.players() - 1, 0, 3);
+      this.cdk *= 1 - 0.08 * this.px;
       this.maxHp = this.hp = hp; this.alive = true; this.dying = false;
       this.phase = 1; this.invuln = true; this.state = 'intro'; this.stateT = 2.2; this.t = 0; this.cool = 1.5;
       this.flash = 0; this.burn = 0; this.burnDps = 0; this.burnTick = 0; this.slowT = 0; this.stunned = 0;
@@ -271,14 +286,14 @@
         G.Net.vis('sfx', 'telegraph');
         // shockwaves with two openings each; later rings turn so you have to shift with them.
         // awakened: one more ring, faster, and the openings zig-zag back and forth
-        const g0 = Math.random() * U.TAU, n = (P2 ? 3 : 2) + (aw ? 1 : 0), gap = (P2 ? 0.85 : 0.95) * (aw ? 0.9 : 1), rg = [];
+        const g0 = Math.random() * U.TAU, n = (P2 ? 3 : 2) + (aw ? 1 : 0) + (this.px >= 2 ? 1 : 0), gap = (P2 ? 0.85 : 0.95) * (aw ? 0.9 : 1), rg = [];
         for (let k = 0; k < n; k++) {
           const g = g0 + (aw ? (k % 2) * 0.55 : k * 0.5);
           rg.push([R2(this.stateT + k * gap), 0.44, R2(g), R2(g + Math.PI)]);
         }
         G.Patterns.start('colrings', { x: R1(this.x), z: R1(this.z), rg, v: aw ? 9 : 8, mx: R1((aw ? 26 : 22) * WS()), d: R1(14 * this.dk), c: this.pal.ring });
       }
-      if (a === 'toss') { this.stateT = 0.7 * (aw ? 0.85 : 1); this.tossN = (P2 ? 5 : 3) + (aw ? 2 : 0); }
+      if (a === 'toss') { this.stateT = 0.7 * (aw ? 0.85 : 1); this.tossN = (P2 ? 5 : 3) + (aw ? 2 : 0) + this.px; }
       if (a === 'charge') this.startCharge(P, (P2 ? 0.75 : 0.95) * (aw ? 0.85 : 1));
       if (a === 'summon') { this.stateT = 1.0; G.Net.vis('sfx', 'bossRoar'); }
     }
@@ -344,10 +359,10 @@
         if (hit || this.stateT <= 0) {
           G.Net.vis('boom', R1(this.x), R1(this.z), 4, this.aw ? this.pal.ring : 0xffa060, 0.5);
           if (hit) { this.stunned = this.aw ? 1.0 : 1.6; G.Net.vis('toast', smashed ? '거신이 들이받은 것을 부수고 비틀거립니다 — 지금이 기회' : '거신이 비틀거립니다 — 지금이 기회', 'gold'); }
-          if (this.aw && !hit && !this.chained && P) {
-            // awakened: turns around and charges again right away
+          if ((this.aw || this.px) && !hit && !this.chained && P) {
+            // awakened, or a party: turns around and charges again right away (at another hero in a party)
             this.chained = true;
-            this.startCharge(P, 0.55);
+            this.startCharge((this.px && otherHero(this, P)) || P, this.aw ? 0.55 : 0.7);
           } else {
             this.chained = false;
             this.state = 'recover'; this.stateT = hit ? (this.aw ? 1.0 : 1.6) : 0.6; this.cool = 1.4 * this.cdk;
@@ -356,7 +371,7 @@
       } else if (this.state === 'summon') {
         this.stateT -= dt;
         if (this.stateT <= 0) {
-          const n = this.aw ? 7 : 5;
+          const n = (this.aw ? 7 : 5) + this.px;
           for (let i = 0; i < n; i++) {
             const a = (i / n) * U.TAU, p = { x: this.x + Math.cos(a) * 5, z: this.z + Math.sin(a) * 5 };
             G.World.resolve(p, 0.6);
@@ -433,9 +448,9 @@
     get STATES() { return ['intro', 'idle', 'spiral', 'rings', 'zones', 'teleport', 'lasers', 'summon']; }
     onPhase2() { this.coreMat.color.copy(U.hdr(this.pal.core2, 2.2)); }
     pick(P) {
-      const P2 = this.phase === 2, aw = this.aw, pal = this.pal, dk = this.dk;
+      const P2 = this.phase === 2, aw = this.aw, pal = this.pal, dk = this.dk, px = this.px;
       const opts = ['spiral', 'rings', 'zones', 'teleport'];
-      if (P2 || aw) opts.push('lasers', 'lasers');
+      if (P2 || aw || px >= 2) opts.push('lasers', 'lasers');
       if (P2) opts.push('summon');
       let a = U.pick(opts);
       if (a === this.lastAtk) a = U.pick(opts);
@@ -444,19 +459,25 @@
       const x = R1(this.x), z = R1(this.z);
       if (a === 'spiral') {
         this.stateT = 3.6;
-        G.Patterns.start('spiral', { x, z, a0: R2(Math.random() * 6), ar: (P2 ? 5 : 3) + (aw ? 2 : 0), iv: P2 ? 0.075 : 0.095, rs: P2 ? 2.2 : 1.6, rv: aw ? 1 : 0, du: 3.6, v: 8.5, d: R1(13 * dk), r: 0.32, c: pal.b1 });
+        G.Patterns.start('spiral', { x, z, a0: R2(Math.random() * 6), ar: (P2 ? 5 : 3) + (aw ? 2 : 0) + Math.round(px * 0.7), iv: P2 ? 0.075 : 0.095, rs: P2 ? 2.2 : 1.6, rv: aw ? 1 : 0, du: 3.6, v: 8.5, d: R1(13 * dk), r: 0.32, c: pal.b1 });
       }
       if (a === 'rings') {
-        this.stateT = aw ? 2.8 : 2.2;
-        const base = Math.atan2(P.z - this.z, P.x - this.x);
-        const waves = aw ? 4 : 3;
-        G.Patterns.start('waves', { x, z, n: (P2 ? 30 : 24) + (aw ? 6 : 0), g: Array.from({ length: waves }, () => R2(base + U.rand(-0.6, 0.6))), iv: 0.6, v: 9, d: R1(14 * dk), r: 0.36, c: pal.b2 });
+        this.stateT = (aw ? 2.8 : 2.2) + (px >= 2 ? 0.6 : 0);
+        // the opening of each wave sits by one hero; in a party it goes round them in turn, so
+        // everyone has to move for some of the waves (not just the one it is looking at)
+        const hs = px ? G.Heroes.alive() : [P], k0 = Math.max(0, hs.indexOf(P));
+        const waves = (aw ? 4 : 3) + (px >= 2 ? 1 : 0);
+        const g = Array.from({ length: waves }, (_, k) => {
+          const h = hs[(k0 + k) % hs.length] || P;
+          return R2(Math.atan2(h.z - this.z, h.x - this.x) + U.rand(-0.6, 0.6) * (px ? 0.6 : 1));
+        });
+        G.Patterns.start('waves', { x, z, n: (P2 ? 30 : 24) + (aw ? 6 : 0) + 4 * px, g, iv: 0.6, v: 9, d: R1(14 * dk), r: 0.36, c: pal.b2 });
       }
       if (a === 'zones') { this.stateT = aw ? 2.3 : 1.8; this.zoneT = 0; this.zoneN = 0; }
       if (a === 'teleport') { this.stateT = 0.5; this.fromX = this.x; this.fromZ = this.z; G.Net.vis('warp', x, z, this.color); }
       if (a === 'lasers') {
         this.stateT = 4.2;
-        G.Patterns.start('lasers', { x, z, a0: R2(Math.random() * 6), dir: U.chance(0.5) ? 1 : -1, rs: R2((P2 ? 0.55 : 0.42) * (aw ? 1.25 : 1)), rv: aw ? 1 : 0, wm: 1.0, du: 4.2, n: aw ? 6 : 4, len: 40, w: 1.3, d: R1(16 * dk), c: pal.laser });
+        G.Patterns.start('lasers', { x, z, a0: R2(Math.random() * 6), dir: U.chance(0.5) ? 1 : -1, rs: R2((P2 ? 0.55 : 0.42) * (aw ? 1.25 : 1) * (1 + 0.08 * px)), rv: aw ? 1 : 0, wm: 1.0, du: 4.2, n: (aw ? 6 : 4) + (px >= 2 ? 2 : 0), len: 40, w: 1.3, d: R1(16 * dk), c: pal.laser });
       }
       if (a === 'summon') this.stateT = 0.8;
     }
@@ -475,7 +496,7 @@
         this.stateT -= dt;
         if (this.state === 'zones') {
           this.zoneT -= dt;
-          if (this.zoneT <= 0 && this.zoneN < (this.phase === 2 ? 7 : 5) + (this.aw ? 3 : 0)) {
+          if (this.zoneT <= 0 && this.zoneN < (this.phase === 2 ? 7 : 5) + (this.aw ? 3 : 0) + 2 * this.px) {
             this.zoneT = 0.18;
             this.zoneN++;
             const hs = G.Heroes.alive(), h = hs[this.zoneN % hs.length] || P;
@@ -488,12 +509,12 @@
             const p = G.World.randomOpenPoint(6, LIM(7), 2);
             if (U.dist(p.x, p.z, P.x, P.z) > 9) { this.x = p.x; this.z = p.z; }
             G.Net.vis('warp', R1(this.x), R1(this.z), this.color);
-            // awakened: the spot it left bursts a moment later
-            if (this.aw) G.Patterns.start('zone', { x: R1(this.fromX), z: R1(this.fromZ), r: 3.6, dl: 0.9, d: R1(22 * this.dk), c: this.pal.zone, br: 1 });
+            // awakened (or three heroes and more): the spot it left bursts a moment later
+            if (this.aw || this.px >= 2) G.Patterns.start('zone', { x: R1(this.fromX), z: R1(this.fromZ), r: 3.6, dl: 0.9, d: R1(22 * this.dk), c: this.pal.zone, br: 1 });
           }
         } else if (this.state === 'summon') {
           if (this.stateT <= 0) {
-            const n = this.aw ? 6 : 4;
+            const n = (this.aw ? 6 : 4) + this.px;
             for (let i = 0; i < n; i++) {
               const p = G.World.randomOpenPoint(8, LIM(7), 1);
               G.Enemies.spawn(this.aw ? ['caster', 'wraith', 'sniper'][i % 3] : i % 2 ? 'caster' : 'wraith', p.x, p.z);
@@ -588,7 +609,7 @@
     }
     onPhase2() { this.glowMat.color.copy(U.hdr(this.pal.glow2, 3.4)); }
     endAttack(cool) { this.state = 'idle'; this.cool = cool * this.cdk; this.orbitA = Math.atan2(this.z, this.x); }
-    pick() {
+    pick(P) {
       const P2 = this.phase === 2, aw = this.aw;
       const opts = ['dive', 'breath', 'coil', 'dive', 'breath'];
       if (P2 || aw) opts.push('rain', 'inferno', 'coil');
@@ -596,18 +617,23 @@
       for (let k = 0; k < 2 && a === this.lastAtk; k++) a = U.pick(opts);
       this.lastAtk = a;
       this.state = a;
-      if (a === 'dive') { this.diveN = aw ? 3 : P2 ? 2 : 1; this.diveI = 0; this.stateT = 1.25; this.diveSet = false; }
+      // a party: whatever it turns on one of them, the others get an ember bomb each meanwhile
+      if (this.px && P && a !== 'rain') {
+        const others = seen().filter((h) => h !== P);
+        if (others.length) this.emberBombs(P, others);
+      }
+      if (a === 'dive') { this.diveN = (aw ? 3 : P2 ? 2 : 1) + (this.px >= 2 ? 1 : 0); this.diveI = 0; this.stateT = 1.25; this.diveSet = false; }
       if (a === 'breath') { this.stateT = 3.6; this.breathT = 0; this.breathSet = false; }
       if (a === 'rain') { this.stateT = aw ? 2.6 : 2.2; this.rainN = 0; this.rainT = 0; G.Net.vis('sfx', 'bossRoar'); }
       if (a === 'coil') { this.stateT = 9; this.coilPh = 0; this.coilT = 0; G.Net.vis('sfx', 'bossRoar'); }
       if (a === 'inferno') { this.stateT = 6.2; this.infSet = false; this.infA = Math.atan2(this.z, this.x); G.Net.vis('sfx', 'bossRoar'); }
     }
-    // lobbed embers that land and split into a cross of flame
-    emberBombs(P) {
-      const aw = this.aw, hs = G.Heroes.alive(), n = aw ? 4 : this.phase === 2 ? 3 : 2;
+    // lobbed embers that land and split into a cross of flame (at: one each at these heroes instead)
+    emberBombs(P, at) {
+      const aw = this.aw, hs = G.Heroes.alive(), n = at ? at.length : (aw ? 4 : this.phase === 2 ? 3 : 2) + this.px;
       for (let i = 0; i < n; i++) {
-        const h = (i === 0 ? P : hs[i % Math.max(1, hs.length)]) || P;
-        const sp = i === 0 ? 0.6 : 4;
+        const h = (at ? at[i] : i === 0 ? P : hs[i % Math.max(1, hs.length)]) || P;
+        const sp = at ? 2 : i === 0 ? 0.6 : 4;
         const tx = U.clamp(h.x + h.vx * 0.7 + U.rand(-sp, sp), -LIM(4), LIM(4)), tz = U.clamp(h.z + h.vz * 0.7 + U.rand(-sp, sp), -LIM(4), LIM(4));
         G.Patterns.start('boulder', { sx: R1(this.x), sz: R1(this.z), sy: R1(this.hy + 1), tx: R1(tx), tz: R1(tz), du: R2(0.95 + i * 0.14), h: 6, r: 1.8, d: R1(16 * this.dk), s: 0.7,
           c: this.pal.fire, cr: aw ? 8.5 : 7, ca: R2(i % 2 ? Math.PI / 4 : 0), cd: R1(14 * this.dk) });
@@ -627,18 +653,26 @@
           this.fireT = (P2 ? 0.95 : 1.3) * this.cdk;
           this.volley = (this.volley + 1) % 3;
           if (this.volley === 2) this.emberBombs(P);
-          else G.Patterns.start('fan', { x: R1(this.x), z: R1(this.z), y: 1.4, a: R2(Math.atan2(P.z - this.z, P.x - this.x)), n: aw ? 6 : 4, sp: aw ? 0.19 : 0.23, v: 14, d: R1(14 * dk), r: 0.42, c: pal.fire, l: 4, tu: aw ? 0.9 : 0.7, tg: P.key });
+          else {
+            // a party: a second fan at one of the others each time
+            const o = this.px ? otherHero(this, P) : null;
+            for (const h of o ? [P, o] : [P]) {
+              G.Patterns.start('fan', { x: R1(this.x), z: R1(this.z), y: 1.4, a: R2(Math.atan2(h.z - this.z, h.x - this.x)), n: aw ? 6 : 4, sp: aw ? 0.19 : 0.23, v: 14, d: R1(14 * dk), r: 0.42, c: pal.fire, l: 4, tu: aw ? 0.9 : 0.7, tg: h.key });
+            }
+          }
         }
         this.cool -= dt;
-        if (this.cool <= 0 && P) this.pick();
+        if (this.cool <= 0 && P) this.pick(P);
       } else if (this.state === 'dive') {
         this.stateT -= dt;
         if (!this.diveSet && P) {
           this.diveSet = true;
           // follow-up dives cut in from the side, so a chain draws an X across the arena
+          // (a party: and each one goes for another hero)
+          const T = (this.diveI > 0 && this.px && otherHero(this, P)) || P;
           const side = this.diveI > 0 ? U.pick([-1, 1]) * U.rand(1.0, 1.5) : 0;
-          const a = Math.atan2(P.z - this.z, P.x - this.x) + side;
-          const lx = P.x + P.vx * 0.3, lz = P.z + P.vz * 0.3;
+          const a = Math.atan2(T.z - this.z, T.x - this.x) + side;
+          const lx = T.x + T.vx * 0.3, lz = T.z + T.vz * 0.3;
           this.diveA = a;
           this.diveStart = { x: lx - Math.cos(a) * 30, z: lz - Math.sin(a) * 30 };
           G.Net.tele({ shape: 'rect', x: this.diveStart.x, z: this.diveStart.z, angle: a, length: 60, width: 4.5, dur: this.stateT, color: aw ? pal.zone : undefined });
@@ -712,7 +746,7 @@
         this.orbitA += this.orbitDir * dt * 0.5;
         this.steer(Math.cos(this.orbitA) * 26 * WS(), Math.sin(this.orbitA) * 26 * WS(), sp, dt);
         this.rainT -= dt;
-        if (this.rainT <= 0 && this.rainN < (aw ? 16 : 11) && P) {
+        if (this.rainT <= 0 && this.rainN < (aw ? 16 : 11) + 4 * this.px && P) {
           this.rainT = aw ? 0.12 : 0.15;
           this.rainN++;
           const hs = G.Heroes.alive(), h = hs[this.rainN % hs.length] || P;
@@ -751,6 +785,13 @@
           const dur = (R * this.coilSw) / this.coilV;
           G.Patterns.start('firepath', { cx: R1(this.cx), cz: R1(this.cz), r: R, a0: R2(this.coilA), dir: this.coilDir, sw: R2(this.coilSw), v: R1(this.coilV), dl: 0.25, du: aw ? 4.6 : 4, w: 1.25, d: R1(9 * dk), c: pal.trail });
           G.Patterns.start('zone', { x: R1(this.cx), z: R1(this.cz), r: aw ? 5 : 4.5, dl: R2(dur + 0.6), d: R1(26 * dk), c: pal.zone, br: 1 });
+          // three heroes and more: the others outside the ring get a blast of their own meanwhile
+          if (this.px >= 2) {
+            for (const h of seen()) {
+              if (h === P || U.dist(h.x, h.z, this.cx, this.cz) < R + 2) continue;
+              G.Patterns.start('zone', { x: R1(U.clamp(h.x + h.vx * 0.6, -LIM(), LIM())), z: R1(U.clamp(h.z + h.vz * 0.6, -LIM(), LIM())), r: aw ? 3.4 : 3, dl: 1.2, d: R1(22 * dk), c: pal.zone, br: 1 });
+            }
+          }
           if (!this.coilTold) { this.coilTold = true; G.Net.vis('toast', '불길이 감싸기 전에 틈으로 빠져나가세요', 'warn'); }
         }
       } else if (this.coilPh === 1) {
@@ -781,7 +822,7 @@
           const off = Math.random() * U.TAU, rg = [ring(1.0, 7, 7, off), ring(1.9, 14, 11, off + 0.3), ring(2.8, 21, 15, off)];
           if (aw || s > 1.3) rg.push(ring(3.7, 28, 19, off + 0.2));
           G.Patterns.start('erupt', { x: 0, z: 0, r: 2.4, d: R1(22 * dk), c: pal.zone, rg });
-          G.Patterns.start('spiral', { x: 0, z: 0, a0: R2(off), ar: aw ? 4 : 3, iv: 0.16, rs: 1.3, rv: aw ? 1 : 0, du: 3.8, v: 8, d: R1(12 * dk), r: 0.42, c: pal.fire });
+          G.Patterns.start('spiral', { x: 0, z: 0, a0: R2(off), ar: (aw ? 4 : 3) + Math.round(this.px * 0.7), iv: 0.16, rs: 1.3, rv: aw ? 1 : 0, du: 3.8, v: 8, d: R1(12 * dk), r: 0.42, c: pal.fire });
           G.Net.vis('ring', 0, 0, 1, 10, 0.6, this.color);
           G.Net.vis('shake', 0.4);
         }

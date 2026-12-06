@@ -65,8 +65,7 @@ kbd {
 .dmg.poison { color: #a8f060; font-size: 14px; }
 .dmg.react { color: #ffd24a; font-size: 19px; font-weight: 900; text-shadow: 0 0 6px rgba(168, 255, 90, 0.8), 0 2px 0 rgba(0, 0, 0, 0.6); }
 .dmg.blood { color: #ff5a6a; }
-.dmg.star { color: #ffe08a; }
-.dmg.moon { color: #dfe6ff; }
+.dmg.star { color: #ffe08a; text-shadow: 0 0 6px rgba(255, 214, 110, 0.7), 0 2px 0 rgba(0, 0, 0, 0.6); }
 
 .tag {
   position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap;
@@ -168,6 +167,9 @@ body.playing #crosshair { display: block; }
 .ab-cd { position: absolute; inset: 0; --cd: 0; background: conic-gradient(rgba(10, 8, 6, 0.82) calc(var(--cd) * 360deg), transparent 0); }
 .ab-cdtext { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 19px/1 var(--font-title); color: var(--paper); text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); }
 .ab-key { position: absolute; left: 50%; bottom: -21px; transform: translateX(-50%); font-size: 11px; color: var(--paper2); white-space: nowrap; text-shadow: 0 1px 0 var(--ink), 0 0 4px var(--ink); }
+/* a slot a character lights up (the astrologer's rising constellation): a gold rim that breathes */
+.ab.hot { outline-color: #ffd970; box-shadow: 0 0 10px 2px rgba(255, 214, 110, 0.55), inset 0 0 12px rgba(255, 220, 120, 0.3); animation: abhot 1.6s ease-in-out infinite; }
+@keyframes abhot { 50% { box-shadow: 0 0 18px 5px rgba(255, 214, 110, 0.85), inset 0 0 16px rgba(255, 220, 120, 0.5); } }
 .ab.ready-flash { animation: abready 0.4s ease-out; }
 @keyframes abready { 0% { outline-color: var(--paper); outline-width: 4px; } 100% { outline-color: var(--lead2); outline-width: 2px; } }
 .ab.active { outline-color: var(--paper2); }
@@ -725,8 +727,10 @@ html.mobile.portrait:not(.portrait-ok) #rotate {
 #touch .tb-cd { position: absolute; inset: 0; border-radius: 50%; --cd: 0; background: conic-gradient(rgba(10, 8, 6, 0.8) calc(var(--cd) * 360deg), transparent 0); }
 #touch .tb-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 17px/1 var(--font-title); color: var(--paper); text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); }
 #touch .tb em { position: absolute; left: 50%; top: calc(100% + 3px); transform: translateX(-50%); font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--paper2); white-space: nowrap; text-shadow: 0 1px 0 var(--ink), 0 0 4px var(--ink); pointer-events: none; }
-#touch .tb.flash { animation: tbready 0.4s ease-out; }
 @keyframes tbready { 0% { box-shadow: 0 0 0 6px var(--paper), 0 4px 0 rgba(0, 0, 0, 0.35); } }
+#touch .tb.hot { box-shadow: 0 0 0 3px #ffd970, 0 0 16px 4px rgba(255, 214, 110, 0.7), 0 4px 0 rgba(0, 0, 0, 0.35); animation: tbhot 1.6s ease-in-out infinite; }
+@keyframes tbhot { 50% { box-shadow: 0 0 0 3px #ffe9a8, 0 0 24px 7px rgba(255, 214, 110, 0.9), 0 4px 0 rgba(0, 0, 0, 0.35); } }
+#touch .tb.flash { animation: tbready 0.4s ease-out; }
 #touch .tb.active { box-shadow: 0 0 0 3px var(--paper), 0 4px 0 rgba(0, 0, 0, 0.35); }
 #touch .tb-dash { width: 80px; height: 80px; right: 0; bottom: 16px; background: var(--emerald-d); }
 #touch .tb-dash .ico { --ia: var(--emerald-l); }

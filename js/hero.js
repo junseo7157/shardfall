@@ -215,6 +215,9 @@
       this.drive = o.drive || (this.local ? 'input' : 'net');
       // a computer teammate (ai.js): driven on the host like a player's own hero
       this.bot = !!o.bot;
+      // ...and on every machine (a client's copy of a bot is driven by the net): its basic attack is
+      // a little slower than a person's (AI.FIRE_K, see rateK)
+      this.aiMate = this.bot || !!o.aiMate;
       this.auth = o.auth !== false;
       this.slot = o.slot || 0;
       this.forge = o.forge != null ? String(o.forge) : G.Upgrades.forgeCode();
@@ -635,12 +638,13 @@
     moveBody(dt, ix, iz) {
       const s = this.stats, spd = s.speed * G.Classes.moveK(this);
       if (this.leap) {
-        // the berserker's jump: straight to the chosen spot, over everything
+        // the berserker's jump: straight to the chosen spot, over everything (h: how high, if not the
+        // berserker's 3.2 m: the astrologer's swan glides lower)
         const L = this.leap;
         L.t += dt;
         const k = Math.min(1, L.t / L.dur);
         this.x = U.lerp(L.x0, L.x1, k); this.z = U.lerp(L.z0, L.z1, k);
-        this.hop = Math.sin(k * Math.PI) * 3.2;
+        this.hop = Math.sin(k * Math.PI) * (L.h != null ? L.h : 3.2);
         this.vx = 0; this.vz = 0;
         if (Math.random() < 0.7) G.FX.trail(this.x + U.rand(-0.4, 0.4), this.y + this.hop + U.rand(0.4, 1.8), this.z + U.rand(-0.4, 0.4), this.energy, 0.55, 0.3, 1.8);
         if (k >= 1) { this.leap = null; this.hop = 0; }
@@ -837,7 +841,8 @@
       this.animate(dt, t, picking);
     }
     // how fast the basic attack fires: the character's own pace, haste, rage, turrets nearby
-    rateK() { return G.Classes.rateK(this); }
+    // (an AI teammate: AI.FIRE_K of that)
+    rateK() { return G.Classes.rateK(this) * (this.aiMate ? G.AI.FIRE_K : 1); }
     updateUlt(dt) {
       if (this.ultT <= 0) return;
       this.ultT -= dt;

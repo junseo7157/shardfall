@@ -591,6 +591,8 @@
     ['rmb', 'q', 'e'].forEach((k, j) => {
       const i = j + 1, sk = P.cls.skills[j], charging = P.charging && P.chgSlot === i, chan = P.chan === i;
       setCd(k, P.cd['s' + i], charging || chan);
+      // a character may light one up (the astrologer's rising constellation)
+      E.ab[k].el.classList.toggle('hot', !!(P.cls.hot && P.cls.hot(P, i)));
       const bar = E.ab[k].charge;
       if (bar) bar.style.width = (charging ? P.lanceCharge * 100 : chan ? (1 - P.chanT / (sk.maxOf ? sk.maxOf(P) : sk.max || 3)) * 100 : 0) + '%';
     });
