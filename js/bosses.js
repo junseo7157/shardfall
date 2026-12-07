@@ -70,7 +70,7 @@
       this.pal = PAL[kind][(G.World.theme === 'hell' ? 'h' : '') + (this.aw ? 'a' : 'n')];
       this.color = this.pal.aura;
       this.name = this.aw ? '각성한 ' + name : name;
-      this.sub = this.aw ? '모든 능력이 크게 올랐습니다 · ' + sub : sub;
+      this.sub = sub;
       this.armor = (o.armor || 0) + this.aw * 15;
       this.dk = (o.dm || 1) * (this.aw ? 1.7 + 0.3 * (this.aw - 1) : 1); // attack damage
       this.spk = this.aw ? 1.25 : 1; // movement
@@ -119,7 +119,7 @@
       this.flash = Math.min(1, this.flash + 0.5);
       if (this.phase === 1 && this.hp < this.maxHp * 0.5) {
         this.phase = 2;
-        G.Net.vis('toast', this.name + ' — 분노', 'warn');
+        G.Net.vis('toast', this.name + ((k) => (k >= 0 && k <= 11171 && k % 28 ? '이' : '가'))(this.name.charCodeAt(this.name.length - 1) - 0xac00) + ' 분노합니다', 'warn');
         G.Net.vis('sfx', 'bossRoar');
         G.Net.vis('ring', R1(this.x), R1(this.z), 1, 14, 0.7, this.color);
         G.Net.vis('shake', 0.5);
@@ -358,7 +358,7 @@
         const hit = G.World.resolve(this, 2.6) || smashed > 0;
         if (hit || this.stateT <= 0) {
           G.Net.vis('boom', R1(this.x), R1(this.z), 4, this.aw ? this.pal.ring : 0xffa060, 0.5);
-          if (hit) { this.stunned = this.aw ? 1.0 : 1.6; G.Net.vis('toast', smashed ? '거신이 들이받은 것을 부수고 비틀거립니다 — 지금이 기회' : '거신이 비틀거립니다 — 지금이 기회', 'gold'); }
+          if (hit) { this.stunned = this.aw ? 1.0 : 1.6; G.Net.vis('toast', smashed ? '거신이 들이받은 것을 부수고 비틀거립니다. 지금이 기회' : '거신이 비틀거립니다. 지금이 기회', 'gold'); }
           if ((this.aw || this.px) && !hit && !this.chained && P) {
             // awakened, or a party: turns around and charges again right away (at another hero in a party)
             this.chained = true;
@@ -544,7 +544,7 @@
   // only the head takes full damage; the plated body takes 30%
   class Wyrm extends Boss {
     constructor(hp, puppet, aw, o) {
-      super(2, '화염 비룡 이그니스', '머리를 노리세요 · 몸통은 피해 30%', hp, puppet, aw, o);
+      super(2, '화염 비룡 이그니스', '머리를 노리세요. 몸통은 피해 30%', hp, puppet, aw, o);
       const g = this.group, bm = this.bodyMat;
       this.glowMat = new THREE.MeshBasicMaterial({ color: U.hdr(this.pal.glow, 3) });
       this.head = new THREE.Group();
@@ -920,7 +920,7 @@
     G.Net.vis('banner', boss.name, aw ? '모든 능력이 크게 올랐습니다' : boss.sub, 'boss');
     return boss;
   };
-  B.barSub = (boss) => boss.sub + ' · 방어력 ' + boss.armor + ' (피해 ' + Math.round((1 - 30 / (30 + boss.armor)) * 100) + '% 감소)';
+  B.barSub = (boss) => boss.sub + (boss.armor > 0 ? ' (방어력 ' + boss.armor + ', 받는 피해 -' + Math.round((1 - 30 / (30 + boss.armor)) * 100) + '%)' : '');
   // co-op client: a look-alike driven by the host's numbers
   B.spawnPuppet = function (kind, maxHp, aw) {
     const d = DEFS[kind % DEFS.length];

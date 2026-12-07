@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>SHARDFALL · 파편의 아레나</title>
+<title>SHARDFALL - 파편의 아레나</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- (asked for as print-only so it can't hold up the first paint; the page turns it on, and the text
      takes the fonts on when they arrive) -->
 <link id="font-css" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=b97131a2">
+<link rel="stylesheet" href="css/style.css?v=f77a1787">
 <script type="importmap">
 {
   "imports": {
@@ -86,7 +86,7 @@
   <div id="upgrade-list"></div>
   <div id="toasts"></div>
   <div id="banner"><div class="banner-title"></div><div class="banner-sub"></div></div>
-  <div id="spectate" class="hidden">쓰러졌어요 · 동료들이 이 스테이지를 깨면 다시 일어납니다</div>
+  <div id="spectate" class="hidden"><b>쓰러졌습니다</b><span>동료가 이 스테이지를 깨면 다시 일어납니다</span></div>
   <div id="pickwait" class="hidden"></div>
   <div id="fps"></div>
 </div>
@@ -115,19 +115,20 @@
         <button class="mi" id="btn-help">조작법</button>
         <button class="mi" id="btn-settings">설정</button>
       </nav>
-      <p class="menu-stats">최고 점수 <b id="menu-best">0</b> · 최고 스테이지 <b id="menu-wave">0</b> · 영혼 파편 <b id="menu-shards">0</b></p>
-      <p class="menu-foot"><span class="pc-only">WASD 이동 · 마우스 조준 · 좌클릭 공격 · Space/Shift 질주 · Q E R 스킬</span><span class="touch-only">왼쪽 엄지로 이동 · 오른쪽을 끌어서 조준하고 쏘기 · 스킬 버튼은 끌어서 방향과 위치 정하기</span></p>
+      <p class="menu-stats"><span><small>최고 점수</small><b id="menu-best">0</b></span><span><small>최고 스테이지</small><b id="menu-wave">0</b></span><span><small>영혼 파편</small><b id="menu-shards">0</b></span></p>
+      <p class="menu-foot"><span class="pc-only"><span class="kh"><kbd>WASD</kbd>이동</span><span class="kh"><kbd>좌클릭</kbd>공격</span><span class="kh"><kbd>우클릭</kbd><kbd>Q</kbd><kbd>E</kbd>스킬</span><span class="kh"><kbd>R</kbd>궁극기</span><span class="kh"><kbd>Space</kbd>질주</span></span><span class="touch-only"><span class="kh"><b>왼쪽 엄지</b>이동</span><span class="kh"><b>오른쪽 끌기</b>조준과 사격</span><span class="kh"><b>스킬 버튼 끌기</b>방향과 자리 지정</span></span></p>
     </div>
   </div>
 
   <div id="screen-chars" class="screen dim">
     <div class="panel wide chars-panel">
       <h2>캐릭터 선택</h2>
-      <p class="lead small">혼자 하기에 데려갈 캐릭터를 고르세요. 캐릭터마다 특성, 기본 공격, 스킬 3개와 궁극기, 쓰는 방법이 모두 다릅니다.</p>
-      <div id="solo-classes" class="cls-grid"></div>
-      <div id="solo-cls-info" class="cls-info"></div>
+      <div class="chars-body">
+        <div id="solo-classes" class="cls-grid"></div>
+        <div id="solo-cls-info" class="cls-info"></div>
+      </div>
       <div class="row-buttons">
-        <button class="btn primary" id="btn-chars-next">이 캐릭터로 · 난이도 고르기</button>
+        <button class="btn primary" id="btn-chars-next">결정</button>
         <button class="btn ghost" id="btn-chars-back">돌아가기</button>
       </div>
     </div>
@@ -137,7 +138,6 @@
     <div class="panel wide">
       <h2>난이도</h2>
       <div id="diff-char" class="diff-char"></div>
-      <p class="lead">적과 보스의 체력, 그리고 그들이 주는 피해가 함께 바뀝니다. 어려울수록 점수와 영혼 파편을 더 받습니다.</p>
       <div id="diff-list" class="diff-list"></div>
       <button class="btn ghost" id="btn-diff-back">캐릭터 다시 고르기</button>
     </div>
@@ -152,15 +152,14 @@
         <button class="rec-tab" role="tab" data-t="hist">최근 판</button>
       </div>
       <div id="rec-body"></div>
-      <p class="muted small rec-note">기록은 이 기기의 이 브라우저에 저장돼요. 다른 기기나 다른 링크에서 한 판은 따로 쌓입니다.</p>
+      <p class="muted small rec-note">이 브라우저에만 저장됩니다.</p>
       <button class="btn ghost" id="btn-records-back">돌아가기</button>
     </div>
   </div>
 
   <div id="screen-coop" class="screen dim">
     <div class="panel narrow">
-      <h2>같이 하기</h2>
-      <p class="lead">방을 만들고 링크를 보내면 최대 4명이 함께 싸울 수 있어요.</p>
+      <h2>같이 하기 <small>최대 4명</small></h2>
       <div id="coop-off" class="notice hidden"></div>
       <div id="coop-on">
         <label class="field"><span>이름</span><input id="coop-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
@@ -179,11 +178,11 @@
     <div class="panel wide lobby-panel">
       <h2>대기실</h2>
       <div class="room-code"><span>방 코드</span><b id="lobby-code">-----</b><button class="btn small" id="btn-copy-code">코드 복사</button></div>
-      <p class="lead small" id="lobby-help">친구가 들어오려면 claude.ai에서 이 게임 페이지의 <b>공유</b>로 친구를 초대해야 해요. 그다음 지금 페이지 링크를 보내거나 방 코드를 알려 주세요.</p>
+      <p class="lead small" id="lobby-help">claude.ai의 <b>공유</b>로 친구를 먼저 초대한 뒤, 이 페이지 링크나 방 코드를 보내세요.</p>
       <div class="lobby-diff"><span>난이도</span><div id="lobby-diff" class="seg"></div><em id="lobby-diff-note"></em></div>
       <p id="lobby-party" class="lobby-party"></p>
       <ul id="lobby-roster" class="roster"></ul>
-      <div class="cls-head"><span>캐릭터</span><em>한 사람에 한 캐릭터 · 다른 사람이 고른 캐릭터는 고를 수 없어요</em></div>
+      <div class="cls-head"><span>캐릭터</span><em>1인 1캐릭터, 중복 불가</em></div>
       <div id="lobby-classes" class="cls-grid"></div>
       <div id="lobby-cls-info" class="cls-info"></div>
       <p id="lobby-status" class="status"></p>
@@ -196,8 +195,7 @@
 
   <div id="screen-forge" class="screen dim">
     <div class="panel wide">
-      <h2>영혼의 대장간</h2>
-      <p class="lead">판이 끝날 때 받는 영혼 파편으로 영구 강화를 삽니다. 보유 <b id="forge-shards">0</b></p>
+      <div class="panel-head"><h2>영혼의 대장간</h2><p class="purse"><small>보유 영혼 파편</small><b id="forge-shards">0</b></p></div>
       <div id="forge-list"></div>
       <button class="btn ghost" id="btn-forge-back">돌아가기</button>
     </div>
@@ -207,47 +205,60 @@
     <div class="panel wide">
       <h2>조작법</h2>
       <div class="help-grid touch-only">
-        <div><kbd>왼쪽 엄지</kbd><span>닿은 자리에 생기는 막대로 이동. 살짝 밀면 걷고 끝까지 밀면 달림</span></div>
-        <div><kbd>오른쪽 끌기</kbd><span>끄는 방향으로 조준하며 연사. 손을 떼면 멈춤</span></div>
-        <div><kbd>◉ 모으기</kbd><span>(파편 창, 저격 화살) 누르고 있으면 모이고, 버튼을 끈 방향으로 떼는 순간 발사</span></div>
-        <div><kbd>◎ 유지</kbd><span>(방패 세우기, 화염 방사 등) 누르고 있는 동안 계속. 버튼을 끌면 그쪽으로</span></div>
-        <div><kbd>➚ 방향</kbd><span>(방패 던지기, 그림자 걸음 등) 버튼을 끌어 방향을 정하고 떼면 시전. 톡 누르면 보는 쪽으로</span></div>
-        <div><kbd>⊙ 자리</kbd><span>(운석, 포탑 등) 버튼을 끌면 바닥에 자리가 보이고, 손을 떼면 그곳에 시전</span></div>
-        <div><kbd>궁극기</kbd><span>끌면 떨어질 자리(방향)가 보이고, 손을 떼면 그곳에 시전. 톡 누르면 보는 쪽으로. 내 주변에 쓰는 궁극기는 누르는 즉시</span></div>
-        <div><kbd>질주</kbd><span>움직이는 방향으로 돌진. 질주하는 동안은 맞지 않음</span></div>
-        <div><kbd>궁극기</kbd><span>적을 쓰러뜨려 천천히 모으는 궁극기. 가득 차면 버튼이 빛남</span></div>
+        <div><kbd>왼쪽 엄지</kbd><span>닿은 자리에 생기는 막대로 이동. 끝까지 밀면 달립니다</span></div>
+        <div><kbd>오른쪽 끌기</kbd><span>끄는 방향으로 조준하며 연사</span></div>
+        <div><kbd>◉ 모으기</kbd><span>누르고 있으면 모이고, 끈 방향으로 떼면 발사</span></div>
+        <div><kbd>◎ 유지</kbd><span>누르고 있는 동안 계속. 끌면 그쪽으로</span></div>
+        <div><kbd>➚ 방향</kbd><span>끌어서 방향을 정하고 떼면 시전. 톡 누르면 보는 쪽으로</span></div>
+        <div><kbd>⊙ 자리</kbd><span>끌면 바닥에 자리가 보이고, 떼면 그곳에 시전</span></div>
+        <div><kbd>궁극기</kbd><span>적을 쓰러뜨려 모읍니다. 끌어서 자리를 정하고 떼면 시전</span></div>
+        <div><kbd>질주</kbd><span>움직이는 방향으로 돌진. 도중에는 맞지 않습니다</span></div>
       </div>
       <div class="help-grid pc-only">
         <div><kbd>W A S D</kbd><span>이동</span></div>
         <div><kbd>마우스</kbd><span>조준</span></div>
-        <div><kbd>좌클릭 누르기</kbd><span>파편탄 연사</span></div>
-        <div><kbd>우클릭</kbd><span>1번 스킬. 파편술사는 모았다가 놓는 파편 창</span></div>
-        <div><kbd>Space / Shift</kbd><span>질주. 질주하는 동안은 맞지 않음</span></div>
-        <div><kbd>Q</kbd><span>2번 스킬. 파편술사는 주변을 얼리는 서리 노바</span></div>
-        <div><kbd>E</kbd><span>3번 스킬. 파편술사는 커서 자리에 떨어지는 운석</span></div>
-        <div><kbd>R</kbd><span>궁극기. 적을 쓰러뜨려 천천히 모음</span></div>
-        <div><kbd>누르고 있기</kbd><span>같이 하기 캐릭터의 '누르고 있는 동안' 스킬은 키를 누르는 동안 이어짐</span></div>
-        <div><kbd>1 2 3</kbd><span>카드 고르기. <kbd>F</kbd> 다시 뽑기</span></div>
+        <div><kbd>좌클릭</kbd><span>기본 공격 (누르고 있으면 연사)</span></div>
+        <div><kbd>우클릭</kbd><span>1번 스킬</span></div>
+        <div><kbd>Q</kbd><span>2번 스킬</span></div>
+        <div><kbd>E</kbd><span>3번 스킬</span></div>
+        <div><kbd>R</kbd><span>궁극기 (적을 쓰러뜨려 모음)</span></div>
+        <div><kbd>Space / Shift</kbd><span>질주. 도중에는 맞지 않습니다</span></div>
+        <div><kbd>키 누르고 있기</kbd><span>유지형 스킬은 누르는 동안 계속</span></div>
+        <div><kbd>1 2 3</kbd><span>카드 고르기</span></div>
+        <div><kbd>F</kbd><span>카드 다시 뽑기</span></div>
         <div><kbd>Esc</kbd><span>일시정지</span></div>
       </div>
-      <ul class="tips">
-        <li>바닥의 붉은 표시는 곧 공격이 떨어지는 자리입니다.</li>
-        <li>바위 거신의 충격파에는 벌어진 틈이 있습니다. 초록 줄이 그어진 방향이 안전합니다.</li>
-        <li>화염 비룡 이그니스는 머리만 온전히 맞습니다. 몸통에는 피해가 30%만 들어갑니다.</li>
-        <li>보스는 기둥·바위·수정·나무를 부숩니다. 숨어 있던 엄폐물이 사라질 수 있으니 조심하세요. 부서진 지형은 25초 뒤 다시 솟아납니다.</li>
-        <li>방패병은 앞에서 쏜 파편탄을 막습니다. 옆이나 뒤로 돌거나 파편 창·운석으로 뚫으세요.</li>
-        <li>치유사는 주변 적을 회복시키니 먼저 쓰러뜨리세요.</li>
-        <li>금빛 엘리트는 가끔 보물 상자를 떨어뜨립니다.</li>
-        <li>스테이지 사이에는 가운데 제단 위에서 체력이 찹니다.</li>
-        <li>5스테이지마다 보스가 나오고, 15스테이지를 넘기면 승리합니다.</li>
-        <li>같이 하면 사람 수만큼 섬이 넓어지고 적이 많아지며, 적과 보스도 더 단단하고 아프게 칩니다. 대기실에서 배율을 볼 수 있어요.</li>
-        <li>같이 하기는 2명부터 시작합니다. 경험치와 레벨은 팀이 함께 쌓고, 레벨이 오르거나 누가 상자를 열면 모두 카드를 한 장씩 각자 고릅니다.</li>
-        <li>캐릭터는 10명입니다: 파편술사·수호기사·매사냥꾼·화염술사·빛의 사제·광전사·기계공·그림자 암살자·시간술사·총잡이. 혼자 하기는 시작할 때 캐릭터 선택 화면에서, 같이 하기는 대기실에서 겹치지 않게 고릅니다. 캐릭터마다 특성, 기본 공격, 스킬 3개와 궁극기, 쓰는 방법이 모두 다르고, 캐릭터 위에 올리면 설명이 보여요.</li>
-        <li>메인 메뉴의 기록에서 지금까지의 판, 캐릭터별 최고 기록, 최근 40판의 결과와 고른 카드를 볼 수 있어요.</li>
-        <li>같이 하기에서 카드를 고르는 11초 동안은 보호막으로 무적이지만, 그동안은 드론·칼날·포탑·매처럼 저절로 공격하는 것도 멈춥니다.</li>
-        <li>스테이지가 오를수록 일반 몬스터가 점점 단단하고 빠르고 아파집니다.</li>
-        <li>같이 하다 쓰러지면 남은 동료가 그 스테이지를 깨는 순간 다시 일어납니다. 모두 쓰러지면 실패입니다.</li>
-      </ul>
+      <div class="tip-groups">
+        <section>
+          <h3>전투</h3>
+          <ul class="tips">
+            <li>바닥의 붉은 표시는 곧 공격이 떨어질 자리입니다.</li>
+            <li>방패병은 정면에서 쏜 탄을 막습니다. 옆이나 뒤를 노리세요.</li>
+            <li>치유사는 주변 적을 회복시킵니다. 먼저 처치하세요.</li>
+            <li>금빛 엘리트는 가끔 보물 상자를 떨어뜨립니다.</li>
+            <li>스테이지가 오를수록 일반 적도 단단하고 빨라집니다.</li>
+            <li>스테이지 사이에는 가운데 제단에서 체력이 찹니다.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>보스</h3>
+          <ul class="tips">
+            <li>5스테이지마다 나옵니다. 15스테이지를 넘기면 승리.</li>
+            <li>바위 거신의 충격파에는 틈이 있습니다. 초록 줄 방향이 안전합니다.</li>
+            <li>화염 비룡 이그니스는 머리를 노리세요. 몸통은 피해가 30%만 들어갑니다.</li>
+            <li>보스는 기둥, 바위, 수정, 나무를 부숩니다. 부서진 지형은 25초 뒤 다시 솟습니다.</li>
+          </ul>
+        </section>
+        <section>
+          <h3>같이 하기</h3>
+          <ul class="tips">
+            <li>2명에서 4명까지. 인원이 늘면 섬이 넓어지고 적이 많아지며 더 강해집니다.</li>
+            <li>경험치와 레벨은 팀이 함께 쌓습니다. 레벨이 오르거나 누가 상자를 열면 각자 카드를 고릅니다.</li>
+            <li>카드를 고르는 11초 동안은 무적입니다. 대신 드론, 칼날, 포탑 같은 자동 공격도 멈춥니다.</li>
+            <li>쓰러져도 남은 동료가 그 스테이지를 깨면 다시 일어납니다. 모두 쓰러지면 패배.</li>
+          </ul>
+        </section>
+      </div>
       <button class="btn ghost" id="btn-help-back">돌아가기</button>
     </div>
   </div>
@@ -258,13 +269,12 @@
       <div class="set-row"><label for="set-master">전체 음량</label><input type="range" id="set-master" min="0" max="1" step="0.05"></div>
       <div class="set-row"><label for="set-music">음악</label><input type="range" id="set-music" min="0" max="1" step="0.05"></div>
       <div class="set-row"><label for="set-sfx">효과음</label><input type="range" id="set-sfx" min="0" max="1" step="0.05"></div>
-      <div class="set-row"><label for="set-quality">그래픽</label>
-        <select id="set-quality"><option value="low">낮음</option><option value="medium">보통</option><option value="high">높음</option></select>
+      <div class="set-row"><span class="set-l">그래픽<small>바꾸면 새로 불러옵니다</small></span>
+        <div id="set-quality" class="seg q-seg" role="radiogroup" aria-label="그래픽"><button class="seg-b" data-v="low">낮음</button><button class="seg-b" data-v="medium">보통</button><button class="seg-b" data-v="high">높음</button></div>
       </div>
       <div class="set-row"><label for="set-shake">화면 흔들림</label><input type="checkbox" id="set-shake"></div>
       <div class="set-row"><label for="set-dmgnum">피해 숫자</label><input type="checkbox" id="set-dmgnum"></div>
       <div class="set-row"><label for="set-fps">FPS 표시</label><input type="checkbox" id="set-fps"></div>
-      <p class="muted small">그래픽을 바꾸면 메뉴에서 바로 다시 불러옵니다.</p>
       <button class="btn ghost" id="btn-settings-back">돌아가기</button>
     </div>
   </div>
@@ -323,9 +333,9 @@ const showError = (msg) => {
   const el = document.getElementById('loading-error');
   if (!el) return;
   el.textContent = '';
-  const a = document.createElement('p'); a.textContent = '게임을 불러오지 못했어요.';
+  const a = document.createElement('p'); a.textContent = '게임을 불러오지 못했습니다.';
   const b = document.createElement('small'); b.textContent = msg;
-  const c = document.createElement('p'); c.textContent = '인터넷 연결(3D 엔진을 cdn.jsdelivr.net에서 받습니다)을 확인하고 새로고침해 주세요.';
+  const c = document.createElement('p'); c.textContent = '인터넷 연결을 확인하고 새로고침하세요. (3D 엔진은 cdn.jsdelivr.net에서 받습니다)';
   el.append(a, b, c);
 };
 const loadScript = (src) => new Promise((res, rej) => {
@@ -335,12 +345,12 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '61';
+const BUILD = DEV ? String(Date.now()) : '62';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"35c733f7","vis":"2ad5765a","icons":"f3d67a81","upgrades":"97243398","hero":"21a3d966","classes":"a0b674c1","classes2":"84838661","classes3":"d2fc82b1","projectiles":"3efbee84","enemies":"e207fc25","bosses":"e186148d","pickups":"a6685726","net":"328c76ce","ai":"dada58d0","ui":"c21521a7","touch":"f957bcfa","game":"54ed6d81"};
+const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"35c733f7","vis":"cd5ee0a1","icons":"f3d67a81","upgrades":"97243398","hero":"f7c442b7","classes":"57586059","classes2":"d56b7485","classes3":"a0125682","projectiles":"3efbee84","enemies":"e207fc25","bosses":"0a9b39b2","pickups":"a6685726","net":"c27276ef","ai":"dada58d0","ui":"3fe49d4c","touch":"d3606631","game":"8d056c95"};
 const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each

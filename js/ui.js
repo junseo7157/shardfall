@@ -96,8 +96,8 @@
     go('btn-copy-code', () => {
       // on an ordinary website the whole link is the invite; on claude.ai only the code travels
       const link = G.Net.inviteLink();
-      const done = () => setStatus('lobby-status', link ? '초대 링크를 복사했어요. 친구에게 보내면 바로 이 방으로 들어와요' : '방 코드를 복사했어요');
-      const fail = () => setStatus('lobby-status', link ? '복사가 막혀 있어요. 이 링크를 보내 주세요: ' + link : '복사가 막혀 있어요. 코드를 직접 알려 주세요', true);
+      const done = () => setStatus('lobby-status', link ? '초대 링크를 복사했습니다' : '방 코드를 복사했습니다');
+      const fail = () => setStatus('lobby-status', link ? '복사할 수 없습니다. 이 링크를 직접 보내세요: ' + link : '복사할 수 없습니다. 코드를 직접 알려 주세요', true);
       try { navigator.clipboard.writeText(link || G.Net.code).then(done, fail); } catch (e) { fail(); }
     });
     $('coop-colors').innerHTML = G.HERO_PAL.map((p, i) => `<button class="swatch" data-c="${i}" style="--c:${p.css}" aria-label="${p.name}"></button>`).join('');
@@ -106,17 +106,25 @@
 
     // settings
     const S = G.Settings;
-    const bindRange = (id, key) => { const el = $(id); el.value = S[key]; el.addEventListener('input', () => { S[key] = parseFloat(el.value); G.saveSettings(); G.Audio.setVolumes(); }); };
+    // (a slider's glass fills up to its knob: --v)
+    const fill = (el) => el.style.setProperty('--v', ((el.value - el.min) / (el.max - el.min || 1)) * 100 + '%');
+    const bindRange = (id, key) => { const el = $(id); el.value = S[key]; fill(el); el.addEventListener('input', () => { S[key] = parseFloat(el.value); fill(el); G.saveSettings(); G.Audio.setVolumes(); }); };
     bindRange('set-master', 'master'); bindRange('set-music', 'music'); bindRange('set-sfx', 'sfx');
     const bindCheck = (id, key) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; G.saveSettings(); }); };
     bindCheck('set-shake', 'shake'); bindCheck('set-dmgnum', 'dmgNumbers'); bindCheck('set-fps', 'showFps');
+    // graphics: three panes, one lit
     const q = $('set-quality');
-    q.value = S.quality;
-    q.addEventListener('change', () => {
-      S.quality = q.value;
+    const markQ = () => q.querySelectorAll('.seg-b').forEach((b) => { const on = b.dataset.v === S.quality; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    markQ();
+    q.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-b');
+      if (!b || b.dataset.v === S.quality) return;
+      G.Audio.play('ui');
+      S.quality = b.dataset.v;
       G.saveSettings();
+      markQ();
       if (G.Game.state === 'menu' && !G.Net.inRoom()) location.reload();
-      else UI.toast('그래픽 설정은 메인 메뉴에서 다시 불러올 때 적용됩니다');
+      else UI.toast('그래픽 설정은 메인 메뉴로 나가면 적용됩니다');
     });
 
     const unlock = () => {
@@ -181,7 +189,7 @@
       $('pause-title').textContent = mp ? '메뉴' : '일시정지';
       $('btn-resume').textContent = mp ? '돌아가기' : '계속하기';
       $('btn-quit').textContent = mp ? '방 나가기' : '포기하고 메뉴로';
-      $('pause-note').textContent = mp ? '같이 하기에는 일시정지가 없어요. 메뉴를 보는 동안에도 싸움은 계속됩니다' : '';
+      $('pause-note').textContent = mp ? '같이 하기 중에는 게임이 멈추지 않습니다' : '';
       $('screen-pause').classList.toggle('coop', mp);
     }
   };
@@ -207,11 +215,12 @@
   };
 
   // ---------------- difficulty ----------------
+  // [how strong the enemies are against normal, a line on who it is for]
   const DIFF_TEXT = {
-    easy: ['적 체력·공격력 ÷1.7', '처음이거나, 카드 조합을 편하게 시험해 보고 싶을 때'],
-    normal: ['기준', '카드 조합을 쌓아 가며 끝까지 가는 기본 아레나'],
-    hard: ['적 체력·공격력 ×1.4', '조합이 맞물려야 끝까지 버팁니다'],
-    hell: ['적 체력·공격력 ×2.38', '섬도 몬스터도 지옥불에 물듭니다. 보스의 한 방이 곧 끝입니다'],
+    easy: ['÷1.7', '처음이거나 조합을 편하게 시험해 볼 때'],
+    normal: ['기준', '조합을 쌓아 끝까지 가는 기본 아레나'],
+    hard: ['×1.4', '조합이 맞물려야 버팁니다'],
+    hell: ['×2.38', '섬이 지옥불에 물듭니다. 보스의 한 방이 곧 끝'],
   };
   UI.renderDiff = function () {
     const Gm = G.Game, cur = G.Settings.diff;
@@ -222,8 +231,10 @@
     const list = $('diff-list');
     list.innerHTML = Gm.DIFF_KEYS.map((k, i) => {
       const d = Gm.DIFFS[k], tx = DIFF_TEXT[k];
-      return `<button class="diff-opt d-${k}${k === cur ? ' on' : ''}" data-k="${k}"><kbd>${i + 1}</kbd><i class="do-gem"></i>
-        <span class="do-name">${d.name}</span><span class="do-mult">${tx[0]}</span><span class="do-desc">${tx[1]}</span><span class="do-rw">점수·파편 ×${d.rw}</span></button>`;
+      return `<button class="diff-opt d-${k}${k === cur ? ' on' : ''}" data-k="${k}"><kbd>${i + 1}</kbd>
+        <span class="do-pane"><span class="do-name">${d.name}</span></span>
+        <span class="do-body"><span class="do-row"><span>적 체력과 공격력</span><b>${tx[0]}</b></span>` +
+        `<span class="do-row rw"><span>점수와 영혼 파편</span><b>×${d.rw}</b></span><span class="do-desc">${tx[1]}</span></span></button>`;
     }).join('');
     list.querySelectorAll('.diff-opt').forEach((b) => {
       b.addEventListener('click', () => UI.pickDiff(b.dataset.k));
@@ -245,8 +256,8 @@
     const note = $('coop-off');
     note.classList.toggle('hidden', !off);
     $('coop-on').classList.toggle('hidden', off);
-    if (N.status === 'connecting') note.textContent = '같이 하기 연결을 준비하는 중이에요...';
-    else if (off) note.textContent = N.offNote || '이 화면에서는 같이 하기를 쓸 수 없어요. 혼자 하기는 그대로 할 수 있어요.';
+    if (N.status === 'connecting') note.textContent = '연결을 준비하는 중...';
+    else if (off) note.textContent = N.offNote || '여기서는 같이 하기를 쓸 수 없습니다. 혼자 하기는 할 수 있습니다.';
     const name = $('coop-name');
     if (document.activeElement !== name) name.value = N.name;
     const c = UI.pickedColor == null ? N.color : UI.pickedColor;
@@ -259,7 +270,7 @@
     $('lobby-code').textContent = N.code || '-----';
     if (N.p2p && !UI.lobbyP2P) {
       UI.lobbyP2P = true;
-      $('lobby-help').textContent = '초대 링크를 보내면 친구가 누르자마자 이 방으로 들어와요. 로그인이나 설치는 필요 없어요.';
+      $('lobby-help').textContent = '초대 링크를 받은 친구는 누르기만 하면 이 방에 들어옵니다. 설치나 로그인은 필요 없습니다.';
       $('btn-copy-code').textContent = '초대 링크 복사';
     }
     const list = N.lobbyList(), ul = $('lobby-roster');
@@ -276,9 +287,9 @@
         else html.push('<li class="empty">빈 자리</li>');
         continue;
       }
-      const tag = [G.Classes.get(it.cls).name, it.host ? '방장' : '', it.me ? '나' : ''].filter(Boolean).join(' · ');
+      const chips = (it.host ? '<span class="chip">방장</span>' : '') + (it.me ? '<span class="chip me">나</span>' : '');
       const act = it.ai && host && inLobby ? `<span class="ai-act"><button class="btn small" data-act="cycle" data-k="${esc(it.key)}">캐릭터 바꾸기</button><button class="btn small ghost" data-act="del" data-k="${esc(it.key)}" aria-label="AI 빼기">✕</button></span>` : '';
-      html.push(`<li${it.ai ? ' class="bot"' : ''}><i style="background:${G.HERO_PAL[it.color].css}"></i>${it.ai ? '<b class="ai-tag">AI</b>' : ''}<span class="nm">${esc(it.ai ? it.name.replace(/^AI /, '') : it.name)}</span><em>${tag}</em>${act}</li>`);
+      html.push(`<li${it.ai ? ' class="bot"' : ''}><i style="background:${G.HERO_PAL[it.color].css}"></i>${it.ai ? '<b class="ai-tag">AI</b>' : ''}<span class="nm">${esc(it.ai ? it.name.replace(/^AI /, '') : it.name)}</span>${chips}<em>${G.Classes.get(it.cls).name}</em>${act}</li>`);
     }
     const rosterHtml = html.join('');
     if (ul.dataset.v !== rosterHtml) { ul.dataset.v = rosterHtml; ul.innerHTML = rosterHtml; }
@@ -309,7 +320,7 @@
       b.classList.toggle('on', b.dataset.k === dk);
       b.disabled = !host;
     }
-    $('lobby-diff-note').textContent = host ? '방장이 정합니다' : '방장이 고른 난이도';
+    $('lobby-diff-note').textContent = host ? '' : '방장이 정함';
     // characters: built once, then only marked (mine / taken by whom); a taken one can't be picked
     const grid = $('lobby-classes');
     if (!grid.childElementCount) {
@@ -337,18 +348,20 @@
     // what a bigger party changes, for the people in the room right now
     const pa = Gm.PARTY(Math.max(1, list.length)), x = (v) => '×' + (Math.round(v * 100) / 100);
     const bots = list.filter((it) => it.ai).length, people = list.length - bots;
-    const skill = bots ? ` · AI 실력 <b>${G.AI.profile(dk).name}</b> (난이도를 따라요)` : '';
-    $('lobby-party').innerHTML = (pa.pc < 2 ? '사람이 늘수록 섬이 넓어지고 적이 강해져요'
-      : `<b>${pa.pc}명</b> · 섬 넓이 ${x(pa.area)} · 적 수 ${x(pa.count)} · 적 체력 ${x(pa.hp)} · 적 공격력 ${x(pa.dmg)} · 보스 체력 ${x(pa.boss)}`) + skill;
+    const party = (pa.pc < 2 ? '<span>인원이 늘면 섬이 넓어지고 적이 강해집니다</span>'
+      : `<b class="lp-n">${pa.pc}명</b>` + [['섬 넓이', pa.area], ['적 수', pa.count], ['적 체력', pa.hp], ['적 공격력', pa.dmg], ['보스 체력', pa.boss]]
+        .map((q) => `<span>${q[0]} <b>${x(q[1])}</b></span>`).join('')) + (bots ? `<span>AI 실력 <b>${G.AI.profile(dk).name}</b></span>` : '');
+    const lp = $('lobby-party');
+    if (lp.dataset.v !== party) { lp.dataset.v = party; lp.innerHTML = party; }
     $('btn-lobby-start').classList.toggle('hidden', !host);
     // co-op needs a partner (a person or an AI teammate): the host can start once there are two
     $('btn-lobby-start').disabled = N.status !== 'inroom' || list.length < Gm.COOP_MIN;
     const wait = N.waiting();
     if (N.reason) setStatus('lobby-status', N.reason, true);
-    else if (!N.connected) setStatus('lobby-status', '연결이 잠시 끊겼어요. 다시 잇는 중...', true);
-    else if (host && N.oddGuest) setStatus('lobby-status', '버전이 다른 친구가 들어오려 해요. 그 친구에게 새로고침을 부탁해 주세요', true);
-    else if (host && list.length < Gm.COOP_MIN) setStatus('lobby-status', '친구를 기다리거나 AI 동료를 넣어 주세요 · 같이 하기는 2명부터 시작할 수 있어요');
-    else if (host) setStatus('lobby-status', (bots ? `${people}명 + AI ${bots}명` : list.length + '명') + ' 모였어요. 준비되면 시작을 누르세요');
+    else if (!N.connected) setStatus('lobby-status', '연결이 끊겼습니다. 다시 연결하는 중...', true);
+    else if (host && N.oddGuest) setStatus('lobby-status', '버전이 다른 사람이 들어오려 합니다. 그쪽에 새로고침을 부탁하세요', true);
+    else if (host && list.length < Gm.COOP_MIN) setStatus('lobby-status', '2명부터 시작할 수 있습니다. 친구를 기다리거나 AI 동료를 넣으세요');
+    else if (host) setStatus('lobby-status', (bots ? `${people}명 + AI ${bots}명` : list.length + '명') + ' 입장');
     else setStatus('lobby-status', wait || '방장이 시작하기를 기다리는 중', !!wait && !wait.endsWith('...'));
   };
 
@@ -360,9 +373,9 @@
     const m = G.Mobile.on;
     const keys = m ? ['1번', '2번', '3번', '궁극기'] : ['우클릭', 'Q', 'E', 'R'];
     const how = (s) => `<i class="how">${G.Classes.HOW[s.kind][m ? 1 : 0]}</i>`;
-    const tier = c.tier ? `<span class="tier t${c.tier}" title="다루기 ${TIER[c.tier]}"><i>${'★'.repeat(c.tier)}${'☆'.repeat(3 - c.tier)}</i> 다루기 ${TIER[c.tier]}</span>` : '';
+    const tier = c.tier ? `<span class="tier t${c.tier}" title="다루기 ${TIER[c.tier]}">${'<i></i>'.repeat(c.tier)}${'<i class="off"></i>'.repeat(3 - c.tier)}<span>다루기 ${TIER[c.tier]}</span></span>` : '';
     return `<h4>${c.name} <small>${c.role}</small>${tier}</h4>` + extra +
-      `<p class="trait"><b>특성 · ${c.trait.name}</b> ${c.trait.desc}</p>` +
+      `<p class="trait"><em>특성</em><b>${c.trait.name}</b> ${c.trait.desc}</p>` +
       `<ul><li><kbd>${m ? '오른쪽' : '좌클릭'}</kbd><b>${c.basic.name}</b>${c.basic.desc}</li>` +
       c.skills.map((s, i) => `<li><kbd>${keys[i]}</kbd><b>${s.name}</b>${how(s)}${s.desc}</li>`).join('') +
       `<li><kbd>${keys[3]}</kbd><b>${c.ult.name}</b>${c.ult.desc}</li></ul>`;
@@ -413,13 +426,13 @@
   };
   function renderSoloInfo() {
     const id = UI.soloHover || G.Game.soloClass;
-    $('btn-chars-next').textContent = ro(G.Classes.get(G.Game.soloClass).name) + ' · 난이도 고르기';
+    $('btn-chars-next').textContent = ro(G.Classes.get(G.Game.soloClass).name) + ' 결정';
     if (UI.soloInfoKey === id) return;
     UI.soloInfoKey = id;
     const r = G.Save.rec().cls[id], n = r ? r.n | 0 : 0;
     const line = n > 0
-      ? `<p class="cls-rec-line">이 캐릭터로 <b>${n}</b>판 · 승리 <b>${r.w | 0}</b>번 · 최고 <b>${r.wave | 0}</b>스테이지 · 최고 점수 <b>${U.fmtNum(r.score || 0)}</b></p>`
-      : '<p class="cls-rec-line none">아직 이 캐릭터로 끝낸 판이 없어요</p>';
+      ? `<p class="cls-rec-line"><span><b>${n}</b>판</span><span>승리 <b>${r.w | 0}</b></span><span>최고 <b>${r.wave | 0}</b>스테이지</span><span>최고 점수 <b>${U.fmtNum(r.score || 0)}</b></span></p>`
+      : '<p class="cls-rec-line none">플레이 기록 없음</p>';
     $('solo-cls-info').innerHTML = clsInfoHtml(G.Classes.get(id), line);
   }
 
@@ -445,32 +458,36 @@
     const t = UI.recTab;
     document.querySelectorAll('.rec-tab').forEach((b) => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
     $('rec-body').innerHTML = t === 'cls' ? recClasses() : t === 'hist' ? recHistory() : recSummary();
+    // one footnote, for whichever page is open
+    document.querySelector('.rec-note').textContent = (t === 'cls' ? '혼자 하기와 같이 하기 합산 (같이 하기 점수는 팀 점수). ' : t === 'hist' ? '최근 40판까지. ' : '') + '이 브라우저에만 저장됩니다.';
   };
   function recSummary() {
     const d = G.Save.data, R = G.Save.rec(), Gm = G.Game;
     const runs = num(d.runs), wins = num(d.wins);
     let fav = null;
     for (const id of G.Classes.order) { const r = R.cls[id]; if (r && num(r.n) > 0 && (!fav || num(r.n) > num(R.cls[fav].n))) fav = id; }
-    const tiles = [
-      ['플레이', U.fmtNum(runs) + '판', R.solo + R.coop > 0 ? '혼자 ' + R.solo + ' · 같이 ' + R.coop : ''],
+    // the two records that matter, large; the rest as a ledger
+    const bw = num(d.bestWave) | 0;
+    let html = `<div class="rec-hero"><div><small>최고 점수</small><b class="best">${U.fmtNum(num(d.best))}</b></div>` +
+      `<div><small>최고 스테이지</small><b>${bw}${bw <= 15 ? '<i>/ 15</i>' : ''}</b>${bw > 15 ? '<em>무한 모드</em>' : bw === 15 ? '<em>완주</em>' : ''}</div></div>`;
+    const rows = [
+      ['플레이', U.fmtNum(runs) + '판', R.solo + R.coop > 0 ? `혼자 ${R.solo}, 같이 ${R.coop}` : ''],
       ['승리', U.fmtNum(wins) + '번', runs ? '승률 ' + Math.round((wins / runs) * 100) + '%' : ''],
-      ['최고 점수', U.fmtNum(num(d.best)), ''],
-      ['최고 스테이지', num(d.bestWave) | 0, num(d.bestWave) > 15 ? '무한 모드까지' : num(d.bestWave) >= 15 ? '끝까지 버팀' : ''],
-      ['총 처치', U.fmtNum(num(d.totalKills)), ''],
-      ['보스 처치', U.fmtNum(R.bosses) + '마리', ''],
       ['플레이 시간', fmtDur(R.time), ''],
+      ['총 처치', U.fmtNum(num(d.totalKills)), ''],
+      ['보스 처치', U.fmtNum(R.bosses), ''],
       ['최고 연속 처치', U.fmtNum(R.combo), ''],
     ];
-    let html = '<div class="rec-tiles">' + tiles.map((x) => `<div class="rt"><span>${x[0]}</span><b>${x[1]}</b>${x[2] ? `<em>${x[2]}</em>` : ''}</div>`).join('') + '</div>';
+    html += '<div class="ledger">' + rows.map((x) => `<div><span>${x[0]}${x[2] ? `<small>${x[2]}</small>` : ''}</span><b>${x[1]}</b></div>`).join('') + '</div>';
     if (fav) {
       const c = G.Classes.get(fav), r = R.cls[fav];
       html += `<div class="rec-fav" style="--cc:${c.css}"><span class="rf-ico">${G.Icons.svg(c.emblem)}</span><span><small>가장 많이 한 캐릭터</small><b>${c.name}</b></span>` +
-        `<em>${num(r.n)}판 · 최고 ${num(r.wave) | 0}스테이지 · ${U.fmtNum(num(r.score))}점</em></div>`;
+        `<em><span>${num(r.n)}판</span><span>최고 ${num(r.wave) | 0}스테이지</span><span>${U.fmtNum(num(r.score))}점</span></em></div>`;
     }
     const cell = (k) => {
       const r = R.diff[k];
-      if (!r || !(num(r.n) > 0)) return '<td class="none">—</td>';
-      return `<td><b>${num(r.wave) | 0}</b>스테이지 · ${U.fmtNum(num(r.score))}점<small>${num(r.w)}승 / ${num(r.n)}판</small></td>`;
+      if (!r || !(num(r.n) > 0)) return '<td class="none">-</td>';
+      return `<td><b>${num(r.wave) | 0}</b>스테이지<span class="pts">${U.fmtNum(num(r.score))}점</span><small>${num(r.w)}승 / ${num(r.n)}판</small></td>`;
     };
     html += '<h3 class="rec-h">난이도별 최고 기록</h3><table class="rec-table"><thead><tr><th>난이도</th><th>혼자 하기</th><th>같이 하기</th></tr></thead><tbody>' +
       Gm.DIFF_KEYS.map((k) => `<tr><th class="d-${k}"><i></i>${Gm.DIFFS[k].name}</th>${cell('solo:' + k)}${cell('coop:' + k)}</tr>`).join('') + '</tbody></table>';
@@ -483,16 +500,16 @@
     const rows = G.Classes.order.map((id) => {
       const c = G.Classes.get(id), r = R.cls[id], n = r ? num(r.n) : 0;
       const badge = id === top ? '<em class="rc-top">최고 기록</em>' : '';
-      if (!n) return `<div class="rc-row none" style="--cc:${c.css}"><span class="rc-name"><i>${G.Icons.svg(c.emblem)}</i><b>${c.name}</b></span><span class="rc-empty">아직 끝낸 판이 없어요</span></div>`;
+      if (!n) return `<div class="rc-row none" style="--cc:${c.css}"><span class="rc-name"><i>${G.Icons.svg(c.emblem)}</i><b>${c.name}</b></span><span class="rc-empty">기록 없음</span></div>`;
       return `<div class="rc-row" style="--cc:${c.css}"><span class="rc-name"><i>${G.Icons.svg(c.emblem)}</i><b>${c.name}</b>${badge}</span>` +
         `<span>${n}</span><span>${num(r.w)}</span><span><b>${num(r.wave) | 0}</b></span><span>${U.fmtNum(num(r.score))}</span><span class="rc-x">${U.fmtNum(num(r.kills))}</span><span class="rc-x">${fmtDur(r.time)}</span></div>`;
     }).join('');
     return '<div class="rec-cls"><div class="rc-row head"><span>캐릭터</span><span>판</span><span>승리</span><span>최고 스테이지</span><span>최고 점수</span><span class="rc-x">처치</span><span class="rc-x">플레이 시간</span></div>' +
-      rows + '</div><p class="muted small">혼자 하기와 같이 하기를 모두 합친 기록이에요. 같이 하기 점수는 팀 점수입니다.</p>';
+      rows + '</div>';
   }
   function recHistory() {
     const R = G.Save.rec(), Gm = G.Game, UP = G.Upgrades;
-    if (!R.hist.length) return '<p class="rec-empty">아직 남은 판이 없어요.<br>한 판을 끝내면 여기에 결과와 고른 카드가 쌓여요.</p>';
+    if (!R.hist.length) return '<p class="rec-empty">아직 기록이 없습니다.</p>';
     const items = R.hist.map((h, i) => {
       const c = G.Classes.get(h.c), dk = Gm.DIFFS[h.d] ? h.d : 'normal', res = RES[h.res] || RES.quit;
       const wave = num(h.wave) | 0, coop = h.m === 'coop', mode = coop ? '같이 ' + U.clamp(num(h.pc) | 0, 2, 4) + '인' : '혼자';
@@ -509,7 +526,7 @@
       return `<li class="rh-item" style="--cc:${c.css}">` +
         `<div class="rh-main"><span class="rh-res ${res[1]}">${res[0]}</span>` +
         `<span class="rh-char"><i>${G.Icons.svg(c.emblem)}</i><b>${c.name}</b></span>` +
-        `<span class="rh-meta"><em class="d-${dk}">${Gm.DIFFS[dk].name}</em> · ${mode}</span>` +
+        `<span class="rh-meta"><em class="d-${dk}">${Gm.DIFFS[dk].name}</em>${mode}</span>` +
         `<span class="rh-stage">${h.res === 'win' && wave > 15 ? '무한 ' : ''}<b>${wave}</b>스테이지</span>` +
         `<span class="rh-score"><b>${U.fmtNum(num(h.score))}</b>점${h.best ? '<i class="rh-best">최고</i>' : ''}</span>` +
         `<span class="rh-when">${when(h.at)}</span><span class="rh-arrow"></span></div>` +
@@ -517,7 +534,7 @@
         `<div class="rh-sub">고른 카드</div><div class="rh-cards">${cards || '<span class="muted small">카드 없음</span>'}</div>` +
         (team ? `<div class="rh-sub">함께한 동료</div><div class="rh-team">${team}</div>` : '') + '</div></li>';
     }).join('');
-    return `<ul class="rec-hist">${items}</ul><p class="muted small">최근 40판까지 남아요. 줄을 누르면 고른 카드와 자세한 기록이 보여요.</p>`;
+    return `<ul class="rec-hist">${items}</ul>`;
   }
 
   // ---------------- toasts / banners ----------------
@@ -568,14 +585,20 @@
     const ultMax = (P.cls.ultDur || G.Hero.ULT_TIME) + (s.avatar ? 2 : 0), un = P.cls.ult.name;
     E['ult-fill'].style.width = (P.ultT > 0 ? P.ultT / ultMax : P.ult / 100) * 100 + '%';
     E['ult-fill'].classList.toggle('ready', P.ult >= 100);
-    E['ult-text'].textContent = P.ultT > 0 ? un : P.ult >= 100 ? un + ' · R' : un + ' ' + Math.floor(P.ult) + '%';
+    E['ult-text'].textContent = P.ultT > 0 || P.ult >= 100 ? un : un + ' ' + Math.floor(P.ult) + '%';
     E['lvl-num'].textContent = Gm.team.lv;
     E['xp-fill'].style.width = U.clamp(Gm.team.xp / Gm.team.xpNext, 0, 1) * 100 + '%';
-    E['xp-text'].textContent = '레벨 ' + Gm.team.lv + ' · ' + Math.floor(Gm.team.xp) + ' / ' + Gm.team.xpNext;
+    E['xp-text'].textContent = '경험치 ' + Math.floor(Gm.team.xp) + ' / ' + Gm.team.xpNext;
 
     E['wave-label'].textContent = Gm.waveLabel();
-    const di = Gm.diffInfo(), tag = mp ? di.name + ' · ' + Gm.players() + '인' : di.name;
-    if (E['diff-tag'].textContent !== tag) { E['diff-tag'].textContent = tag; E['diff-tag'].style.color = di.css; }
+    E['wave-label'].classList.toggle('boss', Gm.isBossWave());
+    // difficulty, and in co-op how many are in (only rewritten when it changes)
+    const di = Gm.diffInfo(), tag = di.name + (mp ? '|' + Gm.players() : '');
+    if (E['diff-tag'].dataset.v !== tag) {
+      E['diff-tag'].dataset.v = tag;
+      E['diff-tag'].innerHTML = esc(di.name) + (mp ? `<small>${Gm.players()}인</small>` : '');
+      E['diff-tag'].style.color = di.css;
+    }
     E['wave-sub'].textContent = Gm.waveSub();
     E.wpFill.style.width = Gm.waveProgress() * 100 + '%';
     E.score.textContent = U.fmtNum(Gm.score);
@@ -608,7 +631,7 @@
       lm.txt.textContent = P.reloadT > 0 ? P.reloadT.toFixed(1) : '';
       lm.cd.style.setProperty('--cd', P.reloadT > 0 ? 1 : 0);
     } else if (res) {
-      if (lm.pips.children.length !== res.max) { lm.pips.innerHTML = '<i></i>'.repeat(res.max); lm.pips.classList.add('res'); lm.el.title = P.cls.basic.name + ' · ' + res.name; }
+      if (lm.pips.children.length !== res.max) { lm.pips.innerHTML = '<i></i>'.repeat(res.max); lm.pips.classList.add('res'); lm.el.title = P.cls.basic.name + ' (' + res.name + ')'; }
       const n = Math.round(P.res || 0);
       [...lm.pips.children].forEach((p, i) => p.classList.toggle('on', i < n));
       lm.txt.textContent = n > 0 ? String(n) : '';
@@ -636,11 +659,11 @@
     const waiting = mp ? Gm.waitingNames() : [];
     const showWait = mp && !Gm.picksPending() && waiting.length > 0;
     E.pickwait.classList.toggle('hidden', !showWait);
-    if (showWait) E.pickwait.textContent = '카드 고르는 중 (보호막) · ' + waiting.join(', ');
+    if (showWait) E.pickwait.textContent = waiting.join(', ') + ' 카드 고르는 중';
     // co-op card screen: the fight goes on, so the choice has a clock and the chooser a shield
     if (mp && UI.current === 'levelup' && UI.cards) {
       const left = Math.max(0, COOP_PICK_S - (performance.now() - UI.cardsAt) / 1000);
-      E['levelup-wait'].textContent = '게임은 계속됩니다 · 고르는 동안은 보호막 · ' + Math.ceil(left) + '초 뒤 자동 선택';
+      E['levelup-wait'].textContent = Math.ceil(left) + '초 뒤 자동 선택 (고르는 동안 무적)';
       if (left <= 0) UI.pickCard(Math.floor(Math.random() * UI.cards.length));
     } else E['levelup-wait'].textContent = '';
 
@@ -648,13 +671,13 @@
     if (mmT <= 0) { mmT = 1 / 20; drawMinimap(); }
     if (G.Settings.showFps) {
       fpsN++; fpsT += dt;
-      if (fpsT >= 0.5) { E.fps.textContent = Math.round(fpsN / fpsT) + ' FPS · 적 ' + G.Enemies.count(); fpsN = 0; fpsT = 0; }
+      if (fpsT >= 0.5) { E.fps.textContent = Math.round(fpsN / fpsT) + ' FPS / 적 ' + G.Enemies.count(); fpsN = 0; fpsT = 0; }
     } else E.fps.textContent = '';
     if (Gm.state === 'playing' && !perfWarned) {
       perfT += dt; perfN++;
       if (perfT > 10) {
         perfWarned = true;
-        if (perfN / perfT < 35 && G.Settings.quality !== 'low') UI.toast('화면이 끊기면 설정에서 그래픽을 낮춰 보세요', 'warn', 6);
+        if (perfN / perfT < 35 && G.Settings.quality !== 'low') UI.toast('화면이 끊기면 설정에서 그래픽을 낮추세요', 'warn', 6);
       }
     }
   };
@@ -760,11 +783,11 @@
     const P = G.Player, UP = G.Upgrades;
     const html = P ? P.up.order.map((id) => {
       const d = UP.byId[id], fm = P.cls.cardForm ? P.cls.cardForm(d) : null;
-      const tip = G.Upgrades.nameOf(d, P) + (fm ? ' · ' + fm.t : '');
+      const tip = G.Upgrades.nameOf(d, P) + (fm ? ' (' + fm.t + ')' : '');
       return `<div class="upg r-${d.rarity}" title="${U.esc(tip)}">${G.Icons.svg(cardIcon(d, P))}<b>${P.up.levels[id]}</b></div>`;
     }).join('') : '';
     E['upgrade-list'].innerHTML = html;
-    $('pause-build').innerHTML = html || '<span class="muted small">아직 고른 카드가 없어요</span>';
+    $('pause-build').innerHTML = html || '<span class="muted small">고른 카드 없음</span>';
   };
 
   // ---------------- cards ----------------
@@ -783,7 +806,10 @@
     // every character draws its cards in its own glass
     E['levelup-cards'].innerHTML = cards.map((d, i) => {
       const lv = UP.level(P, d.id), fb = d.id[0] === '_';
-      const lvTxt = fb ? '' : lv === 0 ? '처음 얻는 카드' : `${lv} → ${lv + 1}단계 · 최대 ${d.max}`;
+      // a diamond per level: the ones taken, the one this pick adds, the ones still to come
+      const lvTxt = fb || d.max <= 1 ? '' : d.max > 10 ? `${lv} → ${lv + 1} / ${d.max}`
+        : '<i class="on"></i>'.repeat(lv) + '<i class="next"></i>' + '<i></i>'.repeat(Math.max(0, d.max - lv - 1));
+      const lvTitle = fb || d.max <= 1 ? '' : ` title="${lv + 1} / ${d.max}단계"`;
       // a character with more than one form says which of them the card works for (the druid)
       const fm = !fb && P.cls.cardForm ? P.cls.cardForm(d) : null;
       return `<div class="card arming r-${d.rarity}" data-i="${i}" data-cls="${cid}" style="--cc:${P.cls.css}">
@@ -791,7 +817,7 @@
         <div class="c-medal">${G.Icons.svg(cardIcon(d, P))}</div>
         <div class="c-key">${i + 1}</div>
         ${fm ? `<div class="c-form c-form-${fm.k}">${fm.t}</div>` : ''}
-        <div class="c-plate"><div class="c-rarity">${UP.RARITY[d.rarity].kr}${d.cls ? ' · 고유' : ''}</div><div class="c-name">${UP.nameOf(d, P)}</div><div class="c-desc">${UP.descOf(d, lv + 1, P)}</div><div class="c-level">${lvTxt}</div></div>
+        <div class="c-plate"><div class="c-rarity"><span>${UP.RARITY[d.rarity].kr}</span>${d.cls ? '<em>전용</em>' : ''}</div><div class="c-name">${UP.nameOf(d, P)}</div><div class="c-desc">${UP.descOf(d, lv + 1, P)}</div><div class="c-level"${lvTitle}>${lvTxt}</div></div>
         <div class="c-arm"><div></div></div>
       </div>`;
     }).join('');
@@ -805,7 +831,7 @@
       el.addEventListener('mouseenter', () => { if (performance.now() >= UI.armAt) G.Audio.play('hover'); });
     });
     const pct = (p) => (p >= 10 ? Math.round(p) : +p.toFixed(1));
-    $('levelup-odds').innerHTML = '<span class="lo-k">한 장마다 등급 확률</span>' +
+    $('levelup-odds').innerHTML = '<span class="lo-k">등급 확률</span>' +
       UP.odds(P, opts.roll || {}).map((o) => `<span class="r-${o.r}"><i></i>${o.kr} <b>${pct(o.p)}%</b></span>`).join('');
     clearTimeout(UI.armTimer);
     UI.armTimer = setTimeout(() => E['levelup-cards'].querySelectorAll('.card').forEach((el) => el.classList.remove('arming')), ARM_MS);
@@ -837,21 +863,24 @@
     t.className = o.victory ? 'victory' : 'defeat';
     $('go-sub').textContent = o.victory ? '15스테이지를 끝까지 버텼습니다' : '스테이지 ' + o.wave + (o.coop ? '에서 모두 쓰러졌습니다' : '에서 쓰러졌습니다');
     const st = o.stats;
-    const rows = [['캐릭터', o.cls ? o.cls.name : '파편술사'], ['난이도', o.diff ? o.diff.name : '보통'], ['점수', U.fmtNum(o.score)], ['스테이지', o.wave], ['레벨', o.level], ['시간', U.fmtTime(o.time)],
+    // score and stage large, the rest as a ledger (an even count, two columns)
+    const rows = [['캐릭터', o.cls ? o.cls.name : '파편술사'], ['난이도', o.diff ? o.diff.name : '보통'], ['레벨', o.level], ['시간', U.fmtTime(o.time)],
       ['처치', U.fmtNum(st.kills)], ['최대 연속 처치', st.maxCombo], ['엘리트', st.elites], ['보스', st.bosses]];
-    if (!o.coop) rows.splice(8, 0, ['준 피해', U.fmtNum(st.damage)], ['받은 피해', U.fmtNum(st.taken)]);
+    if (!o.coop) rows.push(['준 피해', U.fmtNum(st.damage)], ['받은 피해', U.fmtNum(st.taken)]);
     // what this run did for the records book
     const marks = [];
     if (o.newBest) marks.push('최고 점수 갱신');
     if (o.cls && o.clsBest) marks.push(o.cls.name + (o.clsBest === 'first' ? ' 첫 기록' : o.clsBest === 'wave' ? ' 최고 스테이지 갱신' : ' 최고 점수 갱신'));
-    $('go-stats').innerHTML = (marks.length ? `<div class="new-best">${marks.join(' · ')}</div>` : '') + rows.map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
-    $('go-shards').textContent = '영혼 파편 +' + o.shards + ' · 보유 ' + U.fmtNum(G.Save.data.shards);
+    $('go-stats').innerHTML = (marks.length ? `<div class="go-marks">${marks.map((m) => `<span>${m}</span>`).join('')}</div>` : '') +
+      `<div class="go-hero"><div><small>점수</small><b>${U.fmtNum(o.score)}</b></div><div><small>스테이지</small><b>${o.wave}${o.wave <= 15 ? '<i>/ 15</i>' : ''}</b></div></div>` +
+      '<div class="ledger">' + rows.map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('') + '</div>';
+    $('go-shards').innerHTML = `<b>+${o.shards | 0}</b>영혼 파편<small>보유 ${U.fmtNum(G.Save.data.shards)}</small>`;
     $('btn-continue').classList.toggle('hidden', !o.canContinue);
     $('btn-retry').classList.toggle('hidden', o.coop && !o.host);
     $('btn-retry').textContent = o.coop ? '같은 사람들과 다시 하기' : '다시 도전';
     $('btn-go-lobby').classList.toggle('hidden', !(o.coop && o.host));
     $('btn-go-menu').textContent = o.coop ? '방 나가기' : '메인 메뉴';
-    $('go-note').textContent = o.coop && !o.host ? '방장이 다시 시작하면 바로 이어서 함께합니다' : '';
+    $('go-note').textContent = o.coop && !o.host ? '방장이 다시 시작하면 바로 이어집니다' : '';
     UI.clearTags();
     UI.show('gameover');
     UI.setPlaying(false);
@@ -864,8 +893,8 @@
     $('forge-list').innerHTML = UP.forge.map((f) => {
       const l = UP.forgeLevel(f.id), max = l >= f.max, cost = UP.forgeCost(f);
       return `<div class="forge-item"><div class="fi-icon">${G.Icons.svg(f.icon)}</div><div class="fi-body"><div class="fi-name">${f.name}</div>
-        <div class="fi-desc">${f.desc} · 단계마다</div><div class="fi-pips">${'<i class="on"></i>'.repeat(l)}${'<i></i>'.repeat(f.max - l)}</div></div>
-        <button data-id="${f.id}" ${max || d.shards < cost ? 'disabled' : ''}>${max ? '완료' : cost}</button></div>`;
+        <div class="fi-desc">${f.desc}</div><div class="fi-pips">${'<i class="on"></i>'.repeat(l)}${'<i></i>'.repeat(f.max - l)}</div></div>
+        <button data-id="${f.id}"${max ? ' class="max"' : ''} ${max || d.shards < cost ? 'disabled' : ''}>${max ? '최대' : cost}</button></div>`;
     }).join('');
     $('forge-list').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       if (UP.buyForge(b.dataset.id)) { G.Audio.play('chest'); UI.renderForge(); UI.refreshMenu(); }

@@ -508,7 +508,7 @@
           G.Enemies.later(AL.stone.fly, () => goldBurst(h, x, z, R, AL.stone.gold, AL.stone.dmg * s.meteorMult * s.dmgMult));
         } },
     ],
-    ult: { name: '현자의 솥', icon: 'cauldron', desc: '조준한 곳에 거대한 솥을 끓임: 6초 동안 0.35초마다 10m 안의 적에게 물약을 쏘아 올림(산성: 피해 26과 맹독 2중첩 · 화염: 2m 폭발 34와 불태움 · 서리: 피해 22와 1초 빙결, 차례로). 끝나면 솥이 끓어 넘쳐 6m 안의 적에게 피해 110과 맹독 3중첩' },
+    ult: { name: '현자의 솥', icon: 'cauldron', desc: '조준한 곳에 거대한 솥을 끓임: 6초 동안 0.35초마다 10m 안의 적에게 물약을 쏘아 올림(산성: 피해 26과 맹독 2중첩 / 화염: 2m 폭발 34와 불태움 / 서리: 피해 22와 1초 빙결, 차례로). 끝나면 솥이 끓어 넘쳐 6m 안의 적에게 피해 110과 맹독 3중첩' },
     // ('황금 연성': the stone comes back sooner)
     cdK: (h, i) => (i === 3 ? 1 - 0.3 * cv(h, 'alGold') : 1),
     // (host) the poison ticks twice a second on whatever this alchemist poisoned
@@ -1243,7 +1243,7 @@
           shootArrow(h, a.x || 0, a.z || 0, ang, U.clamp(a.ch || 0, 0, 1), asc, 1, false);
         } },
       { name: '사자자리', icon: 'leo', kind: 'place', cd: 9, range: L0.range, ring: () => L0.r,
-        desc: `별의 사자가 정한 자리로 뛰어올라 덮침: ${L0.r}m 안의 적에게 피해 ${L0.dmg} · ${L0.stun}초 기절. 1등성: 사자가 곁에서 가장 붐비는 무리로 한 번 더 뛰어 덮침(피해 ${Math.round(L0.againK * 100)}%)`,
+        desc: `별의 사자가 정한 자리로 뛰어올라 덮침: ${L0.r}m 안의 적에게 피해 ${L0.dmg}, ${L0.stun}초 기절. 1등성: 사자가 곁에서 가장 붐비는 무리로 한 번 더 뛰어 덮침(피해 ${Math.round(L0.againK * 100)}%)`,
         up: '사자자리 대기시간 <b>-15%</b>, 기절 <b>+0.5초</b>',
         use(h, a) {
           if (h.drive === 'input') a.ch = a.asc ? 1 : 0;
@@ -1271,7 +1271,7 @@
           swanFly(h, (a.x || 0) - Math.cos(ang) * d, (a.z || 0) - Math.sin(ang) * d, a.x || 0, a.z || 0, asc, 1, false);
         } },
     ],
-    ult: { name: '북두칠성', icon: 'dipper', desc: `정한 자리에 북두칠성을 내림: 손잡이 끝(내 쪽)부터 국자까지 일곱 별이 차례로 떨어져 곁의 적에게 피해 ${D0.handle}(국자의 네 별은 ${D0.bowl}), 마지막에 국자가 쏟아지며 ${D0.pourR}m 안의 적에게 피해 ${D0.pour} · ${D0.stun}초 기절` },
+    ult: { name: '북두칠성', icon: 'dipper', desc: `정한 자리에 북두칠성을 내림: 손잡이 끝(내 쪽)부터 국자까지 일곱 별이 차례로 떨어져 곁의 적에게 피해 ${D0.handle}(국자의 네 별은 ${D0.bowl}), 마지막에 국자가 쏟아지며 ${D0.pourR}m 안의 적에게 피해 ${D0.pour}, ${D0.stun}초 기절` },
     ultStart(h) {
       const D = ST.dipper, s = h.stats, p = ultSpot(h, D.R, D.min), x = R1(p.x), z = R1(p.z);
       const ang = R2(U.dist(h.x, h.z, x, z) > 0.5 ? Math.atan2(z - h.z, x - h.x) : normA(h.facing));

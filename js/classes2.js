@@ -877,32 +877,32 @@
   def({
     id: 'druid', tier: 3, name: '드루이드', role: '변신하는 순간마다 싸움을 뒤집는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
     trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유하며, 곰일 때는 받는 피해가 25% 줄고 방어력이 5 오르며 발톱으로 싸웁니다. 모습을 바꾸는 순간이 곧 기술입니다: 곰이 될 때는 조준한 곳으로 뛰어들어 내려찍고(기절), 사람이 될 때는 뒤로 물러나며 떠난 자리를 덩굴로 묶고 동료와 함께 회복합니다.' },
-    basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 · 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
+    basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 / 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
     bear: { name: '곰 발톱', icon: 'claw', desc: '앞쪽을 넓게 할퀴어 밀쳐 내는 곰의 발톱', melee: { r: 3.3, arc: 2.2 }, knock: 7, sfx: 'swingHeavy', dmgK: 2.3, color: 0xe8c890 },
     basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
     // which form a card works for, shown on the card: the bolt-only cards are the person's alone;
     // everything else works for both (the three below do something different for the bear, so say so)
     cardForm: (d) => d.form || (DR_PERSON_ONLY.includes(d.id) ? { t: '사람만', k: 'one' } : { t: '사람·곰 모두', k: 'both' }),
     cardAlt: {
-      multishot: { desc: (l, h) => `한 번에 쏘는 탄 <b>+1</b> (지금 ${h ? h.stats.projCount : 2}발) · 곰: 발톱이 더 넓고 세짐` },
-      enlarge: { desc: '탄 크기 <b>+25%</b>, 피해 <b>+6%</b> · 곰: 발톱이 조금 길어짐' },
-      echo: { desc: '<b>30%</b> 확률로 한 번 더 발사 · 곰: 한 번 더 할큄' },
+      multishot: { desc: (l, h) => `한 번에 쏘는 탄 <b>+1</b> (지금 ${h ? h.stats.projCount : 2}발) / 곰: 발톱이 더 넓고 세짐` },
+      enlarge: { desc: '탄 크기 <b>+25%</b>, 피해 <b>+6%</b> / 곰: 발톱이 조금 길어짐' },
+      echo: { desc: '<b>30%</b> 확률로 한 번 더 발사 / 곰: 한 번 더 할큄' },
     },
     stats(s) { s.maxHp = 115; s.armor += 1; s.dmg = 11; s.fireRate = 3.6; s.projSpeed = 30; s.projLife = 0.7; s.projCount = 2; s.projSize = 0.9; },
     skills: [
       { name: '가시 덩굴', icon: 'thorn', kind: 'aim', cd: 7, range: 14,
         line: (ch, s, h) => (h && h.form === 1 ? { len: 7, w: 2.8 } : { len: 14, w: 2.4 * (0.85 + 0.15 * s.lanceWidth) }),
-        desc: '사람: 조준한 쪽 14m에 가시 덩굴이 솟아 적을 1.8초 묶고 피해 · 곰(할퀴기 돌진): 조준한 쪽으로 7m 돌진하며 할퀴어 피해와 3초 출혈',
+        desc: '사람: 조준한 쪽 14m에 가시 덩굴이 솟아 적을 1.8초 묶고 피해 / 곰(할퀴기 돌진): 조준한 쪽으로 7m 돌진하며 할퀴어 피해와 3초 출혈',
         up: '덩굴·돌진 피해 <b>+45%</b>, 크기 <b>+20%</b>',
         view: (h) => (h.form === 1 ? DR_BEAR_S1 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearRush(h, a); else vineLine(h, a); } },
       { name: '변신', icon: 'shift', kind: 'self', cd: 4,
-        desc: '사람일 때: 조준한 쪽으로 최대 6m 뛰어올라 곰이 되어 내려찍음(4m 피해, 0.8초 기절) · 곰일 때: 조준 반대쪽으로 5m 물러나 사람이 되고, 떠난 자리에 덩굴(4m 1.2초 속박과 피해), 자신과 그 자리 6m 안의 동료 체력 8% 회복',
+        desc: '사람일 때: 조준한 쪽으로 최대 6m 뛰어올라 곰이 되어 내려찍음(4m 피해, 0.8초 기절) / 곰일 때: 조준 반대쪽으로 5m 물러나 사람이 되고, 떠난 자리에 덩굴(4m 1.2초 속박과 피해), 자신과 그 자리 6m 안의 동료 체력 8% 회복',
         up: '변신 대기시간 <b>-15%</b>, 기절·속박 <b>+0.5초</b>',
         view: (h) => (h.form === 1 ? DR_TO_PERSON : DR_TO_BEAR),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearLeap(h, a); else bloomBack(h, a); } },
       { name: '치유의 숲', icon: 'grove', kind: 'self', cd: 13,
-        desc: '사람: 발밑에 6초 동안 치유의 숲(반지름 5m): 안의 동료는 초당 체력 6 회복, 적은 느려짐 · 곰(대지 강타): 땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적을 도발',
+        desc: '사람: 발밑에 6초 동안 치유의 숲(반지름 5m): 안의 동료는 초당 체력 6 회복, 적은 느려짐 / 곰(대지 강타): 땅을 내리찍어 5m 안의 적에게 피해와 1초 기절, 8m 안의 적을 도발',
         up: '숲·강타 효과 <b>+40%</b>, 범위 <b>+15%</b>',
         view: (h) => (h.form === 1 ? DR_BEAR_S3 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearQuake(h, a); else grove(h, a); } },
@@ -1498,7 +1498,7 @@
     const h = ownerOf(key);
     if (h && h.drive === 'input') {
       h.cd.s1 = 0;
-      if (h === G.Player) { G.UI.toast('받아넘김 · 발도 준비됨', 'gold', 1.4); G.Render.shake(0.25); G.Game.hitstop(0.06); }
+      if (h === G.Player) { G.UI.toast('받아넘김: 발도 준비 완료', 'gold', 1.4); G.Render.shake(0.25); G.Game.hitstop(0.06); }
     }
   };
   V.bmTriple = (pts, key) => {
@@ -1566,7 +1566,7 @@
   }
   def({
     id: 'bard', tier: 2, name: '음유시인', role: '노래로 모두를 북돋는 지원가', emblem: 'lute', css: '#f59ad2', energy: 0xff9ad8, ultDur: 7,
-    trait: { name: '공명', desc: '지금 부르는 노래가 10m 안의 모든 동료(자신 포함)에게 닿습니다. 전진의 노래: 공격 속도 +18% · 치유의 노래: 초당 체력 2 회복 · 바람의 노래: 이동 속도 +15%, 스킬 대기시간 20% 빨리 돎.' },
+    trait: { name: '공명', desc: '지금 부르는 노래가 10m 안의 모든 동료(자신 포함)에게 닿습니다. 전진의 노래: 공격 속도 +18% / 치유의 노래: 초당 체력 2 회복 / 바람의 노래: 이동 속도 +15%, 스킬 대기시간 20% 빨리 돎.' },
     basic: { name: '음표', icon: 'notes', desc: '맞으면 다음 적에게 한 번 튕겨 가는 음표(지금 노래의 색)', spread: 0.1, sfx: 'note' },
     // (the note was 13.5: with a few cards it cleared the fastest of all, 9.7 s, the innate bounce
     // doubling every bolt card)
@@ -1678,7 +1678,7 @@
     UPD('bdBell', '종소리 공명', 'bell', 'epic', 2, (l) => `함께 세울 수 있는 종 <b>${2 + l}개</b>, 종이 <b>${6 + 2 * l}초</b> 동안 울리고 피해 <b>+${50 * l}%</b>`, addStat('bdBell', 1)),
     UPD('bdEncore', '앙코르', 'symphony', 'legendary', 1, () => '노래를 바꾼 뒤 4초 동안 <b>앞의 노래도 함께</b> 울림(두 효과 모두)', addStat('bdEncore', 1)),
   ]);
-  const BD_VIEW =SONGS.map((sg, i) => ({ name: '노래 바꾸기 · 지금 ' + sg.name, desc: '지금: ' + sg.name + '(' + sg.desc + '). 누르면 ' + SONGS[(i + 1) % 3].name + '로 바꿔 부름' }));
+  const BD_VIEW =SONGS.map((sg, i) => ({ name: '노래 바꾸기 (지금 ' + sg.name + ')', desc: '지금: ' + sg.name + '(' + sg.desc + '). 누르면 ' + SONGS[(i + 1) % 3].name + '로 바꿔 부름' }));
   V.bdDiscord = (x, z, a, R) => {
     R = U.clamp(+R || 8, 2, 14);
     const y = hy(x, z) + 1.2;
@@ -1702,7 +1702,7 @@
     // '앙코르': the song it changed from (the one before in the turn) keeps going for 4 s
     const enc = cv(h, 'bdEncore');
     if (h && enc) { h.prevSong = (sg + 2) % 3; h.encoreT = 4; }
-    if (h && h === G.Player) G.UI.toast(s.name + ' · ' + s.desc + (enc ? ' · 앙코르: ' + SONGS[(sg + 2) % 3].name + ' 4초' : ''), 'good', 1.6);
+    if (h && h === G.Player) G.UI.toast(s.name + ': ' + s.desc + (enc ? ' (앙코르: ' + SONGS[(sg + 2) % 3].name + ' 4초)' : ''), 'good', 1.6);
   };
   // the echo bell
   SUM.bell = {

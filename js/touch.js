@@ -103,7 +103,7 @@
     const rot = document.createElement('div');
     rot.id = 'rotate';
     rot.innerHTML = '<div class="rot-box"><div class="rot-phone"><i></i></div><b>가로로 돌려 주세요</b>' +
-      '<p>가로 화면에서 조작 버튼과 시야가 가장 넓어요.</p><button class="btn small" id="btn-rotate-skip">세로로 계속하기</button></div>';
+      '<p>가로 화면에서 조작 버튼과 시야가 가장 넓습니다.</p><button class="btn small" id="btn-rotate-skip">세로로 계속하기</button></div>';
     document.body.appendChild(rot);
     rot.querySelector('#btn-rotate-skip').addEventListener('click', () => document.documentElement.classList.add('portrait-ok'));
     // a run starting (or a room) is the moment to take the whole screen, where the browser allows it
@@ -351,7 +351,7 @@
       if (!want) releaseAll();
       else if (!toldMove) {
         toldMove = true;
-        setTimeout(() => shown && G.UI.toast('왼쪽 엄지로 이동하고, 오른쪽을 끌면 그쪽으로 쏩니다. 스킬 버튼은 누르고 있거나, 끌어서 방향·자리를 정해요', '', 6), 1800);
+        setTimeout(() => shown && G.UI.toast('왼쪽 엄지로 이동하고, 오른쪽을 끌면 그쪽으로 쏩니다. 스킬 버튼은 누르거나 끌어서 방향과 자리를 정합니다', '', 6), 1800);
       }
     }
     if (!want) return;

@@ -24,7 +24,7 @@
   // how each kind of skill is used, for the lobby card: [desktop, phone]
   CL.HOW = {
     charge: ['누르고 모았다가 떼기', '눌러 모으고 끌어서 조준, 떼면 발사'],
-    channel: ['누르고 있는 동안', '누르는 동안 유지 · 끌어서 조준'],
+    channel: ['누르고 있는 동안', '누르는 동안 유지, 끌어서 조준'],
     aim: ['조준한 쪽으로 바로', '끌어서 방향을 정하고 떼기'],
     place: ['커서 자리에 바로', '끌어서 자리를 정하고 떼기'],
     self: ['누르면 바로', '누르면 바로'],
@@ -321,7 +321,7 @@
       G.FX.P.emit(h.x + Math.cos(a) * 1.1, h.y + U.rand(0.3, 2.2), h.z + Math.sin(a) * 1.1, 0, 0.6, 0, 0.35, 0.45, 0.03, 3, 2.5, 1.2, 1, 0, 0);
     });
     G.Audio.play('holyShield');
-    if (h === G.Player) { G.UI.toast('불굴의 성벽 · 3초', 'gold', 1.6); G.Render.shake(0.3); }
+    if (h === G.Player) { G.UI.toast('불굴의 성벽 3초', 'gold', 1.6); G.Render.shake(0.3); }
   };
   // the shield's path: the first enemy down the throw (or in a forgiving cone), then the nearest
   // unhit one each bounce
@@ -2192,7 +2192,7 @@
     if (bits & 2) h.cd.s2 = 0;
     if (bits & 4) h.cd.s3 = 0;
     G.FX.ring(h.x, h.y + 0.3, h.z, 0.5, 2.4, 0.35, 0xb07aff, 2.4);
-    if (h === G.Player) { G.UI.toast(bits === 1 ? '연쇄 암살 · 그림자 걸음 준비됨' : '표식 처치 · 그림자 걸음과 은신 준비됨', 'gold', 1.8); G.Audio.play('chest'); }
+    if (h === G.Player) { G.UI.toast(bits === 1 ? '연쇄 암살: 그림자 걸음 준비 완료' : '표식 처치: 그림자 걸음과 은신 준비 완료', 'gold', 1.8); G.Audio.play('chest'); }
   };
   const ownerOf = (key) => HS.get(String(key));
 
@@ -2330,7 +2330,7 @@
     }
     G.FX.burst(o.x, o.y + 1.2, o.z, { count: 16, color: 0x9ff4ff, intensity: 2.6, spread: 'up', speed: [3, 7], life: [0.2, 0.4], size: [0.35, 0.02] });
     G.Audio.play('empCharge');
-    if (o === G.Player) G.UI.toast('과부하 · ' + Math.round(o.ocT) + '초', 'good', 1.4);
+    if (o === G.Player) G.UI.toast('과부하 ' + Math.round(o.ocT) + '초', 'good', 1.4);
   };
 
   // ---- assassin ----
@@ -2374,7 +2374,7 @@
       if (!o) continue;
       o.hasteT = Math.max(o.hasteT || 0, dur);
       G.FX.burst(o.x, o.y + 1, o.z, { count: 14, color: 0x9ffff0, intensity: 2.2, spread: 'up', speed: [2, 5], life: [0.3, 0.6], size: [0.35, 0.02] });
-      if (o === G.Player) G.UI.toast('가속 · ' + Math.round(dur) + '초', 'good', 1.6);
+      if (o === G.Player) G.UI.toast('가속 ' + Math.round(dur) + '초', 'good', 1.6);
     }
   };
   V.chStop = (d, x, z, key) => {
@@ -3167,7 +3167,7 @@
     G.FX.ring(x, y + 0.3, z, 1, 10, 0.6, col, 2.6);
     G.Audio.play('ult');
     if (mine(key)) { G.UI.banner(c.ult.name, '', 'gold'); G.Render.screenFlash(0.2); G.Render.shake(0.35); }
-    else { const h = ownerOf(key); if (h && h.name) G.UI.toast(h.name + ' · ' + c.ult.name, 'gold', 1.6); }
+    else { const h = ownerOf(key); if (h && h.name) G.UI.toast(h.name + ': ' + c.ult.name, 'gold', 1.6); }
   };
 
   // what the second book of characters (classes2.js) borrows from this one

@@ -19,7 +19,7 @@
   const NEW_ENEMY = {
     2: ['주술사', '세 갈래로 탄을 쏩니다'], 3: ['폭탄병', '붙으면 터집니다. 붉은 원 밖으로'], 4: ['거석병', '팔을 들면 곧 내려찍습니다'],
     6: ['분열체', '죽으면 둘로 갈라집니다'], 7: ['망령 기사', '멀어지면 곁으로 순간이동합니다'], 8: ['도약 거미', '웅크리면 표시된 자리로 뛰어듭니다'],
-    9: ['방패병', '앞에서 쏜 탄은 막힙니다. 옆으로 돌거나 파편 창으로 뚫으세요'], 11: ['저격수', '푸른 조준선이 보이면 옆으로 비키세요'],
+    9: ['방패병', '정면에서 쏜 탄은 막힙니다. 옆이나 뒤를 노리세요'], 11: ['저격수', '푸른 조준선이 보이면 옆으로 비키세요'],
     12: ['치유사', '주변 적을 되살립니다. 먼저 쓰러뜨리세요'],
   };
   // difficulty: k scales enemy and boss health and the damage they deal; rw scales score and soul shards.
@@ -98,7 +98,7 @@
     // a host whose page just moved to the new build: back to the co-op screen to open the room again
     if (G.Net.afterUpdate && !G.Net.pendingCode) {
       G.Net.afterUpdate = false;
-      G.Net.reason = '새 버전으로 바꿨어요. 방을 다시 만들어 주세요';
+      G.Net.reason = '새 버전으로 바뀌었습니다. 방을 다시 만드세요';
       G.UI.show('coop');
     }
   };
@@ -170,7 +170,7 @@
   Gm.start = function (mode = 'solo') {
     // a co-op run needs at least two in the room, people or AI teammates (a host left alone goes back to the lobby)
     if (mode === 'host' && G.Net.roster.length < Gm.COOP_MIN) {
-      G.UI.toast('같이 하기는 2명부터 시작할 수 있어요 · AI 동료를 넣어도 돼요', 'warn', 4);
+      G.UI.toast('2명부터 시작할 수 있습니다. AI 동료를 넣어도 됩니다', 'warn', 4);
       if (Gm.state !== 'lobby') Gm.backToLobby();
       return;
     }
@@ -216,8 +216,8 @@
     const c = G.Player.cls;
     if (G.Save.data.runs <= 3 || c.id !== 'shard') {
       const s1 = c.skills[0], how = G.Classes.HOW[s1.kind][G.Touch.on ? 1 : 0];
-      const tips = [c.name + ' · ' + c.trait.name + ': ' + c.trait.desc, (G.Touch.on ? '1번 ' : '우클릭 ') + s1.name + ': ' + how,
-        G.Touch.on ? '질주하는 동안은 맞지 않습니다' : 'Space나 Shift로 질주. 질주하는 동안은 맞지 않습니다'];
+      const tips = ['특성 ' + c.trait.name + ': ' + c.trait.desc, (G.Touch.on ? '1번 ' : '우클릭 ') + s1.name + ': ' + how,
+        G.Touch.on ? '질주하는 동안은 맞지 않습니다' : '질주(Space, Shift)하는 동안은 맞지 않습니다'];
       tips.forEach((tx, i) => setTimeout(() => Gm.state === 'playing' && G.UI.toast(tx, '', 5), (G.Touch.on ? 7000 : 2400) + i * 1300));
     }
   };
@@ -373,7 +373,7 @@
   Gm.onHeroDeath = function (h) {
     if (Gm.mode === 'solo') { enterDying(); return; }
     if (!G.Heroes.anyAlive()) { G.Net.setPhase('over'); enterDying(); return; }
-    G.Net.vis('toast', (h.name || '동료') + '님이 쓰러졌어요 · 이 스테이지를 깨면 다시 일어나요', 'warn');
+    G.Net.vis('toast', (h.name || '동료') + '님이 쓰러졌습니다. 이 스테이지를 깨면 다시 일어납니다', 'warn');
   };
   function victory() {
     G.Audio.play('victory');
@@ -386,7 +386,7 @@
   Gm.netPlayerLeft = function (key) {
     const h = G.Heroes.get(key);
     if (!h || h === G.Player) return;
-    if (Gm.inRun()) G.Net.vis('toast', (h.name || '동료') + '님이 나갔어요', 'warn');
+    if (Gm.inRun()) G.Net.vis('toast', (h.name || '동료') + '님이 나갔습니다', 'warn');
     G.Heroes.remove(h);
   };
   Gm.netEnded = function (msg) {
@@ -474,11 +474,11 @@
       h.maxHp = Math.max(1, n(a[1], 100, 1, 1e6));
       const before = h.ult;
       h.ult = n(a[3], 0, 0, 100);
-      if (h === G.Player && before < 100 && h.ult >= 100) { G.UI.toast(h.cls.ult.name + ' 준비됨 · R', 'gold'); G.Audio.play('chest'); }
+      if (h === G.Player && before < 100 && h.ult >= 100) { G.UI.toast(h.cls.ult.name + ' 준비 완료', 'gold'); G.Audio.play('chest'); }
       h.ultT = n(a[4], 0, 0, 20);
       if (rv !== h.rv) {
         // by the altar after a cleared stage, or right where they fell (the cleric's hymn)
-        if (h === G.Player && alive) { h.revive(0.5, here); G.UI.toast('다시 일어났어요', 'good'); }
+        if (h === G.Player && alive) { h.revive(0.5, here); G.UI.toast('다시 일어났습니다', 'good'); }
         h.rv = rv;
       }
       if (alive !== h.alive) {
@@ -505,7 +505,7 @@
     for (const h of G.Heroes.list) if (!h.alive && Gm.mode === 'host' && Gm.state === 'playing') h.revive(0.5);
     const title = '스테이지 ' + n;
     if (isBoss) G.Net.vis('banner', title, n > FINAL_WAVE ? '각성한 보스가 내려옵니다' : '보스가 내려옵니다', 'boss');
-    else if (NEW_ENEMY[n]) G.Net.vis('banner', title, '새 적 · ' + NEW_ENEMY[n][0] + ' — ' + NEW_ENEMY[n][1], '');
+    else if (NEW_ENEMY[n]) G.Net.vis('banner', title, NEW_ENEMY[n][0] + ' 등장. ' + NEW_ENEMY[n][1], '');
     else G.Net.vis('banner', title, '적 ' + budget + '마리', '');
     G.Audio.music(isBoss ? 'boss' : 'combat');
     if (Gm.mode === 'host') G.Net.vis('sfx', 'portal');
@@ -582,7 +582,7 @@
     waveT = n === FINAL_WAVE && !Gm.endless ? 3.5 : 8;
     const bonus = Math.round(250 * n * D().rw);
     Gm.score += bonus;
-    G.Net.vis('banner', '스테이지 ' + n + ' 클리어', '+' + U.fmtNum(bonus) + '점 · 가운데 제단에 서면 체력이 찹니다', 'gold');
+    G.Net.vis('banner', '스테이지 ' + n + ' 클리어', '+' + U.fmtNum(bonus) + '점', 'gold');
     G.Net.vis('sfx', 'waveClear');
     G.Audio.music('calm');
     G.Pickups.collectAll();
@@ -594,16 +594,17 @@
     if (Gm.mode === 'host' && Gm.state === 'playing') {
       const fallen = G.Heroes.list.filter((h) => !h.alive);
       for (const h of fallen) h.revive(0.5);
-      if (fallen.length) G.Net.vis('toast', fallen.map((h) => h.name || '동료').join(', ') + '님이 다시 일어났어요', 'good');
+      if (fallen.length) G.Net.vis('toast', fallen.map((h) => h.name || '동료').join(', ') + '님이 다시 일어났습니다', 'good');
     }
   }
   function remaining() { return Math.max(0, budget - spawned) + G.Enemies.count(); }
   // where the stage is: 'intro', 'spawn', 'clear', 'inter' (cleared: heal at the altar), 'done'
   Gm.waveState = () => ws;
-  Gm.waveLabel = () => (isBoss ? '보스 · ' : '') + '스테이지 ' + Gm.wave + (Gm.endless ? '' : ' / ' + FINAL_WAVE);
+  // (a boss stage shows in the label's colour, and in the boss's own bar beneath)
+  Gm.waveLabel = () => '스테이지 ' + Gm.wave + (Gm.endless ? '' : ' / ' + FINAL_WAVE);
   Gm.waveSub = function () {
     if (ws === 'intro') return '곧 시작합니다';
-    if (ws === 'inter') return Math.max(0, Math.ceil(waveT)) + '초 뒤 다음 스테이지 · 제단에서 회복';
+    if (ws === 'inter') return Math.max(0, Math.ceil(waveT)) + '초 뒤 다음 스테이지 (가운데 제단에서 회복)';
     if (ws === 'done') return '';
     const left = Gm.mode === 'client' ? netRemain : remaining();
     return '남은 적 ' + left;

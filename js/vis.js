@@ -68,7 +68,7 @@
     if (mine(key)) { G.UI.banner('파편 폭풍', '', 'gold'); G.Render.screenFlash(0.2); G.Render.shake(0.4); }
     else {
       const h = G.Heroes.get(key);
-      if (h && h.name) G.UI.toast(h.name + ' · 파편 폭풍', 'gold', 1.6);
+      if (h && h.name) G.UI.toast(h.name + ': 파편 폭풍', 'gold', 1.6);
     }
   };
   V.ring = (x, z, r0, r1, life, color) => G.FX.ring(x, hy(x, z) + 0.2, z, r0, r1, life, color, 2.2);

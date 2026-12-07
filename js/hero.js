@@ -355,7 +355,7 @@
       if (!this.auth || this.ultT > 0) return;
       const before = this.ult;
       this.ult = Math.min(100, this.ult + n);
-      if (before < 100 && this.ult >= 100 && this === G.Player) { G.UI.toast(this.cls.ult.name + ' 준비됨 · R', 'gold'); G.Audio.play('chest'); }
+      if (before < 100 && this.ult >= 100 && this === G.Player) { G.UI.toast(this.cls.ult.name + ' 준비 완료', 'gold'); G.Audio.play('chest'); }
     }
     takeDamage(amount, sx, sz) {
       if (!this.auth || !this.alive || this.invuln > 0 || this.dashT > 0 || this.leap || (this.ultT > 0 && this.stats.avatar) || G.Classes.immune(this)) return false;

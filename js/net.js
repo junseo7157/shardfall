@@ -67,7 +67,7 @@
         G.Events.emit('net');
       }).catch(() => {
         N.status = 'unavailable';
-        N.offNote = '같이 하기 연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.';
+        N.offNote = '같이 하기 연결 도구를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.';
         G.Events.emit('net');
       });
     }
@@ -112,7 +112,7 @@
     // host back to the co-op screen
     const latest = tries ? '' : await latestBuild();
     if (latest && BUILD && latest !== BUILD) {
-      N.reason = '새 버전이 나와서 새 버전으로 다시 여는 중이에요...';
+      N.reason = '새 버전으로 다시 여는 중...';
       G.Events.emit('net');
       setTimeout(() => location.replace(location.pathname + '?v=' + latest + (role === 'guest' ? '#' + code : '&co=1')), 700);
       return false;
@@ -133,14 +133,14 @@
       if (why === 'taken' && role === 'host' && tries < 3) return enterRoom(randomCode(), 'host', tries + 1);
       N.status = 'ready';
       N.code = '';
-      N.reason = why === 'not_permitted' ? '이 화면에서는 같이 하기를 쓸 수 없어요 (로그인과 공유 초대가 필요해요)'
-        : why === 'network' ? '연결 서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요'
-          : why === 'unsupported' ? '이 브라우저는 같이 하기(WebRTC)를 지원하지 않아요. 크롬이나 엣지, 사파리 최신 버전으로 열어 주세요'
-            : '방에 들어가지 못했어요. 잠시 뒤 다시 시도해 주세요';
+      N.reason = why === 'not_permitted' ? '여기서는 같이 하기를 쓸 수 없습니다 (로그인과 공유 초대 필요)'
+        : why === 'network' ? '연결 서버에 닿지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요'
+          : why === 'unsupported' ? '이 브라우저는 같이 하기(WebRTC)를 지원하지 않습니다. 최신 크롬, 엣지, 사파리로 여세요'
+            : '방에 들어가지 못했습니다. 잠시 뒤 다시 시도하세요';
       G.Events.emit('net');
       return false;
     }
-    const onErr = (e) => { if (e && (e.code === 'revoked' || e.code === 'not_granted')) { N.reason = '연결이 끊겼어요'; N.leaveRoom(); } };
+    const onErr = (e) => { if (e && (e.code === 'revoked' || e.code === 'not_granted')) { N.reason = '연결이 끊겼습니다'; N.leaveRoom(); } };
     N.unsubs = [N.nr.onPeers(onPeers, onErr), N.nr.onConnection((c) => { N.connected = c; G.Events.emit('net'); }, onErr)];
     N.status = 'inroom';
     N.joinAt = performance.now();
@@ -171,7 +171,7 @@
     else if (N.role === 'guest') {
       const hp = N.peers.find((p) => valid(p) && p.presence.rl === 'h');
       if (hp) { if (!N.hostSeen) N.hostSeenAt = performance.now(); N.hostPeer = hp.peer; N.hostSeen = true; }
-      else if (N.hostSeen) { N.hostSeen = false; G.Game.netEnded('방장이 방을 나갔어요'); }
+      else if (N.hostSeen) { N.hostSeen = false; G.Game.netEnded('방장이 방을 나갔습니다'); }
     }
     G.Events.emit('net');
   }
@@ -289,13 +289,13 @@
     if (N.role !== 'guest') return '';
     if (!N.hostSeen) {
       if (N.oddHost) return '방장과 게임 버전이 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요';
-      return performance.now() - (N.joinAt || 0) > 7000 ? '방을 찾지 못했어요. 코드가 맞는지, 방장이 방을 열어 두었는지 확인하고, 그래도 안 되면 둘 다 새로고침해 주세요' : '방장을 찾는 중...';
+      return performance.now() - (N.joinAt || 0) > 7000 ? '방을 찾지 못했습니다. 코드가 맞는지, 방장이 방을 열어 두었는지 확인하고, 안 되면 둘 다 새로고침하세요' : '방장을 찾는 중...';
     }
     if (N.me && !N.roster.includes(N.me)) {
-      if (N.phase === 'play') return '게임이 진행 중이에요. 이번 판이 끝나면 들어갈 수 있어요';
+      if (N.phase === 'play') return '게임이 진행 중입니다. 이번 판이 끝나면 들어갈 수 있습니다';
       // the host's roster takes a moment to list a newcomer (longer through the relay: about 0.4 s
       // each way, so it gets 8 s before the room is called full)
-      return performance.now() - (N.hostSeenAt || 0) < 8000 ? '방에 들어가는 중...' : '방이 가득 찼어요 (최대 4명)';
+      return performance.now() - (N.hostSeenAt || 0) < 8000 ? '방에 들어가는 중...' : '방이 가득 찼습니다 (최대 4명)';
     }
     return '';
   };
