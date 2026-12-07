@@ -6,16 +6,32 @@
 <title>SHARDFALL · 파편의 아레나</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=23">
+<!-- (asked for as print-only so it can't hold up the first paint; the page turns it on, and the text
+     takes the fonts on when they arrive) -->
+<link id="font-css" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css?v=b97131a2">
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
   }
 }
 </script>
+<!-- the 3D engine and every part of it the game uses, all fetched at once from the start (they used
+     to come in three rounds, each found only once the one before had arrived) -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/Pass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/CopyShader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/OutputShader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -299,6 +315,8 @@
 <div id="error-box"></div>
 
 <script type="module">
+const fontCss = document.getElementById('font-css');
+if (fontCss) fontCss.media = 'all';
 const setStatus = (t) => { const el = document.getElementById('loading-text'); if (el) el.textContent = t; };
 const setProgress = (p) => { const el = document.getElementById('loading-fill'); if (el) el.style.width = Math.round(p * 100) + '%'; };
 const showError = (msg) => {
@@ -316,12 +334,26 @@ const loadScript = (src) => new Promise((res, rej) => {
   s.onload = res; s.onerror = () => rej(new Error('스크립트를 받지 못함: ' + src));
   document.head.appendChild(s);
 });
-const BUILD = ['localhost', '127.0.0.1'].includes(location.hostname) ? String(Date.now()) : '60';
+const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
+const BUILD = DEV ? String(Date.now()) : '61';
 window.SF_BUILD = BUILD;
+// Each game file carries its own version, from its content (tools/stamp.py writes it before
+// publishing): after an update a returning player's browser downloads only the files that changed
+// and keeps the rest. On this machine every load takes them fresh.
+const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"35c733f7","vis":"2ad5765a","icons":"f3d67a81","upgrades":"97243398","hero":"21a3d966","classes":"a0b674c1","classes2":"84838661","classes3":"d2fc82b1","projectiles":"3efbee84","enemies":"e207fc25","bosses":"e186148d","pickups":"a6685726","net":"328c76ce","ai":"dada58d0","ui":"c21521a7","touch":"f957bcfa","game":"54ed6d81"};
+const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
+const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
+// They all start downloading now, alongside the 3D engine (they used to come one at a time, each
+// waiting for the one before); they still run in order, once the engine is in.
+for (const f of files) {
+  const l = document.createElement('link');
+  l.rel = 'preload'; l.as = 'script'; l.href = src(f);
+  document.head.appendChild(l);
+}
 // The friend link (GitHub Pages) may hand out a page the browser kept from an older build, and two
-// builds can't share a room. Read the live page first and move to the newest build if this isn't it
-// (the ?v= of a page that already moved stops it from moving twice).
-if (/\.github\.io$/.test(location.hostname)) {
+// builds can't share a room. The live page is read meanwhile, and an older one moves to the newest
+// build before any game code runs (the ?v= of a page that already moved stops it from moving twice).
+const current = /\.github\.io$/.test(location.hostname) ? (async () => {
   try {
     const live = await (await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' })).text();
     const m = /String\(Date\.now\(\)\) : '(\d+)'/.exec(live);
@@ -331,12 +363,11 @@ if (/\.github\.io$/.test(location.hostname)) {
       await new Promise(() => {});
     }
   } catch (e) { /* offline or blocked: carry on with this one */ }
-}
+})() : null;
 try {
   setStatus('3D 엔진 받는 중'); setProgress(0.05);
-  const THREE = await import('three');
-  setProgress(0.2);
-  const [ec, rp, ub, sp, op, bgu] = await Promise.all([
+  const [THREE, ec, rp, ub, sp, op, bgu] = await Promise.all([
+    import('three'),
     import('three/addons/postprocessing/EffectComposer.js'),
     import('three/addons/postprocessing/RenderPass.js'),
     import('three/addons/postprocessing/UnrealBloomPass.js'),
@@ -344,16 +375,23 @@ try {
     import('three/addons/postprocessing/OutputPass.js'),
     import('three/addons/utils/BufferGeometryUtils.js'),
   ]);
+  await current;
   window.THREE = THREE;
   window.TA = {
     EffectComposer: ec.EffectComposer, RenderPass: rp.RenderPass, UnrealBloomPass: ub.UnrealBloomPass,
     ShaderPass: sp.ShaderPass, OutputPass: op.OutputPass, mergeGeometries: bgu.mergeGeometries,
   };
-  const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
+  setStatus('게임 데이터 받는 중'); setProgress(0.3);
+  // one after another (each from what is already downloaded), and a file that didn't come through
+  // (a phone network's hiccup) is asked for again, twice, before giving up
   for (let i = 0; i < files.length; i++) {
-    setStatus('게임 데이터 받는 중 · ' + files[i]);
-    await loadScript('js/' + files[i] + '.js?v=' + BUILD);
-    setProgress(0.25 + 0.6 * (i + 1) / files.length);
+    for (let k = 0; ; k++) {
+      try { await loadScript(src(files[i]) + (k ? '&r=' + k : '')); break; } catch (err) {
+        if (k >= 2) throw err;
+        await new Promise((r) => setTimeout(r, 500 * (k + 1)));
+      }
+    }
+    setProgress(0.3 + 0.55 * (i + 1) / files.length);
   }
   setStatus('섬을 만드는 중');
   await new Promise((r) => setTimeout(r, 30));

@@ -10,16 +10,20 @@
 // ============================================================
 (() => {
   const G = window.G, U = G.U;
-  // (sf41: the astrologer's constellations with their events, and bosses that grow harder with more
-  // players; an older copy can't show them)
-  const PROTO = 'sf41', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  // (sf42: peer-to-peer links send only what changed, and the AI teammates' cards apart; an older
+  // copy can't read them)
+  const PROTO = 'sf42', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  // The host's event log holds what its presence can carry: the platform's 4 KB presence takes 44. A
+  // peer-to-peer link sends each event once whatever the log's length, so there it holds 256 (room
+  // for a link that falls a few messages behind to catch up on every one).
+  const EV_MAX_P2P = 256;
   // positions travel as 12 bits: ±81.9 m in 4 cm steps, enough for the widest (4-player) island
   const POS_O = 81.9, POS_K = 25;
   const enc = new TextEncoder();
   const N = (G.Net = {
     mode: 'solo', status: 'off', room: null, nr: null, code: '', role: null, me: null, hostPeer: null,
     roster: [], phase: 'none', peers: [], name: '', color: 0, reason: '', connected: true,
-    seq: 0, evBuf: [], teleId: 0, teles: new Map(), lastSeq: -1, snaps: [], offs: [], off: 0, curB: null,
+    seq: 0, evBuf: [], teleId: 0, teles: new Map(), lastSeq: -1, snaps: [], offs: [], off: 0, curB: null, gap: 50, lag: 110, lagWant: 110, pollAt: 0,
     runId: 0, seenRun: -1, sendT: 0, mock: false, unsubs: [],
     diff: 'normal', hostDiff: 'normal',
   });
@@ -323,10 +327,17 @@
     N.seq++;
     e.unshift(N.seq);
     e.crit = !!critical;
+    e.at = performance.now();
     N.evBuf.push(e);
-    if (N.evBuf.length > EV_MAX) {
-      const i = N.evBuf.findIndex((q) => !q.crit);
-      N.evBuf.splice(i >= 0 ? i : 0, 1);
+    if (N.evBuf.length > (N.p2p ? EV_MAX_P2P : EV_MAX)) {
+      // Peer to peer each event goes to each link once, the oldest makes room. The platform's
+      // presence carries the log whole, so there the effects go first and what matters stays (attack
+      // warnings, boss patterns, banners), but for 2 s at most: those used to pile up until the log
+      // held nothing else, and from then on every new effect was dropped the moment it came (a boss
+      // fight's boulders filled it within a minute, and the other players lost most hits and blasts)
+      let i = 0;
+      if (!N.p2p && performance.now() - N.evBuf[0].at < 2000) { const j = N.evBuf.findIndex((q) => !q.crit); if (j >= 0) i = j; }
+      N.evBuf.splice(i, 1);
     }
   }
   N.vis = function (name, ...args) {
@@ -425,13 +436,22 @@
     return out;
   }
   function buildWorld() {
-    const w = { ht: Math.round(performance.now()), ph: N.phase, rs: N.roster.slice(), rid: N.runId, df: N.diff };
+    const w = { ph: N.phase, rs: N.roster.slice(), rid: N.runId, df: N.diff };
+    // (the host's clock, for drawing a run in step; a lobby that doesn't change then sends nothing)
+    if (N.phase !== 'lobby') w.ht = Math.round(performance.now());
     // characters are settled in the lobby and stay fixed for the run
     w.cl = N.phase === 'lobby' ? assignClasses() : N.roster.map((k) => N.classOf(k));
-    // the AI teammates: who they are, and (in a run) their heroes as a player's presence would carry them
+    // the AI teammates: who they are, and (in a run) their heroes as a player's presence would carry
+    // them; their cards apart (ap), as they seldom change
     if (N.ai.length) w.an = N.ai.map((a) => [a.key, a.name, a.color, a.forge]);
     if (N.phase === 'lobby' || N.mode !== 'host') return w;
-    if (N.ai.length) w.ai = N.ai.map((a) => { const h = G.Heroes.get(a.key); return h ? [a.key, h.netState(), h.picks, h.netPr | 0] : null; }).filter(Boolean);
+    if (N.ai.length) {
+      w.ai = []; w.ap = [];
+      for (const a of N.ai) {
+        const h = G.Heroes.get(a.key);
+        if (h) { w.ai.push([a.key, h.netState()]); w.ap.push([a.key, h.picks, h.netPr | 0]); }
+      }
+    }
     Object.assign(w, G.Game.netInfo());
     w.h = N.roster.map((k) => {
       const h = G.Heroes.get(k);
@@ -456,15 +476,25 @@
     if (N.role === 'host') {
       const w = buildWorld();
       o.w = w;
-      let n = bytes(o);
-      // keep under the platform's 4 KiB presence limit: drop cosmetic events first, then everything old
-      while (n > BYTE_CAP && w.ev && w.ev.length) {
-        let i = w.ev.findIndex((e) => e[1] === 'v' && !CRIT.has(e[2]));
-        if (i < 0) i = 0;
-        w.ev.splice(i, 1);
-        n = bytes(o);
+      // keep under the platform's 4 KiB presence limit: drop cosmetic events first, then everything
+      // old. (Peer to peer there is no limit, and each event goes once: guests get every effect.)
+      if (!N.p2p) {
+        let n = bytes(o);
+        if (n > BYTE_CAP && w.ev && w.ev.length) {
+          // (each event's share counted once, rather than the whole presence measured again after
+          // every event taken out; then measured exactly)
+          const sz = w.ev.map((e) => enc.encode(JSON.stringify(e)).length + 1);
+          while (n > BYTE_CAP && w.ev.length) {
+            let i = w.ev.findIndex((e) => e[1] === 'v' && !CRIT.has(e[2]));
+            if (i < 0) i = 0;
+            w.ev.splice(i, 1);
+            n -= sz.splice(i, 1)[0];
+          }
+          n = bytes(o);
+          while (n > BYTE_CAP && w.ev.length) { w.ev.shift(); n = bytes(o); }
+        }
+        if (n > BYTE_CAP) { w.o = ''; w.c = []; }
       }
-      if (n > BYTE_CAP) { w.o = ''; w.c = []; }
     }
     N.nr.presence(o).catch((e) => { if (e && e.code === 'invalid_argument') console.warn('presence too large', e.message); });
   }
@@ -472,8 +502,10 @@
   // ---------------- per frame ----------------
   N.update = function (dt) {
     if (!N.nr) return;
+    // the host's world 20 times a second, a guest's hero 30, on average whatever the frame rate (it
+    // used to wait for the frame after: the host's ran at 15 on a 60 Hz screen)
     N.sendT -= dt;
-    if (N.sendT <= 0) { N.sendT = N.role === 'host' ? 0.05 : 0.033; publish(); }
+    if (N.sendT <= 0) { N.sendT = Math.max(0.008, N.sendT + (N.role === 'host' ? 0.05 : 0.033)); publish(); }
     readPeers();
     if (N.role === 'guest') readHost();
   };
@@ -492,6 +524,10 @@
     }
   }
   function readHost() {
+    // (a look right after this page stalled, building the arena or on a slow frame, finds the world
+    // late through no fault of the link: it doesn't count toward how unevenly the link delivers)
+    const now = performance.now(), stalled = now - N.pollAt > 100;
+    N.pollAt = now;
     const peers = N.nr.peers();
     const hp = peers.find((p) => p.peer === N.hostPeer && valid(p)) || peers.find((p) => valid(p) && p.presence.rl === 'h');
     if (!hp) return;
@@ -502,14 +538,18 @@
     // the host's AI teammates
     N.aiInfo = new Map((Array.isArray(w.an) ? w.an : []).filter(Array.isArray).slice(0, 3).map((q) => [String(q[0]).slice(0, 8),
       { name: U.clean(q[1], 8) || 'AI', color: U.clamp(U.num(q[2], 0) | 0, 0, 3), forge: String(q[3] || '').replace(/[^0-9]/g, '').slice(0, 11) }]));
-    if (Array.isArray(w.ai)) {
-      for (const q of w.ai.slice(0, 3)) {
-        if (!Array.isArray(q)) continue;
-        const h = G.Heroes.get(String(q[0]));
-        if (!h || h === G.Player || !N.aiInfo.has(h.key)) continue;
-        if (Array.isArray(q[1])) h.applyNet(q[1].map((v) => cleanVal(v)));
-        if (typeof q[2] === 'string') h.syncPicks(q[2].slice(0, 120));
-        h.netPr = U.num(q[3], 0, 0, 999) | 0;
+    const aiHero = (q) => {
+      if (!Array.isArray(q)) return null;
+      const h = G.Heroes.get(String(q[0]));
+      return h && h !== G.Player && N.aiInfo.has(h.key) ? h : null;
+    };
+    if (Array.isArray(w.ai)) for (const q of w.ai.slice(0, 3)) { const h = aiHero(q); if (h && Array.isArray(q[1])) h.applyNet(q[1].map((v) => cleanVal(v))); }
+    if (Array.isArray(w.ap)) {
+      for (const q of w.ap.slice(0, 3)) {
+        const h = aiHero(q);
+        if (!h) continue;
+        if (typeof q[1] === 'string') h.syncPicks(q[1].slice(0, 120));
+        h.netPr = U.num(q[2], 0, 0, 999) | 0;
       }
     }
     // the host's word on who plays which character; if someone beat me to mine, take what I was given
@@ -535,10 +575,20 @@
       G.Events.emit('net');
     }
     if (ph === 'lobby' || N.mode !== 'client') return;
-    const now = performance.now(), ht = U.num(w.ht, 0);
-    N.offs.push(ht - now);
-    if (N.offs.length > 24) N.offs.shift();
-    N.off = Math.max(...N.offs);
+    const ht = U.num(w.ht, 0);
+    if (!stalled || !N.offs.length) {
+      N.offs.push(ht - now);
+      if (N.offs.length > 24) N.offs.shift();
+      // how far behind the host to draw: one snapshot's gap plus how unevenly they come in (a relay
+      // across the world runs late now and then), so the next one is nearly always in by then. A
+      // steady link stays near 0.1 s; it was 0.11 s for everyone, and a jittery one kept stalling
+      const prev = N.snaps.length ? N.snaps[N.snaps.length - 1].ht : 0;
+      if (prev && ht > prev) N.gap = U.lerp(N.gap, Math.min(250, ht - prev), 0.1);
+      let hi = -Infinity, lo = Infinity;
+      for (const o of N.offs) { if (o > hi) hi = o; if (o < lo) lo = o; }
+      N.off = hi;
+      N.lagWant = U.clamp(N.gap + (hi - lo) + 25, 90, 300);
+    }
     N.snaps.push({ ht, w, ents: unpackEnemies(w.e), map: null });
     if (N.snaps.length > 24) N.snaps.shift();
     processEvents(w.ev);
@@ -550,7 +600,9 @@
   N.clientWorld = function (dt, t) {
     const snaps = N.snaps;
     if (!snaps.length) return;
-    const rt = performance.now() + N.off - 110;
+    // (up quickly but smoothly, the world drawn a little slower for a moment; down slowly)
+    N.lag += U.clamp(N.lagWant - N.lag, -dt * 30, dt * 200);
+    const rt = performance.now() + N.off - N.lag;
     let a = snaps[snaps.length - 1], b = a;
     if (rt <= snaps[0].ht) a = b = snaps[0];
     else for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].ht <= rt) { a = snaps[i - 1]; b = snaps[i]; break; }
@@ -579,11 +631,90 @@
     G.Game.applyNetInfo(b.w, fresh);
   };
 
+  // ---------------- what a link still has to hear (peer-to-peer) ----------------
+  // A data channel delivers every message, in order, so after the first (the whole presence) each
+  // one carries only what changed since the last on that link: the keys whose value changed (the
+  // host's world `w` one level further down) and, of the host's event log, only the events that link
+  // hasn't had. Measured on a 4-player run (2026-12-07): the world went from 3.4 KB a message (the
+  // 44 events of the log were each sent about 30 times) to 1.05 KB, every event once and in order.
+  // A link that can't keep up skips a message and catches up with the next, which brings everything
+  // since the last one it got. (The platform's presence and the mock still send it whole.)
+  const KEY = /^[a-z0-9]{1,4}$/i, EV_KEEP = 2 * EV_MAX_P2P;
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const jsonC = new WeakMap();
+  const jsonOf = (o, k) => {
+    let m = jsonC.get(o);
+    if (!m) jsonC.set(o, (m = new Map()));
+    let j = m.get(k);
+    if (j === undefined) m.set(k, (j = JSON.stringify(o[k])));
+    return j;
+  };
+  const lastSeq = (ev) => { let s = -1; if (Array.isArray(ev)) for (const e of ev) if (Array.isArray(e) && +e[0] > s) s = +e[0]; return s; };
+  // the message that brings link L (sender id → what it has: { top, w: key → JSON, ev: last event })
+  // up to presence p; '' for a guest's own, to the host
+  function packFor(L, id, p) {
+    let b = L.get(id);
+    if (!b) {
+      b = { top: new Map(), w: null, ev: -1 };
+      L.set(id, b);
+      for (const k in p) if (k !== 'w') b.top.set(k, jsonOf(p, k));
+      if (isObj(p.w)) { b.w = new Map(); for (const k in p.w) if (k !== 'ev') b.w.set(k, jsonOf(p.w, k)); b.ev = lastSeq(p.w.ev); }
+      return id ? { t: 'p', id, p } : { t: 'p', p };
+    }
+    const m = id ? { t: 'd', id } : { t: 'd' };
+    for (const k in p) {
+      if (k === 'w') continue;
+      const j = jsonOf(p, k);
+      if (b.top.get(k) !== j) { (m.s || (m.s = {}))[k] = p[k]; b.top.set(k, j); }
+    }
+    for (const k of [...b.top.keys()]) if (!(k in p)) { (m.x || (m.x = [])).push(k); b.top.delete(k); }
+    const w = isObj(p.w) ? p.w : null;
+    if (w) {
+      if (!b.w) b.w = new Map();
+      for (const k in w) {
+        if (k === 'ev') continue;
+        const j = jsonOf(w, k);
+        if (b.w.get(k) !== j) { (m.w || (m.w = {}))[k] = w[k]; b.w.set(k, j); }
+      }
+      for (const k of [...b.w.keys()]) if (!(k in w)) { (m.wx || (m.wx = [])).push(k); b.w.delete(k); }
+      if (Array.isArray(w.ev)) {
+        const fresh = w.ev.filter((e) => Array.isArray(e) && +e[0] > b.ev);
+        if (fresh.length) { m.e = fresh; b.ev = lastSeq(fresh); }
+      }
+    } else if (b.w) { (m.x || (m.x = [])).push('w'); b.w = null; }
+    return m;
+  }
+  const emptyMsg = (m) => m.t === 'd' && !m.s && !m.x && !m.w && !m.wx && !m.e;
+  // the receiving side: a sender's presence as last heard (cur) brought up to date by message m. cur
+  // itself when nothing changed (so nothing downstream redoes work), null when m can't be used (a
+  // change to something never heard whole). The world keeps its identity while it doesn't change.
+  function applyMsg(cur, m) {
+    if (m.t === 'p') return isObj(m.p) ? m.p : null;
+    if (m.t !== 'd' || !cur) return null;
+    if (emptyMsg(m)) return cur;
+    const p = { ...cur };
+    if (Array.isArray(m.x)) for (const k of m.x) if (typeof k === 'string' && KEY.test(k)) delete p[k];
+    if (isObj(m.s)) for (const k of Object.keys(m.s)) if (KEY.test(k)) p[k] = m.s[k];
+    if (isObj(m.w) || Array.isArray(m.wx) || Array.isArray(m.e)) {
+      const old = isObj(p.w) ? p.w : {}, w = { ...old };
+      if (Array.isArray(m.wx)) for (const k of m.wx) if (typeof k === 'string' && KEY.test(k)) delete w[k];
+      if (isObj(m.w)) for (const k of Object.keys(m.w)) if (KEY.test(k)) w[k] = m.w[k];
+      // a message brings only the events this side hasn't had, but the game reads the presence once
+      // a frame, maybe after two messages: so the latest ones stay in the log, as in the sender's own
+      // (whose log starts over with each run; the game skips those it has already played)
+      const keep = Array.isArray(old.ev) && w.rid === old.rid ? old.ev : [];
+      w.ev = Array.isArray(m.e) && m.e.length ? keep.concat(m.e).slice(-EV_KEEP) : keep;
+      p.w = w;
+    }
+    return p;
+  }
+  N._link = { packFor, applyMsg, emptyMsg }; // (tests)
+
   // ---------------- any other website: peer-to-peer WebRTC through PeerJS ----------------
   // The host's tab IS the room: it registers an id made from the room code on the free PeerJS
   // broker (which also lends a TURN relay for strict networks), guests dial that id, and the host
-  // passes every presence on to everyone else. Each message is a whole presence, so a skipped
-  // one costs nothing, just like the platform's presence.
+  // passes every presence on to everyone else. A link's first message is a whole presence, the rest
+  // only what changed (packFor above).
   const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
   // How two players find a way to each other. STUN tells each one its public address, enough between
   // most home networks. Where a network won't allow a direct link (strict NATs: mobile data, school,
@@ -622,22 +753,37 @@
       const r = { me: '', mine: {}, remote: new Map(), conns: new Map(), listeners: new Set(), connFns: new Set(), peer: null,
         dirty: true, frozen: null, delivered: null, timer: null, last: 0, closed: false, online: false, redialT: null, pendingLost: null };
       const setOnline = (v) => { if (r.online === v) return; r.online = v; for (const fn of r.connFns) fn(v); };
+      // (a player who can't keep up skips frames instead of falling seconds behind)
+      const canSend = (c) => c.open && (c.bufferSize || 0) <= 4 && !(c.dataChannel && c.dataChannel.bufferedAmount > 262144);
       const sendTo = (c, m) => {
-        // a player who can't keep up skips frames instead of falling seconds behind
-        if (!c.open || (c.bufferSize || 0) > 4 || (c.dataChannel && c.dataChannel.bufferedAmount > 262144)) return;
+        if (!canSend(c)) return;
         try { c.send(m); } catch (e) { /* closing */ }
       };
       const fanOut = (m, except) => { for (const [id, c] of r.conns) if (id !== except) sendTo(c, m); };
-      r.flush = () => {
+      // presence p of sender id on link c: whole the first time, then only what changed (packFor); a
+      // link that can't take it now gets it all with the next one. Nothing when nothing changed,
+      // unless `beat` (once a second, so a quiet player isn't taken for gone)
+      const links = new WeakMap();
+      const linkOf = (c) => { let L = links.get(c); if (!L) links.set(c, (L = new Map())); return L; };
+      const sendP = (c, id, p, beat) => {
+        if (!p || !canSend(c)) return;
+        const m = packFor(linkOf(c), id, p);
+        if (!beat && emptyMsg(m)) return;
+        try { c.send(m); } catch (e) { /* closing */ }
+      };
+      r.flush = (beat) => {
         clearTimeout(r.timer);
         r.timer = null;
         r.last = performance.now();
         if (r.closed) return;
-        if (hub) fanOut({ t: 'p', id: r.me, p: r.mine });
-        else { const c = r.conns.get(hubId); if (c) sendTo(c, { t: 'p', p: r.mine }); }
+        if (hub) {
+          for (const [id, c] of r.conns) {
+            sendP(c, r.me, r.mine, beat);
+            if (beat) for (const [pid, v] of r.remote) if (pid !== id) sendP(c, pid, v.presence, true);
+          }
+        } else { const c = r.conns.get(hubId); if (c) sendP(c, '', r.mine, beat); }
       };
-      const queue = () => { if (!r.timer && !r.closed) r.timer = setTimeout(r.flush, Math.max(0, 33 - (performance.now() - r.last))); };
-      const isObj = (p) => !!p && typeof p === 'object' && !Array.isArray(p);
+      const queue = () => { if (!r.timer && !r.closed) r.timer = setTimeout(() => r.flush(false), Math.max(0, 33 - (performance.now() - r.last))); };
       const remember = (id, p) => { r.remote.set(id, { presence: Object.freeze(p), at: Date.now() }); r.dirty = true; };
       const forget = (id) => { if (r.remote.delete(id)) r.dirty = true; };
       r.snapshot = () => {
@@ -656,20 +802,27 @@
           if (r.conns.get(c.peer) !== c) return;
           r.conns.delete(c.peer);
           forget(c.peer);
+          for (const cc of r.conns.values()) linkOf(cc).delete(c.peer);
           fanOut({ t: 'bye', id: c.peer });
         };
         c.on('open', () => {
           if (r.closed || r.conns.size >= MAX_LINKS) { try { c.close(); } catch (e) { /* ignore */ } return; }
           r.conns.set(c.peer, c);
-          // a newcomer hears everyone already here
-          sendTo(c, { t: 'p', id: r.me, p: r.mine });
-          for (const [id, v] of r.remote) if (id !== c.peer) sendTo(c, { t: 'p', id, p: v.presence });
+          // a newcomer hears everyone already here (whole: the first on this link)
+          sendP(c, r.me, r.mine, true);
+          for (const [id, v] of r.remote) if (id !== c.peer) sendP(c, id, v.presence, true);
         });
         c.on('data', (m) => {
-          if (!m || m.t !== 'p' || !isObj(m.p) || r.conns.get(c.peer) !== c) return;
-          if (JSON.stringify(m.p).length > MAX_GUEST_MSG) return;
-          remember(c.peer, m.p);
-          fanOut({ t: 'p', id: c.peer, p: m.p }, c.peer);
+          if (!m || r.conns.get(c.peer) !== c) return;
+          // (this guest got a change to someone it never heard whole: that one goes whole next time)
+          if (m.t === 'rs') { if (typeof m.id === 'string') linkOf(c).delete(m.id); return; }
+          if ((m.t !== 'p' && m.t !== 'd') || JSON.stringify(m).length > MAX_GUEST_MSG) return;
+          const prev = r.remote.get(c.peer), p = applyMsg(prev && prev.presence, m);
+          if (!p) { if (m.t === 'd') sendTo(c, { t: 'rs' }); return; }
+          if (prev && p === prev.presence) { prev.at = Date.now(); return; }
+          if (Object.keys(p).length > 24) return;
+          remember(c.peer, p);
+          for (const [id, cc] of r.conns) if (id !== c.peer) sendP(cc, c.peer, p);
         });
         c.on('close', drop);
         c.on('error', drop);
@@ -701,12 +854,18 @@
           if (r.pendingLost === lost) r.pendingLost = null;
           r.conns.set(hubId, c);
           setOnline(true);
-          sendTo(c, { t: 'p', p: r.mine });
+          sendP(c, '', r.mine, true);
         });
         c.on('data', (m) => {
-          if (!m || typeof m.id !== 'string' || !m.id || m.id.length > 64 || m.id === r.me) return;
-          if (m.t === 'p' && isObj(m.p)) remember(m.id, m.p);
-          else if (m.t === 'bye') forget(m.id);
+          if (!m) return;
+          if (m.t === 'rs') { linkOf(c).delete(''); return; }
+          if (typeof m.id !== 'string' || !m.id || m.id.length > 64 || m.id === r.me) return;
+          if (m.t === 'p' || m.t === 'd') {
+            const prev = r.remote.get(m.id), p = applyMsg(prev && prev.presence, m);
+            if (!p) { if (m.t === 'd') sendTo(c, { t: 'rs', id: m.id }); return; }
+            if (prev && p === prev.presence) prev.at = Date.now();
+            else remember(m.id, p);
+          } else if (m.t === 'bye') forget(m.id);
         });
         c.on('close', lost);
         c.on('error', lost);
@@ -779,8 +938,8 @@
         if (snap !== r.delivered) { r.delivered = snap; for (const fn of r.listeners) fn({ peers: snap, joined: [], left: [], updated: [] }); }
       }
     }, 33);
-    // a heartbeat, so a player whose tab is in the background doesn't look gone
-    setInterval(() => { for (const r of live) r.flush(); }, 1000);
+    // a heartbeat, so a player whose tab is in the background (or who isn't moving) doesn't look gone
+    setInterval(() => { for (const r of live) r.flush(true); }, 1000);
     addEventListener('pagehide', () => { for (const r of [...live]) r.shut(); });
     return { join: (name, o) => open(name, !!(o && o.hub)) };
   }
