@@ -12,6 +12,25 @@
 //   head   skills used when they pay (a crowd, a boss, a hurt friend, a hit about to land), a dash
 //          to get out of the way, the ultimate kept for a good moment, cards picked by taste
 // AI.PROFILES set how quick, steady and clever it is; the room's difficulty picks one.
+// A person, not a machine (2026-12-08, "다 피하고 다 맞추면 너무 강해 … 최소한의 움직임으로 거의 다
+// 피하잖아, 인간적인 느낌이 나게"): it sees through a person's eyes, thinks with a person's head and
+// moves a person's hands, each with a person's limits, and has a temper of its own:
+//   eyes   what it looks at is seen sooner than what is off to the side; a reaction time is drawn
+//          for each thing (long-tailed, as people's are), slower with more going on at once; it can
+//          follow only a few volleys of shots at a time (span: a fan or a burst is one thing to
+//          watch); it reads a warning's size and moment a little wrong (est), and its target where it
+//          was a moment ago (lat)
+//   head   it leaves room past an edge (room, more for an attack it hasn't seen before or one that
+//          just hurt it), picks loosely among ways that look about as good (temp), sticks to a
+//          dodge once chosen (commit) and waits a beat after it before stepping back in; it keeps a
+//          key down a moment rather than tapping every think; it gets tense under fire (quicker,
+//          shakier, wider dodges, a narrower view) and dull when nothing happens for a while; it
+//          learns each attack's look as it sees it again (learn)
+//   hand   the cursor follows a moving mark a little behind (pursuit) and is thrown at a new one,
+//          landing a little off (mostly past it: flick) before it is brought back; the hand shakes
+//          (tremor) and drifts (aim)
+//   temper each bot its own: a side it likes to step to, more or less caution and nerve, a strafing
+//          beat, a flicky or a smooth hand, an early or a late dash
 // ============================================================
 (() => {
   const G = window.G, U = G.U, CL = G.Classes, HS = G.Heroes, C = G.Combat;
@@ -36,12 +55,27 @@
   // lapse   how often (per second) its attention wanders for a moment
   // pick    card sense
   // keep    how carefully it keeps its distance from monsters
+  // and the person in it:
+  // span    how many volleys of shots it can keep an eye on at once
+  // est     how wrong it reads a warning (its size, a share; its moment, a share of how long it showed)
+  // room    the room it leaves past an edge it has seen (m, each danger somewhere in the range)
+  // commit  how long (s) it keeps to a dodge it has chosen
+  // hold    how long (s, the middle of it) the keys it has chosen stay down unless that way turns bad
+  // lat     how late its eyes are on a moving target (s); pursuit: how fast the hand catches up (1/s)
+  // flick   how far off a quick throw of the cursor lands, as a share of the throw
+  // tremor  the hand's shake (radians)
+  // temp    how loosely it picks between ways that look about as good (in cost units)
+  // learn   how much seeing the same kind of attack again helps
   AI.PROFILES = {
     // (seeShot: shots are always in plain sight, so far fewer slip past than warnings do)
-    easy: { name: '초보', react: [0.42, 0.65], see: 0.58, seeShot: 0.82, aim: 0.2, turn: 7, tol: 0.26, lead: 0.15, think: [0.2, 0.32], skill: 0.35, ult: 0.35, dash: 0.3, lapse: 0.1, pick: 0.35, keep: 0.55 },
-    normal: { name: '숙련', react: [0.28, 0.42], see: 0.82, seeShot: 0.94, aim: 0.11, turn: 11, tol: 0.16, lead: 0.55, think: [0.13, 0.22], skill: 0.65, ult: 0.7, dash: 0.62, lapse: 0.05, pick: 0.65, keep: 0.78 },
-    hard: { name: '고수', react: [0.2, 0.3], see: 0.92, seeShot: 0.98, aim: 0.06, turn: 16, tol: 0.1, lead: 0.8, think: [0.09, 0.15], skill: 0.85, ult: 0.88, dash: 0.84, lapse: 0.025, pick: 0.85, keep: 0.9 },
-    hell: { name: '달인', react: [0.15, 0.22], see: 0.97, seeShot: 0.995, aim: 0.035, turn: 22, tol: 0.07, lead: 0.95, think: [0.07, 0.11], skill: 0.95, ult: 0.95, dash: 0.93, lapse: 0.012, pick: 0.95, keep: 0.97 },
+    easy: { name: '초보', react: [0.42, 0.65], see: 0.58, seeShot: 0.82, aim: 0.2, turn: 7, tol: 0.26, lead: 0.15, think: [0.2, 0.32], skill: 0.35, ult: 0.35, dash: 0.3, lapse: 0.1, pick: 0.35, keep: 0.55,
+      span: 3, est: 0.2, room: [0.6, 1.3], commit: 0.44, hold: 0.62, lat: 0.15, pursuit: 6.2, flick: 0.2, tremor: 0.02, temp: 0.62, learn: 0.45 },
+    normal: { name: '숙련', react: [0.28, 0.42], see: 0.82, seeShot: 0.94, aim: 0.11, turn: 11, tol: 0.16, lead: 0.5, think: [0.13, 0.22], skill: 0.65, ult: 0.7, dash: 0.62, lapse: 0.05, pick: 0.65, keep: 0.78,
+      span: 4, est: 0.14, room: [0.45, 1.05], commit: 0.38, hold: 0.52, lat: 0.12, pursuit: 9, flick: 0.13, tremor: 0.014, temp: 0.46, learn: 0.55 },
+    hard: { name: '고수', react: [0.2, 0.3], see: 0.92, seeShot: 0.98, aim: 0.065, turn: 16, tol: 0.1, lead: 0.75, think: [0.09, 0.15], skill: 0.85, ult: 0.88, dash: 0.84, lapse: 0.025, pick: 0.85, keep: 0.9,
+      span: 5, est: 0.1, room: [0.35, 0.85], commit: 0.32, hold: 0.45, lat: 0.1, pursuit: 10.5, flick: 0.09, tremor: 0.01, temp: 0.34, learn: 0.65 },
+    hell: { name: '달인', react: [0.15, 0.22], see: 0.97, seeShot: 0.99, aim: 0.042, turn: 22, tol: 0.07, lead: 0.88, think: [0.07, 0.11], skill: 0.95, ult: 0.95, dash: 0.9, lapse: 0.012, pick: 0.95, keep: 0.97,
+      span: 6, est: 0.075, room: [0.3, 0.7], commit: 0.28, hold: 0.4, lat: 0.085, pursuit: 13, flick: 0.07, tremor: 0.008, temp: 0.26, learn: 0.75 },
   };
   AI.profile = (diff) => AI.PROFILES[diff] || AI.PROFILES.normal;
   // its basic attack's pace against a person's with the same character (hero.js rateK): it never
@@ -60,7 +94,7 @@
     alchemist: { r: 14, min: 3, ring: 6 }, astral: { r: 18, min: 5, ring: 5 },
     berserker: { dir: true, len: 8.5, arc: 1.4 }, gunslinger: { dir: true, len: 14, arc: 0.6 },
     guardian: { self: 7.5 }, cleric: { self: 10 }, chrono: { self: 12 }, druid: { self: 9 }, bard: { self: 9 },
-    volt: { self: 12 }, bloodmage: { self: 10 }, talisman: { self: 13 },
+    volt: { self: 12 }, bloodmage: { self: 10 }, talisman: { self: 13 }, puppet: { self: 13 },
   };
 
   // ---------------- what is dangerous, and when ----------------
@@ -97,7 +131,8 @@
   AI.clearMemory = () => { TELES.length = 0; };
 
   // the dangers on the field this moment. Each: k (shape), its geometry, from/to (when it hurts),
-  // born (when it showed: a bot reacts after that), id, w8 (how bad)
+  // born (when it showed: a bot reacts after that), id, w8 (how bad), fk (what kind of attack it is,
+  // as a person would know it again: its shape and size, a boss's pattern by name)
   function hazards(now) {
     const out = [];
     for (let i = TELES.length - 1; i >= 0; i--) {
@@ -107,30 +142,31 @@
       const after = r.s === 'circle' ? 0.12 : r.s === 'rect' ? r.run || 0.6 : 0.1;
       if (r.dead || now > r.t1 + after) { if (r.dead || now > r.t1 + 4) TELES.splice(i, 1); continue; }
       const big = r.s === 'circle' ? r.r >= 4 : r.s === 'rect' ? r.l >= 12 : r.l >= 8;
-      out.push({ k: r.s, x: r.x, z: r.z, r: r.r, a: r.a, l: r.l, w: r.w, q: r.q, from: r.s === 'fan' ? r.t0 + 0.2 : r.t1 - 0.1, to: r.t1 + after, born: r.t0, id: r.id, w8: r.s === 'fan' ? 26 : 30, big });
+      const fk = r.run ? 'charge' : r.s + (r.s === 'circle' ? Math.round(r.r) : Math.round(r.l / 4));
+      out.push({ k: r.s, x: r.x, z: r.z, r: r.r, a: r.a, l: r.l, w: r.w, q: r.q, from: r.s === 'fan' ? r.t0 + 0.2 : r.t1 - 0.1, to: r.t1 + after, born: r.t0, id: r.id, w8: r.s === 'fan' ? 26 : 30, big, fk });
     }
     // thrown rocks: where each lands
     for (const b of G.Proj.boulders) {
       const left = b.dur - b.t;
-      out.push({ k: 'circle', x: b.tx, z: b.tz, r: b.r, from: now + left - 0.12, to: now + left + 0.12, born: now - b.t, id: idOf(b), w8: 30, big: true });
+      out.push({ k: 'circle', x: b.tx, z: b.tz, r: b.r, from: now + left - 0.12, to: now + left + 0.12, born: now - b.t, id: idOf(b), w8: 30, big: true, fk: 'boulder' });
     }
     // the bosses' patterns (all of them big and bright: harder to miss than a monster's warning)
     const pat0 = out.length;
     for (const inst of G.Patterns.list) {
-      const p = inst.p, born = now - inst.t, id = idOf(inst);
+      const p = inst.p, born = now - inst.t, id = idOf(inst), n0 = out.length;
       if (inst.kind === 'zone') out.push({ k: 'circle', x: p.x, z: p.z, r: p.r + 0.3, from: now + p.dl - inst.t - 0.1, to: now + p.dl - inst.t + 0.12, born, id, w8: 32 });
       else if (inst.kind === 'cross') {
-        for (let k = 0; k < p.n; k++) out.push({ k: 'rect', x: p.x, z: p.z, a: p.a + (k / p.n) * TAU, l: p.len, w: p.w * 2 + 0.4, from: now + p.dl - inst.t - 0.1, to: now + p.dl - inst.t + 0.12, born, id: id * 8 + k, w8: 30 });
+        for (let k = 0; k < p.n; k++) out.push({ k: 'rect', x: p.x, z: p.z, a: p.a + (k / p.n) * TAU, l: p.len, w: p.w * 2 + 0.4, from: now + p.dl - inst.t - 0.1, to: now + p.dl - inst.t + 0.12, born, id: -(id * 64 + k + 1), w8: 30 });
         out.push({ k: 'circle', x: p.x, z: p.z, r: 0.8, from: now + p.dl - inst.t - 0.1, to: now + p.dl - inst.t + 0.12, born, id, w8: 30 });
       } else if (inst.kind === 'erupt' && inst.spots) {
-        inst.spots.forEach((s, k) => { if (!s.done) out.push({ k: 'circle', x: s.x, z: s.z, r: p.r + 0.2, from: now + s.dl - inst.t - 0.1, to: now + s.dl - inst.t + 0.12, born, id: id * 64 + k, w8: 28 }); });
+        inst.spots.forEach((s, k) => { if (!s.done) out.push({ k: 'circle', x: s.x, z: s.z, r: p.r + 0.2, from: now + s.dl - inst.t - 0.1, to: now + s.dl - inst.t + 0.12, born, id: -(id * 64 + k + 1), w8: 28 }); });
       } else if (inst.kind === 'firezone') out.push({ k: 'circle', x: p.x, z: p.z, r: p.r + 0.3, from: now - 1, to: now + p.du - inst.t, born, id, w8: 14 });
       else if (inst.kind === 'firepath' && inst.segs) {
         inst.segs.forEach((s, k) => {
           const on = now + s.on - inst.t, off = on + p.du;
           if (off < now) return;
           const ca = Math.cos(s.a), sa = Math.sin(s.a);
-          out.push({ k: 'rect', x: s.x - ca * s.len / 2, z: s.z - sa * s.len / 2, a: s.a, l: s.len, w: p.w * 2 + 0.3, from: on, to: off, born, id: id * 64 + k, w8: 14 });
+          out.push({ k: 'rect', x: s.x - ca * s.len / 2, z: s.z - sa * s.len / 2, a: s.a, l: s.len, w: p.w * 2 + 0.3, from: on, to: off, born, id: -(id * 64 + k + 1), w8: 14 });
         });
       } else if (inst.kind === 'lasers') {
         // (an awakened boss turns its beams back halfway: flip, when)
@@ -142,13 +178,14 @@
           const r0 = rg.on ? rg.r : 1.6, from = now + Math.max(0, rg.dl - inst.t), nx = inst.rings[k + 1];
           // (mx: where it fades; next: the openings of the wall after it)
           out.push({ k: 'ring', x: p.x, z: p.z, r: r0, v: p.v, gaps: rg.g, gw: rg.gw, now: rg.on ? now : from, from, to: from + (p.mx - r0) / p.v, mx: p.mx,
-            next: nx && !nx.done ? nx.g : null, born, id: id * 8 + k, w8: 30 });
+            next: nx && !nx.done ? nx.g : null, born, id: -(id * 64 + k + 1), w8: 30 });
         });
       }
+      for (let j = n0; j < out.length; j++) out[j].fk = 'p' + inst.kind;
     }
     for (let i = pat0; i < out.length; i++) out[i].big = true;
     // the bosses themselves: touching them hurts (a soft cost: fighters that hit have to come close)
-    for (const t of G.Bosses.targets) if (t.alive) out.push({ k: 'circle', x: t.x, z: t.z, r: (t.r || 1.5) + 0.5, from: -1, to: Infinity, born: -99, id: idOf(t), w8: 12, body: true });
+    for (const t of G.Bosses.targets) if (t.alive) out.push({ k: 'circle', x: t.x, z: t.z, r: (t.r || 1.5) + 0.5, from: -1, to: Infinity, born: -99, id: idOf(t), w8: 12, body: true, fk: 'body' });
     return out;
   }
   // is a hero at (x, z) (pad: its size and some margin) caught by hazard z at time T?
@@ -207,10 +244,12 @@
   function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); }
   // a fixed coin for each (bot, thing) pair: whether this bot ever notices that danger, and how late
   const coin = (a, b) => { let x = (a ^ Math.imul(b, 0x9e3779b1)) >>> 0; x ^= x >>> 16; x = Math.imul(x, 0x85ebca6b) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+  // a fixed bell-shaped draw for each (bot, thing) pair (from two coins)
+  const gaussC = (a, b) => Math.sqrt(-2 * Math.log(Math.max(1e-6, coin(a, b)))) * Math.cos(TAU * coin(a + 977, b));
   function meleeReach(h) { const m = CL.basicOf(h).melee, s = h.stats; return m ? m.r * (0.85 + 0.15 * s.projSize) * (1 + (s.reach || 0)) : 0; }
   const shotReach = (h) => h.stats.projSpeed * h.stats.projLife;
   // how far away each character likes to fight (the rest: from its reach)
-  const PREF = { pyro: 5.5, ranger: 14, gunslinger: 8, bard: 7.5, cleric: 8, chrono: 6.5, gravity: 7, astral: 8.5, alchemist: 8.5, talisman: 8.5, bloodmage: 8.5, necro: 9, engineer: 9, shard: 9.5, druid: 8 };
+  const PREF = { pyro: 5.5, ranger: 14, gunslinger: 8, bard: 7.5, cleric: 8, chrono: 6.5, gravity: 7, astral: 8.5, alchemist: 8.5, talisman: 8.5, bloodmage: 8.5, necro: 9, engineer: 9, shard: 9.5, druid: 8, puppet: 7.5 };
   // while its own ultimate lasts, an ultimate that strikes in a band round its caster would want them
   // in that band (none now: the astrologer's eclipse, which swung round it, is gone). Never in a boss
   // fight: nobody walks a caster up to a colossus's knees
@@ -327,6 +366,12 @@
     }
     return best;
   }
+  // the nearest monster or boss in sight (30 m)
+  function nearestOf(h, W) {
+    let best = null, bd = 900;
+    for (const e of W.all) { const d2 = U.dist2(h.x, h.z, e.x, e.z); if (d2 < bd) { bd = d2; best = e; } }
+    return best;
+  }
   function allyCenter(h, W) {
     let n = 0, x = 0, z = 0;
     for (const o of W.heroes) if (o !== h) { n++; x += o.x; z += o.z; }
@@ -340,28 +385,178 @@
       p, seed: (Math.random() * 1e9) | 0,
       // its temper: how close it likes to fight, how much it moves about, how much it sticks to the team
       bold: U.rand(0.3, 0.75), wander: U.rand(0.5, 1), loyal: U.rand(0.55, 1), greed: U.rand(0.3, 0.9),
+      // and the person: a side it likes to step to (and how much), more or less caution and nerve than
+      // its level, its strafing beat (s a side), a flicky or a smooth hand, an early or a late dash
+      pers: { side: (Math.random() < 0.5 ? -1 : 1) * U.rand(0.25, 0.9), caution: U.rand(0.85, 1.25), nerve: U.rand(0.75, 1.3),
+        beat: U.rand(1.1, 2.4), flick: U.rand(0.7, 1.35), dashEarly: U.rand(-0.05, 0.1) },
+      // (its own pace: the middle of its reaction times; each one is drawn round it)
       react: U.rand(p.react[0], p.react[1]),
-      thinkT: 0, dir: STAY, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: U.rand(1, 3), lapseT: 0,
+      thinkT: 0, dir: STAY, holdT: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: U.rand(1, 3), lapseT: 0,
       target: null, goal: null, escape: null, dense: 0,
       cur: { a: h.facing, d: 6 }, aimX: h.x, aimZ: h.z - 6, wob: 0,
-      fire: false, hold: [false, false, false, false], sk: [null, null, null, null], aiming: 0,
-      ultPlan: null, ultWait: 0, dashReq: null, seen: new WeakMap(), stuckT: 0, lx: h.x, lz: h.z, pickT: -1,
-      st: { t: 0, moveT: 0, turns: 0, dashes: 0, dodges: 0, casts: [0, 0, 0, 0], ults: 0, ultIdle: 0, lapses: 0 },
+      hand: { tr: 0, flick: null, lastFlick: -9 }, eye: { t: null, uid: 0, h: [], vx: 0, vz: 0, px: null, pz: null, since: 0, lk: 1 },
+      fire: false, fireGap: 0, hold: [false, false, false, false], sk: [null, null, null, null], aiming: 0,
+      ultPlan: null, ultWait: 0, dashReq: null, vSeen: new WeakMap(), watch: new Set(), stuckT: 0, lx: h.x, lz: h.z, pickT: -1,
+      // what it has made of each danger (per), how often it has seen each kind (fam), when each kind last
+      // got it (burn), the shots it is following (track), the dodge it is in (dodge), how tense it is
+      per: new Map(), hzP: [], fam: new Map(), burn: new Map(), track: new Set(), dodge: null,
+      arousal: 0.2, calmT: 0, hpSeen: h.hp, hurt: 0,
+      st: { t: 0, moveT: 0, turns: 0, dashes: 0, dodges: 0, casts: [0, 0, 0, 0], ults: 0, ultIdle: 0, lapses: 0, missed: 0, flicks: 0, commits: 0, settles: 0, arousal: 0 },
     };
   }
   AI.brainOf = (h) => h.ai || (h.ai = brain(h));
-  // a danger it has noticed by now (if ever): a big one (a boss's) is missed half as often
+
+  // ---------------- the eyes ----------------
+  // How long it takes to see something: its own pace, drawn long-tailed round it (some reactions are
+  // much slower than most, none much quicker), longer off to the side of where it looks, longer with
+  // more to keep an eye on, longer when it has been calm for a while (caught napping), quicker when
+  // keyed up a little and slower again when it is overwhelmed, and quicker for an attack it knows.
+  // ecc: 0 where it looks .. 1 behind it; f: how familiar the kind is (0..1)
+  function rtOf(b, id, ecc, f) {
+    const a = b.arousal, load = b.watch.size + Math.min(6, b.hzP.length);
+    return b.react * Math.exp(0.3 * gaussC(b.seed + 7, id)) * (1 + 0.6 * ecc * ecc) * (1 + 0.06 * Math.log2(1 + load))
+      * (1 - 0.15 * Math.min(1, a / 0.65) + 0.3 * Math.max(0, a - 0.85)) * (b.calmT > 7 ? 1.25 : 1) * (1 - 0.3 * b.p.learn * f);
+  }
+  // how far off where it looks (along the cursor, and round its own feet) something at (x, z) is
+  function eccOf(h, x, z) {
+    const dx = x - h.x, dz = z - h.z;
+    if (dx * dx + dz * dz < 6) return 0;
+    return Math.abs(U.angleDiff(Math.atan2(h.aimZ - h.z, h.aimX - h.x), Math.atan2(dz, dx))) / Math.PI;
+  }
+  // the first look at a danger: whether it is seen at all, when, how wrong its size and moment are read,
+  // and the room it will leave past it
+  function firstLook(h, b, hz, now) {
+    const p = b.p, fk = hz.fk || hz.k, n = b.fam.get(fk) || 0, f = 1 - Math.exp(-n / 3), a = b.arousal;
+    b.fam.set(fk, n + 1);
+    const ecc = hz.big ? eccOf(h, hz.x, hz.z) * 0.5 : eccOf(h, hz.x, hz.z);
+    // (very tense, the edges of its sight go: what is off to the side is missed more)
+    const see = hz.big ? 1 - (1 - p.see) * 0.5 : p.see;
+    const missK = (1 + 1.5 * ecc * ecc + 2 * Math.max(0, a - 0.75)) * (1 - 0.5 * p.learn * f);
+    const miss = coin(b.seed, hz.id) < (1 - see) * missK;
+    if (miss) b.st.missed++;
+    // its reading: the size a touch big (people over-read danger), off by a bell curve; the moment off
+    // by a share of how long the warning shows; the middle a little off
+    const sd = p.est * (1 - 0.45 * p.learn * f) * (1 + 0.6 * Math.max(0, a - 0.6)), show = U.clamp(hz.from - hz.born, 0.3, 2);
+    const burnt = now - (b.burn.get(fk) || -99) < 20 ? 1.2 : 1;
+    // the room: its level's range, its caution, more for a kind it hasn't seen before and less for one it
+    // knows well, more again for one that hurt it lately, more when it is keyed up (a big boss pattern gets
+    // less: there is no room to give)
+    const roomK = hz.k === 'ring' || hz.k === 'laser' ? 0.35 : hz.k === 'fan' ? 0.7 : 1;
+    const room = U.lerp(p.room[0], p.room[1], coin(b.seed + 11, hz.id)) * b.pers.caution * (1 + 0.3 * (1 - f) - 0.3 * p.learn * f) * burnt * (1 + 0.2 * Math.max(0, a - 0.5)) * roomK;
+    return {
+      at: hz.born + rtOf(b, hz.id, ecc, f), miss, fk, seen: now,
+      er: 0.04 + sd * gaussC(b.seed + 13, hz.id), et: sd * 0.5 * show * gaussC(b.seed + 17, hz.id),
+      ox: sd * 0.7 * gaussC(b.seed + 19, hz.id), oz: sd * 0.7 * gaussC(b.seed + 23, hz.id), room,
+      // (it waits a moment after a warning goes off before it trusts the ground again)
+      linger: U.lerp(0.05, 0.3, coin(b.seed + 29, hz.id)) * (1 + 0.5 * a),
+    };
+  }
+  // a danger as this bot has read it
+  function warp(hz, pr) {
+    const q = Object.assign({}, hz), g = 1 + pr.er, m = pr.room;
+    q.from = hz.from + pr.et; q.to = hz.to + pr.linger;
+    switch (hz.k) {
+      case 'circle': q.r = hz.r * g + m; q.x = hz.x + pr.ox; q.z = hz.z + pr.oz; break;
+      case 'rect': {
+        const ca = Math.cos(hz.a), sa = Math.sin(hz.a);
+        q.w = hz.w * g + 2 * m; q.l = hz.l * (1 + pr.er * 0.5) + 2 * m; q.x = hz.x - ca * m + pr.ox; q.z = hz.z - sa * m + pr.oz;
+        break;
+      }
+      case 'fan': q.w = hz.w * g + 2 * m; q.l = hz.l + m; q.q = hz.q * (1 + pr.er * 0.5); break;
+      case 'laser': q.w = hz.w + m; break;
+      // (an opening in a ring wall looks a little narrower than it is: it keeps to the middle of it)
+      case 'ring': q.gw = Math.max(0.08, hz.gw - 0.05 - m * 0.06); break;
+    }
+    return q;
+  }
+  // every think: what it has seen of the dangers on the field (b.hzP)
+  function perceive(h, b, W) {
+    const now = W.now, out = [];
+    for (const hz of W.hz) {
+      // (a boss's own body is plain to see)
+      if (hz.body) { out.push(hz); continue; }
+      let pr = b.per.get(hz.id);
+      if (!pr) { pr = firstLook(h, b, hz, now); b.per.set(hz.id, pr); }
+      if (pr.miss) {
+        // missed: a big one about to land can still catch its eye at the last moment
+        if (!hz.big || hz.from - now > 0.35 || coin(b.seed + 31, hz.id) > 0.5) continue;
+        pr.miss = false; pr.at = now + b.react * 0.8;
+      }
+      if (now < pr.at) continue;
+      pr.seen = now;
+      out.push(warp(hz, pr));
+    }
+    b.hzP = out;
+    if (b.per.size > 300) for (const [k, v] of b.per) if (now - v.seen > 6) b.per.delete(k);
+  }
+  // a danger it has noticed by now (if ever)
   function noticed(b, hz, now) {
     if (hz.born < -50) return true;
-    if (coin(b.seed, hz.id) > (hz.big ? 1 - (1 - b.p.see) * 0.5 : b.p.see)) return false;
-    return now - hz.born >= b.react * (0.7 + 0.6 * coin(b.seed + 7, hz.id));
+    const pr = b.per.get(hz.id);
+    return !!pr && !pr.miss && now >= pr.at;
+  }
+  // Shots are seen as people see them: a volley at a time. Shots fired together from one place (a fan,
+  // a ring, a burst, a moment of a spiral) are one thing to watch, the way a flock is one thing and not
+  // forty birds. (Each shot's volley is settled the first time any bot looks at it.)
+  const VOL = new WeakMap(), VLIST = [];
+  let volN = 0;
+  function volleyOf(s, now) {
+    let v = VOL.get(s);
+    if (v) return v;
+    const age = s.t || 0, t0 = now - age, x0 = s.x - s.vx * age, z0 = s.z - s.vz * age;
+    for (let i = VLIST.length - 1; i >= 0; i--) {
+      const q = VLIST[i];
+      if (now - q.tl > 1) { VLIST.splice(i, 1); continue; }
+      if (Math.abs(t0 - q.tl) < 0.12 && t0 - q.t0 < 0.4 && (x0 - q.x) * (x0 - q.x) + (z0 - q.z) * (z0 - q.z) < 2.25) { v = q; break; }
+    }
+    if (!v) { v = { id: 5e6 + ++volN, t0, tl: t0, x: x0, z: z0 }; VLIST.push(v); }
+    else if (t0 > v.tl) v.tl = t0;
+    VOL.set(s, v);
+    return v;
+  }
+  // It keeps an eye on the few volleys (span) that matter most (the soonest to reach it, what it already
+  // follows kept a little longer); a volley it starts following is seen after a reaction time, all of it
+  // at once. Far fewer shots slip past than warnings do (seeShot): they are in plain sight
+  function attendShots(h, b, W) {
+    const now = W.now, vs = new Map();
+    for (const s of W.shots) {
+      const dx = s.x - h.x, dz = s.z - h.z;
+      if (dx * dx + dz * dz > 225) continue;
+      const rvx = s.vx - (h.vx || 0), rvz = s.vz - (h.vz || 0), rv2 = rvx * rvx + rvz * rvz;
+      if (rv2 < 0.01) continue;
+      const tc = -(dx * rvx + dz * rvz) / rv2;
+      if (tc < 0 || tc > 1.3) continue;
+      const mx = dx + rvx * tc, mz = dz + rvz * tc, miss = Math.sqrt(mx * mx + mz * mz);
+      if (miss > 3.2) continue;
+      const v = volleyOf(s, now), u = tc + 0.18 * miss, g = vs.get(v);
+      if (!g) vs.set(v, { u, shots: [s] });
+      else { g.shots.push(s); if (u < g.u) g.u = u; }
+    }
+    const list = [];
+    for (const [v, g] of vs) list.push([g.u - (b.watch.has(v) ? 0.3 : 0), v, g]);
+    list.sort((x, y) => x[0] - y[0]);
+    // (overwhelmed, it follows fewer)
+    const span = Math.max(1, Math.round(b.p.span * (b.arousal > 0.85 ? 0.8 : 1)));
+    const watch = new Set(), track = new Set();
+    for (let i = 0; i < list.length && watch.size < span; i++) {
+      const v = list[i][1];
+      watch.add(v);
+      if (!b.vSeen.has(v)) b.vSeen.set(v, now);
+      for (const s of list[i][2].shots) track.add(s);
+    }
+    b.watch = watch; b.track = track;
   }
   function noticedShot(b, s, now) {
-    let t = b.seen.get(s);
-    if (t == null) { t = now; b.seen.set(s, t); }
-    const id = idOf(s);
-    if (coin(b.seed, id) > b.p.seeShot) return false;
-    return now - t >= b.react * (0.7 + 0.6 * coin(b.seed + 7, id));
+    const v = VOL.get(s), t = v && b.vSeen.get(v);
+    if (t == null) return false;
+    if (coin(b.seed, idOf(s)) > b.p.seeShot) return false;
+    return now - t >= rtOf(b, v.id, 0.15, 0.6);
+  }
+  // where a shot it follows seems to be going: its way read a little off (a few degrees)
+  function shotVel(b, s) {
+    const e = b.p.est * 0.45 * gaussC(b.seed + 37, idOf(s));
+    const c = Math.cos(e), sn = Math.sin(e);
+    return [s.vx * c - s.vz * sn, s.vx * sn + s.vz * c];
   }
 
   // ---------------- choosing what to shoot ----------------
@@ -422,12 +617,16 @@
 
   // ---------------- feet ----------------
   const TAUS = [0.12, 0.25, 0.4, 0.6, 0.85];
+  // (what it has seen of the dangers, as it read them: b.hzP. HB.body: the part of the cost that was a
+  // boss's body, which a fighter that hits has to stand near and so never dodges from)
+  const HB = { body: 0 };
   function hazardCost(h, b, W, vx, vz) {
     let c = 0;
-    for (const hz of W.hz) {
+    HB.body = 0;
+    for (const hz of b.hzP) {
       const ahead = hz.from - W.now;
-      if (ahead > 1.6 || !noticed(b, hz, W.now)) continue;
-      const w8 = hz.w8;
+      if (ahead > 1.6) continue;
+      const w8 = hz.w8, c0 = c;
       if (ahead > 0.6) {
         // a while off: where this step leads by then
         const tt = Math.min(ahead, 0.9);
@@ -442,6 +641,7 @@
         if (T < hz.from - 0.05 || T > hz.to) continue;
         if (inside(hz, drift(h.x, h.vx, vx, tau), drift(h.z, h.vz, vz, tau), Math.max(T, hz.from), 0.6)) { c += hit ? w8 * 0.25 : w8 * (1.35 - tau); hit = true; }
       }
+      if (hz.body) HB.body += c - c0;
     }
     return c;
   }
@@ -450,17 +650,20 @@
   const drift = (x0, v0, vin, tau) => x0 + vin * tau + ((v0 - vin) * (1 - Math.exp(-13 * tau))) / 13;
   // shots that would hit a hero walking (vx, vz) from here, in the next 0.9 s (a quarter of the way
   // it was already going still in it: the turn takes a moment)
+  // (only the shots it is following, each going the way it reads it, given a little room of its own:
+  // more if shots have been getting it lately)
   function shotCost(h, b, W, vx, vz) {
     let c = 0;
     vx += (h.vx - vx) * 0.25; vz += (h.vz - vz) * 0.25;
-    for (const s of W.shots) {
+    const room = b.p.room[0] * 0.45 * b.pers.caution * (W.now - (b.burn.get('shot') || -99) < 10 ? 1.25 : 1);
+    for (const s of b.track) {
       const dx = s.x - h.x, dz = s.z - h.z;
       if (dx * dx + dz * dz > 225) continue;
-      const rvx = s.vx - vx, rvz = s.vz - vz, rv2 = rvx * rvx + rvz * rvz;
+      const [svx, svz] = shotVel(b, s), rvx = svx - vx, rvz = svz - vz, rv2 = rvx * rvx + rvz * rvz;
       if (rv2 < 0.01) continue;
       const tc = -(dx * rvx + dz * rvz) / rv2;
       if (tc < 0 || tc > 0.9) continue;
-      const mx = dx + rvx * tc, mz = dz + rvz * tc, rr = (s.r || 0.3) + 0.45 + 0.3;
+      const mx = dx + rvx * tc, mz = dz + rvz * tc, rr = (s.r || 0.3) + 0.45 + 0.3 + room;
       if (mx * mx + mz * mz > rr * rr) continue;
       if (!noticedShot(b, s, W.now)) continue;
       c += (7 + (s.dmg || 10) * 0.5) * (1.25 - tc);
@@ -510,9 +713,8 @@
     b.ring = null;
     let best = null;
     b.ringWhy = '';
-    for (const hz of W.hz) {
+    for (const hz of b.hzP) {
       if (hz.k !== 'ring') continue;
-      if (!noticed(b, hz, W.now)) { b.ringWhy += 'u'; continue; }
       const d = U.dist(h.x, h.z, hz.x, hz.z), Rn = hz.r + hz.v * Math.max(0, W.now - hz.now);
       if (Rn > d + 0.7) { b.ringWhy += 'p'; continue; }
       const tHit = (d - Rn) / hz.v + Math.max(0, hz.from - W.now);
@@ -524,7 +726,7 @@
     // a slam still to land on the same spot: the opening is taken outside it (and never so close in
     // that the opening is a sliver: 5.5 m out it is ~4.5 m wide)
     let floor = 5.5;
-    for (const q of W.hz) if (q.k === 'circle' && !q.body && q.r >= 4 && q.to > W.now && U.dist2(q.x, q.z, hz.x, hz.z) < 4) floor = Math.max(floor, q.r + 1.3);
+    for (const q of b.hzP) if (q.k === 'circle' && !q.body && q.r >= 4 && q.to > W.now && U.dist2(q.x, q.z, hz.x, hz.z) < 4) floor = Math.max(floor, q.r + 1.3);
     const reachAt = (rho) => (rho - Rn) / hz.v + delay; // when the wall gets out to that radius
     let pick = null;
     // How it gets there: on foot, or with a dash on the way (when one is ready). safe: already
@@ -560,17 +762,28 @@
     const inSlam = floor > 5.5 && d < floor - 0.4;
     b.ring = { x: pick.x, z: pick.z, t: tHit, ok: pick.ok, viaDash: pick.viaDash, arrive: pick.arrive, w: inSlam ? 2 : pick.ok || pick.viaDash ? 5 + 6 * (1 - Math.min(1, tHit / 2)) : 2.5, hz, R: Rn };
   }
+  // Its feet. Each way is scored as before (dangers as it has read them, monsters, the distance it likes,
+  // its team, walls, the edge, loot, ring walls, beams); then it chooses as a person does:
+  //   - a dodge it has chosen is kept for a moment (commit), so it goes on past the edge instead of
+  //     stepping just out of it, and then it waits a beat to see the hit land before going back in
+  //   - the keys it has down stay down a while (hold, each time drawn round it) unless that way turns
+  //     bad; then, among the ways that look about as good, it picks loosely (temp), the best and the
+  //     nearest to the way it was going the likeliest (people turn; they seldom spin round for nothing);
+  //     when it has to get out of the way, the side it likes looks a little better
   function chooseMove(h, b, W, melee, hp) {
-    const s = h.stats, spd = s.speed * CL.moveK(h), t = b.target, p = b.p;
+    const s = h.stats, spd = s.speed * CL.moveK(h), t = b.target, p = b.p, now = W.now;
     const pref = prefRange(h, b, melee, hp, W), ally = allyCenter(h, W), leash = (h.cls.id === 'cleric' || h.cls.id === 'bard' ? 8 : 12) / Math.max(0.5, b.loyal);
-    const edge = W.R - 3.5, costs = [];
-    const lz = W.laser && noticed(b, W.laser, W.now) ? W.laser : null, lzR = lz ? Math.max(6, (0.78 * spd) / Math.max(0.2, Math.abs(lz.spin))) : 0;
-    let best = STAY, bc = Infinity;
+    const edge = W.R - 3.5, costs = [], dg = [];
+    const lz = b.hzP.find((q) => q.k === 'laser') || null, lzR = lz ? Math.max(6, (0.78 * spd) / Math.max(0.2, Math.abs(lz.spin))) : 0;
+    let dgMin = Infinity;
     for (let k = 0; k < 9; k++) {
       const dx = DIRS[k][0], dz = DIRS[k][1], vx = dx * spd, vz = dz * spd;
       let c = 0;
       if (k < STAY && !G.World.isFree(h.x + dx * 1.3, h.z + dz * 1.3, 0.5)) c += 40;
-      c += hazardCost(h, b, W, vx, vz) + shotCost(h, b, W, vx, vz);
+      const hc = hazardCost(h, b, W, vx, vz), body = HB.body, sc = shotCost(h, b, W, vx, vz);
+      c += hc + sc;
+      dg[k] = hc - body + sc;
+      if (dg[k] < dgMin) dgMin = dg[k];
       // where this step leads in a moment, against where the monsters will have got to by then
       const x1 = drift(h.x, h.vx, vx, LOOK), z1 = drift(h.z, h.vz, vz, LOOK);
       c += crowdCost(h, b, W, x1, z1, melee, hp, LOOK);
@@ -590,15 +803,76 @@
       // beams sweeping round: kept close enough in to walk round with them (further out they sweep
       // faster than a hero walks, and only a dash gets past one). The better the player, the surer
       if (lz) { const D = U.dist(x1, z1, lz.x, lz.z); if (D > lzR) c += (D - lzR) * 0.5 * p.skill; }
-      if (k !== b.dir) c += 0.32;
       if (k === STAY) c += 0.25 * b.wander + (t ? 0.15 : 0);
-      c += Math.random() * 0.3 * (1.15 - p.keep);
       costs.push(c);
-      if (c < bc) { bc = c; best = k; }
     }
-    if (best !== b.dir) b.st.turns++;
-    b.dir = best;
+    // having to get out of the way, the side it likes to step to looks a little better
+    const cur = b.dir, threat = Math.max(dg[cur], dg[STAY]);
+    if (threat > 2) {
+      const fx = Math.cos(h.facing), fz = Math.sin(h.facing);
+      for (let k = 0; k < STAY; k++) costs[k] -= b.pers.side * (fx * DIRS[k][1] - fz * DIRS[k][0]) * 0.6;
+    }
+    let bc = Infinity;
+    for (const c of costs) if (c < bc) bc = c;
+    let pick = -1;
+    const D = b.dodge;
+    if (D) {
+      if (now < D.until) {
+        // the dodge it chose, kept unless that way has turned plainly bad (something new across it).
+        // Once standing still is safe again (as it reads it, room and all) it lets go a little early:
+        // a fighter that hits sooner, to get back to its work
+        if (dg[D.dir] > dgMin + 2.5 || costs[D.dir] > bc + 5) { b.dodge = null; b.holdT = 0; }
+        else if (now > D.t0 + D.len * (melee ? 0.3 : 0.55) && dg[STAY] < 0.5 && dgMin < 0.5) D.until = now;
+        else pick = D.dir;
+      }
+      if (b.dodge && now >= D.until && D.rest == null) D.rest = now + U.rand(0.06, 0.3) * (melee ? 0.5 : 1) * (1 + 0.6 * b.arousal);
+      // out of it: a beat to see it land before stepping back in (unless something else is coming)
+      if (pick < 0 && b.dodge && D.rest != null) {
+        if (now < D.rest && dgMin < 0.5 && dg[STAY] < 0.5 && costs[STAY] <= bc + 1.2) {
+          pick = STAY;
+          if (!D.rested) { D.rested = true; b.st.settles++; }
+        } else { b.dodge = null; b.holdT = 0; }
+      }
+    }
+    // the keys it has down stay down until their moment is up, unless that way has turned bad: danger
+    // across it (as it reads it), or plainly worse than another (a wall, monsters closing in)
+    const T = (0.08 + 0.3 * p.temp) * (1 + 0.4 * b.arousal);
+    if (pick < 0 && now < b.holdT && !(dg[cur] > 1.5 && dg[cur] > dgMin + 1.2) && costs[cur] <= bc + 0.5 + 0.8 * p.temp) pick = cur;
+    if (pick < 0) {
+      // choosing again: one of the ways that look about as good, the nearer the way it was going the
+      // likelier (each way's cost and its turn against a draw of its own: the best most likely, never
+      // one plainly worse). Getting out of something, the turn matters less
+      const tk = threat > 2 ? 0.5 : 1;
+      let bs = Infinity;
+      for (let k = 0; k < 9; k++) {
+        const d = costs[k] - bc;
+        if (d > 3 * T) continue;
+        const s = d + tk * turnCost(cur, k) - T * Math.log(-Math.log(Math.random() || 1e-9));
+        if (s < bs) { bs = s; pick = k; }
+      }
+      // getting out of something: it commits to that way for a moment
+      if (threat > 2 && pick !== STAY && dg[pick] < threat - 1.5) {
+        const len = p.commit * U.rand(0.75, 1.35) * (1 + 0.4 * b.arousal);
+        b.dodge = { dir: pick, t0: now, len, until: now + len, rest: null };
+        b.st.commits++;
+      }
+      // and then keeps it a while: its own rhythm round `hold`, a little quicker when tense
+      b.holdT = now + U.clamp(p.hold * Math.exp(0.45 * gauss()) * (1 - 0.35 * b.arousal), 0.12, 2.4);
+    }
+    if (pick !== cur) b.st.turns++;
+    b.dir = pick;
     b.costs = costs;
+    b.threat = threat;
+  }
+  // what changing keys costs a person: nothing to keep them, a little to turn, more to turn right round;
+  // a step from standing is easy, stopping dead a little less so
+  const TURN = [0, 0.12, 0.32, 0.58, 0.8];
+  function turnCost(a, k) {
+    if (a === k) return 0;
+    if (a === STAY) return 0.1;
+    if (k === STAY) return 0.22;
+    const d = Math.abs(a - k);
+    return TURN[Math.min(d, 8 - d)];
   }
   // a dash: out of a hit that walking can't get out of in time (or, for a fighter, into the fight)
   function chooseDash(h, b, W, melee, hp) {
@@ -631,7 +905,7 @@
           const gap = hz.gaps.some((g) => Math.abs(U.angleDiff(ea, g)) < hz.gw - 0.12);
           if (!(er < Rd - 1.2 || gap)) continue;
           let c = gap ? 0 : 2;
-          for (const q of W.hz) if (q !== hz && !q.body && inside(q, ex, ez, Math.max(now + 0.2, q.from), 0.6)) c += q.w8;
+          for (const q of b.hzP) if (q.id !== hz.id && !q.body && inside(q, ex, ez, Math.max(now + 0.2, q.from), 0.6)) c += q.w8;
           for (const t of W.bosses) if (U.dist2(ex, ez, t.x, t.z) < ((t.r || 1.5) + 1.3) ** 2) c += 40;
           c += crowdCost(h, b, W, ex, ez, melee, hp, 0.3);
           if (c < bc) { bc = c; bestK = k; }
@@ -640,11 +914,11 @@
       }
       return;
     }
-    // how soon something lands on it if it walks the chosen way
+    // how soon something it has seen lands on it if it walks the chosen way
     const dx = DIRS[b.dir][0], dz = DIRS[b.dir][1];
     let soon = Infinity;
-    for (const hz of W.hz) {
-      if (hz.body || !noticed(b, hz, now)) continue;
+    for (const hz of b.hzP) {
+      if (hz.body) continue;
       const t1 = Math.max(0, hz.from - now);
       if (t1 > 0.45) continue;
       // (a beam sweeping round: the moment it gets here, walking on as chosen)
@@ -654,28 +928,31 @@
       }
       if (inside(hz, h.x + dx * spd * t1, h.z + dz * spd * t1, now + t1 + 0.01, 0.5)) soon = Math.min(soon, t1);
     }
-    for (const sh of W.shots) {
+    for (const sh of b.track) {
       const ddx = sh.x - h.x, ddz = sh.z - h.z;
       if (ddx * ddx + ddz * ddz > 64) continue;
-      const rvx = sh.vx - dx * spd, rvz = sh.vz - dz * spd, rv2 = rvx * rvx + rvz * rvz;
+      const [svx, svz] = shotVel(b, sh), rvx = svx - dx * spd, rvz = svz - dz * spd, rv2 = rvx * rvx + rvz * rvz;
       if (rv2 < 0.01) continue;
       const tc = -(ddx * rvx + ddz * rvz) / rv2;
       if (tc < 0 || tc > 0.3) continue;
       const mx = ddx + rvx * tc, mz = ddz + rvz * tc, rr = (sh.r || 0.3) + 0.5;
       if (mx * mx + mz * mz < rr * rr && noticedShot(b, sh, now)) soon = Math.min(soon, tc);
     }
-    if (soon < 0.4) {
+    // (when it dashes: some people go a touch early, some late; a tense one goes earlier still)
+    const win = 0.4 + b.pers.dashEarly + 0.12 * Math.max(0, b.arousal - 0.6);
+    if (soon < win) {
       // a dash rolls the dice once per danger: a sharper player dashes more often, and on time
-      if (Math.random() < b.p.dash * (0.6 + 0.4 * (1 - soon / 0.4))) {
-        // the dash goes the safest way (it can't be hit while dashing, then it is ~7.8 m off; never
-        // into a boss's body)
-        let bestK = b.dir, bc = Infinity;
+      if (Math.random() < b.p.dash * (0.6 + 0.4 * (1 - soon / win))) {
+        // the dash goes a safe way (it can't be hit while dashing, then it is ~7.8 m off; never into a
+        // boss's body): not always the very best one, often the way it was already going
+        const dc = [];
+        let bc = Infinity;
         for (let k = 0; k < 8; k++) {
           const dd = wallStop(h.x, h.z, DIRS[k][0], DIRS[k][1], DASH);
-          if (dd < 2) continue;
+          if (dd < 2) { dc.push(Infinity); continue; }
           const ex = h.x + DIRS[k][0] * dd, ez = h.z + DIRS[k][1] * dd;
           let c = 0;
-          for (const hz of W.hz) {
+          for (const hz of b.hzP) {
             if (hz.body) continue;
             if (inside(hz, ex, ez, Math.max(now + 0.2, hz.from), 0.6)) c += hz.w8;
             // (a beam: landed where it has just swept, not where the next one is about to)
@@ -685,16 +962,26 @@
           c += crowdCost(h, b, W, ex, ez, melee, hp, 0.3) + (Math.hypot(ex, ez) > W.R - 3 ? 20 : 0);
           // (out of a slam with walls to follow: toward the way past them)
           if (b.ring) c += 0.8 * U.dist(ex, ez, b.ring.x, b.ring.z);
-          if (c < bc) { bc = c; bestK = k; }
+          dc.push(c);
+          if (c < bc) bc = c;
         }
-        if (bestK !== STAY) { b.dashReq = DIRS[bestK]; b.st.dodges++; }
+        if (bc === Infinity) return;
+        let pickK = -1;
+        if (b.dir !== STAY && dc[b.dir] <= bc + 1.2 && Math.random() < 0.3 + 0.35 * (1 - b.p.skill)) pickK = b.dir;
+        else {
+          let sum = 0;
+          const w = dc.map((c) => { const v = c - bc > 2.5 ? 0 : Math.exp(-(c - bc) / 0.5); sum += v; return v; });
+          let r = Math.random() * sum;
+          for (let k = 0; k < 8; k++) { if (w[k] <= 0) continue; r -= w[k]; pickK = k; if (r <= 0) break; }
+        }
+        if (pickK >= 0) { b.dashReq = DIRS[pickK]; b.st.dodges++; }
       }
       return;
     }
     // a fighter that hits closes a long gap (not into a boss, nor into its spray); one that shoots
     // gets out of a swarm when hurt. Neither while ring walls are on the way: the dash is kept for them
     const t = b.target;
-    if (W.hz.some((q) => q.k === 'ring')) return;
+    if (b.hzP.some((q) => q.k === 'ring')) return;
     if (melee && t && hp > 0.45) {
       const d = U.dist(h.x, h.z, t.x, t.z), a = Math.atan2(t.z - h.z, t.x - h.x);
       // (never at a boss: walked up to, the dash kept for its slams and charges)
@@ -755,6 +1042,7 @@
     bloodmage: [RU.line(22, 2, 2, { hp: 0.3 }), RU.fight(10, 2), RU.spot(4, 16, 2, { hp: 0.25 })],
     astral: [RU.fn(astralArrow), RU.fn(astralLion), RU.fn(astralSwan)],
     talisman: [RU.fight(12, 1), RU.fn(talismanWard), RU.line(16, 1.8, 2)],
+    puppet: [RU.fn(puppetThread), RU.fn(puppetSpin), RU.fn(puppetZip)],
   };
   // a fighter's crowd threshold: a sharper player waits for a better moment, a beginner fires it off
   const needOf = (b, min) => Math.max(1, Math.round(min * (0.55 + 0.6 * b.p.skill)));
@@ -857,19 +1145,19 @@
   // (shotsOnly: what a shield held up in front can stop)
   function incoming(h, b, W, within, shotsOnly) {
     let n = 0, sx = 0, sz = 0;
-    for (const s of W.shots) {
+    for (const s of b.track) {
       const dx = s.x - h.x, dz = s.z - h.z;
       if (dx * dx + dz * dz > 100) continue;
-      const rv2 = s.vx * s.vx + s.vz * s.vz;
+      const [vx, vz] = shotVel(b, s), rv2 = vx * vx + vz * vz;
       if (rv2 < 0.01) continue;
-      const tc = -(dx * s.vx + dz * s.vz) / rv2;
+      const tc = -(dx * vx + dz * vz) / rv2;
       if (tc < 0 || tc > within) continue;
-      const mx = dx + s.vx * tc, mz = dz + s.vz * tc, rr = (s.r || 0.3) + 0.5;
+      const mx = dx + vx * tc, mz = dz + vz * tc, rr = (s.r || 0.3) + 0.5;
       if (mx * mx + mz * mz < rr * rr && noticedShot(b, s, W.now)) { n++; sx += s.x; sz += s.z; }
     }
     if (shotsOnly) return n ? { n, x: sx / n, z: sz / n } : null;
-    for (const hz of W.hz) {
-      if (hz.body || !noticed(b, hz, W.now)) continue;
+    for (const hz of b.hzP) {
+      if (hz.body) continue;
       const t1 = hz.from - W.now;
       if (t1 < -0.05 || t1 > within) continue;
       if (inside(hz, h.x, h.z, hz.from + 0.01, 0.4)) { n += 2; sx += hz.x * 2; sz += hz.z * 2; }
@@ -1047,6 +1335,56 @@
     if ((inc && inc.n >= 3) || bossNear(W, h.x, h.z, 14) || count(W, h.x, h.z, 6) >= needOf(b, 5)) return { x: h.x, z: h.z, place: true, feet: true };
     return null;
   }
+  // the puppeteer (classes4.js). Empty-handed, the thread goes out at the best catch in reach: a
+  // heavy one (it swings and lands harder), a bomber (thrown, it goes off among its own), one that
+  // shoots from the back. Holding one, it is thrown into the thickest crowd, sooner when the strings
+  // are about to give. The whirl when they crowd round; the zip line through a line of them, or out
+  // of trouble to quiet ground
+  const ppWeight = (e) => U.clamp(0.75 + 0.25 * (e.mass || 1), 0.9, 2);
+  function puppetThread(h, b, W) {
+    const PP = CL.PP;
+    if (h.ppE) {
+      const P = bestSpot(W, h.x, h.z, PP.toss.range - 0.5, 2.6, 3), late = (h.res || 0) <= 2;
+      if (P && (P.n >= needOf(b, 3) || bossNear(W, P.x, P.z, 2.6) || (late && P.n >= 1))) return { x: P.x, z: P.z, ang: Math.atan2(P.z - h.z, P.x - h.x) };
+      return null;
+    }
+    let best = null, bv = -Infinity;
+    for (const e of W.ens) {
+      if (e.pp) continue;
+      const d = U.dist(h.x, h.z, e.x, e.z);
+      if (d > PP.grab.len - 0.5 || d < 1.5) continue;
+      const v = ppWeight(e) * 2 - d * 0.12 + (e.type === 'bomber' ? 2.5 : 0) + (RANGED_T[e.type] ? 1.5 : 0) + (e.elite ? 1 : 0);
+      if (v > bv) { bv = v; best = e; }
+    }
+    return best ? { x: best.x, z: best.z, ang: Math.atan2(best.z - h.z, best.x - h.x) } : null;
+  }
+  function puppetSpin(h, b, W, i, sk, melee, hp) {
+    const PP = CL.PP, n = count(W, h.x, h.z, PP.spin.r);
+    if (h.ppE) return n >= needOf(b, 3) || (hp < 0.5 && n >= 2) ? { self: true } : null;
+    return n >= needOf(b, 4) && count(W, h.x, h.z, PP.spin.grabR) >= 1 ? { self: true } : null;
+  }
+  function puppetZip(h, b, W, i, sk, melee, hp) {
+    const PP = CL.PP, R = PP.zip.range;
+    if (hp < 0.4 && count(W, h.x, h.z, 4) >= 2) {
+      const e = C.nearest(h.x, h.z, 7);
+      if (!e) return null;
+      const away = Math.atan2(h.z - e.z, h.x - e.x);
+      let best = null, bc = Infinity;
+      for (const da of [0, 0.6, -0.6, 1.2, -1.2]) {
+        const s = stepAlong(W, h, away + da, R - 1, R, false);
+        if (!s || U.dist(h.x, h.z, s.x, s.z) < 5) continue;
+        const c = count(W, s.x, s.z, 4) + Math.abs(da) * 0.5 + (quietAt(W, s.x, s.z) ? 0 : 5);
+        if (c < bc) { bc = c; best = s; }
+      }
+      return best ? { x: best.x, z: best.z, place: true } : null;
+    }
+    if (hp < 0.45) return null;
+    const L = bestLine(W, h, R, PP.zip.w);
+    if (!L || L.n < needOf(b, h.ppE ? 2 : 3)) return null;
+    const s = stepAlong(W, h, L.a, R, R, false);
+    if (!s || U.dist(h.x, h.z, s.x, s.z) < 5 || !quietAt(W, s.x, s.z) || count(W, s.x, s.z, 3) > 2) return null;
+    return { x: s.x, z: s.z, place: true };
+  }
 
   // the ultimate: kept for a good moment (a crowd, a boss), but not forever
   function planUlt(h, b, W, hp, dt) {
@@ -1113,16 +1451,24 @@
   // (dt: the time since the last decision)
   function think(h, b, W, dt) {
     const p = b.p, hp = hpOf(h), melee = isMelee(h);
-    // attention wanders now and then: the keys and the cursor stay as they were
+    // attention wanders now and then: the keys and the cursor stay as they were (more often after a
+    // long calm, hardly ever under fire)
     if (b.lapseT > 0) return;
-    if (Math.random() < p.lapse * dt) { b.lapseT = U.rand(0.3, 0.8); b.st.lapses++; return; }
+    if (Math.random() < p.lapse * dt * (b.calmT > 8 ? 1.8 : 1) * (1 - 0.7 * b.arousal)) { b.lapseT = U.rand(0.3, 0.8); b.st.lapses++; return; }
+    // its strafing beat: round its own rhythm, never quite even
     b.strafeT -= dt;
-    if (b.strafeT <= 0) { b.strafeT = U.rand(1.2, 3.5); if (Math.random() < 0.6) b.strafe = -b.strafe; }
+    if (b.strafeT <= 0) { b.strafeT = b.pers.beat * U.rand(0.7, 1.4) * (b.target ? 1 : 2); if (Math.random() < 0.65) b.strafe = -b.strafe; }
+    // what it sees this moment: the dangers as it reads them, the few shots it follows
+    perceive(h, b, W);
+    attendShots(h, b, W);
     // how thick the shots are around it (a cloud of them is plain to see)
     let dense = 0;
     for (const s of W.shots) if (U.dist2(s.x, s.z, h.x, h.z) < 64) dense++;
     b.dense = dense;
+    const was = b.target;
     b.target = pickTarget(h, b, W, melee);
+    // a new target: the finger comes off the button for a blink while the hand swings over
+    if (was && b.target && b.target !== was) b.fireGap = W.now + U.rand(0.03, 0.14) * (1.3 - p.skill);
     b.goal = chooseGoal(h, b, W, hp);
     ringPlan(h, b, W, h.stats.speed * CL.moveK(h));
     chooseMove(h, b, W, melee, hp);
@@ -1136,21 +1482,61 @@
     // a tank-like stuck check: trying to walk but going nowhere
     const moved = U.dist(h.x, h.z, b.lx, b.lz);
     b.lx = h.x; b.lz = h.z;
-    if (b.dir !== STAY && moved < 0.05) { b.stuckT += 0.15; if (b.stuckT > 0.8) { b.dir = Math.floor(Math.random() * 8); b.stuckT = 0; } }
+    if (b.dir !== STAY && moved < 0.05) { b.stuckT += 0.15; if (b.stuckT > 0.8) { b.dir = Math.floor(Math.random() * 8); b.dodge = null; b.holdT = W.now + 0.35; b.stuckT = 0; } }
     else b.stuckT = 0;
   }
 
   // ---------------- the hands, every frame ----------------
-  // the cursor: dragged toward (gx, gz) no faster than `turn`, easing in as it gets close, wobbling
-  function steer(h, b, dt) {
-    const p = b.p, c = b.cur;
+  // The cursor, as a hand moves a mouse:
+  //   - a new mark (a new target, a skill's spot) far round is reached with a quick throw that lands a
+  //     little off, mostly past it (flick, its own hand's habit in pers.flick); a moment later the hand
+  //     brings it back. A mark it is following gets a throw only when it has got well away
+  //   - a mark that moves is followed a little behind (pursuit), never faster than `turn`
+  //   - the hand shakes (tremor, more when tense) and drifts slowly (aim)
+  // (mk: what the mark is, to tell a new one from one that moved)
+  function steer(h, b, dt, mk) {
+    const p = b.p, c = b.cur, A = b.hand, now = G.Game.time;
     const wa = Math.atan2(b.aimZ - h.z, b.aimX - h.x), wd = U.clamp(U.dist(h.x, h.z, b.aimX, b.aimZ), 1.5, 30);
-    const da = U.angleDiff(c.a, wa);
-    c.a += U.clamp(da * Math.min(1, 13 * dt), -p.turn * dt, p.turn * dt);
+    const da = U.angleDiff(c.a, wa), fresh = mk !== A.mk;
+    A.mk = mk;
+    // (a throw already on its way is turned toward the new mark)
+    if (fresh && A.flick) A.flick = null;
+    if (!A.flick && Math.abs(da) > 0.35 && (fresh || (Math.abs(da) > 1.1 && now - A.lastFlick > 0.4))) {
+      // (Fitts: a longer throw takes longer and lands further off; people overshoot more than undershoot)
+      const err = Math.abs(da) * p.flick * b.pers.flick * (0.35 + 0.8 * gauss());
+      A.flick = { a: c.a + da + Math.sign(da) * err, t: 0, dur: 0.06 + 0.07 * Math.abs(da) };
+      b.st.flicks++;
+    }
+    if (A.flick) {
+      const F = A.flick, fd = U.angleDiff(c.a, F.a);
+      F.t += dt;
+      c.a += U.clamp(fd * Math.min(1, dt / Math.max(0.02, F.dur - F.t + dt) * 1.6), -p.turn * 1.6 * dt, p.turn * 1.6 * dt);
+      if (Math.abs(fd) < 0.015 || F.t > F.dur + 0.08) { A.flick = null; A.lastFlick = now; A.hold = now + U.rand(0.05, 0.13); }
+    } else if (now >= (A.hold || 0)) {
+      // (it sees where the throw landed and brings it back, then follows)
+      c.a += U.clamp(da * (1 - Math.exp(-p.pursuit * dt)), -p.turn * dt, p.turn * dt);
+    }
     c.d += U.clamp((wd - c.d) * Math.min(1, 10 * dt), -45 * dt, 45 * dt);
-    b.wob += -b.wob * 4 * dt + p.aim * Math.sqrt(8 * dt) * gauss();
-    const a = c.a + b.wob;
+    A.tr += -A.tr * 28 * dt + p.tremor * (1 + b.arousal) * Math.sqrt(56 * dt) * gauss();
+    b.wob += -b.wob * 1.8 * dt + p.aim * 0.8 * Math.sqrt(3.6 * dt) * gauss();
+    const a = c.a + b.wob + A.tr;
     h.aimX = h.x + Math.cos(a) * c.d; h.aimZ = h.z + Math.sin(a) * c.d;
+  }
+  // What its eyes have of its target: where it was a moment ago (lat), and the way it seems to be going
+  // (read from what it has watched, so a sudden turn is caught late, and only after watching a new
+  // target for a moment at all). Its lead is its own guess for each target, a little short or long
+  function eyeOn(b, t, now, dt) {
+    const E = b.eye, p = b.p;
+    if (E.t !== t || E.uid !== t.uid) {
+      E.t = t; E.uid = t.uid; E.h.length = 0; E.vx = 0; E.vz = 0; E.px = null; E.since = now;
+      E.lk = U.clamp(p.lead * (1 + 0.22 * gauss()), 0, 1.15);
+    }
+    E.h.push(now, t.x, t.z);
+    while (E.h.length > 6 && now - E.h[3] >= p.lat) E.h.splice(0, 3);
+    const x = E.h[1], z = E.h[2];
+    if (E.px != null && dt > 0) { const k = 1 - Math.exp(-7 * dt); E.vx += ((x - E.px) / dt - E.vx) * k; E.vz += ((z - E.pz) / dt - E.vz) * k; }
+    E.px = x; E.pz = z;
+    return { x, z, vx: E.vx, vz: E.vz, lk: E.lk * U.clamp((now - E.since - 0.1) / 0.25, 0, 1) };
   }
   // how far the cursor (where the aim really is) is from where it wants it
   const aimErr = (h, b, x, z) => Math.abs(U.angleDiff(Math.atan2(h.aimZ - h.z, h.aimX - h.x), Math.atan2(z - h.z, x - h.x)));
@@ -1159,29 +1545,35 @@
   function control(h, b, dt, locked) {
     const now = G.Game.time, W = world();
     // where the cursor should go: an ultimate being aimed, a skill being aimed, else the target (led)
-    let gx = null, gz = null;
+    let gx = null, gz = null, mk = null;
     b.aiming = 0;
-    if (!locked && b.ultPlan && !b.ultPlan.self && now >= b.ultPlan.at) { gx = b.ultPlan.x; gz = b.ultPlan.z; }
+    if (!locked && b.ultPlan && !b.ultPlan.self && now >= b.ultPlan.at) { gx = b.ultPlan.x; gz = b.ultPlan.z; mk = b.ultPlan; }
     else if (!locked) {
       for (let i = 1; i <= 3; i++) {
         const w = b.sk[i], going = (h.charging && h.chgSlot === i) || h.chan === i;
         if (!w || (now < w.at && !going) || (w.self && !w.face)) continue;
-        gx = w.x; gz = w.z; b.aiming = i;
+        gx = w.x; gz = w.z; b.aiming = i; mk = w;
         break;
       }
     }
     if (gx == null) {
       const t = b.target;
       if (t && t.alive) {
-        // lead a moving one, about as well as this player can
-        const d = U.dist(h.x, h.z, t.x, t.z), fly = isMelee(h) ? 0 : d / Math.max(10, h.stats.projSpeed);
-        const vx = t.vx || 0, vz = t.vz || 0;
-        gx = t.x + vx * fly * b.p.lead; gz = t.z + vz * fly * b.p.lead;
-      } else if (h.moveX || h.moveZ) { gx = h.x + h.moveX * 6; gz = h.z + h.moveZ * 6; }
-      else { gx = b.aimX; gz = b.aimZ; }
+        // lead a moving one, as its eyes have it: where it was a moment ago, carried on the way it
+        // seems to be going (a sharper player also allows for its own lateness)
+        const E = eyeOn(b, t, now, dt), d = U.dist(h.x, h.z, E.x, E.z), fly = isMelee(h) ? 0 : d / Math.max(10, h.stats.projSpeed);
+        const ahead = fly * E.lk + b.p.lat * (0.3 + 0.6 * b.p.skill);
+        gx = E.x + E.vx * ahead; gz = E.z + E.vz * ahead; mk = 't' + (t.uid || idOf(t));
+      } else {
+        // nothing in reach: the cursor drifts over to the nearest monster on its way, or, with none
+        // about, stays where it was (a hand at rest)
+        const e = nearestOf(h, W);
+        if (e) { gx = e.x; gz = e.z; mk = 'w' + (e.uid || idOf(e)); }
+        else { gx = h.x + Math.cos(b.cur.a) * b.cur.d; gz = h.z + Math.sin(b.cur.a) * b.cur.d; mk = b.cur; }
+      }
     }
     b.aimX = gx; b.aimZ = gz;
-    steer(h, b, dt);
+    steer(h, b, dt, mk);
     if (!h.leap) h.facing = U.dampAngle(h.facing, Math.atan2(h.aimZ - h.z, h.aimX - h.x), 22, dt);
 
     // feet
@@ -1209,7 +1601,7 @@
       const ok = u.self || cursorOff(h, u.x, u.z) < 1.4 + 0.08 * U.dist(h.x, h.z, u.x, u.z) || now - u.at > 0.9;
       if (ok) { h.seq.us++; h.ultReq = performance.now(); if (h.auth) h.ultStart(); b.ultPlan = null; b.st.ults++; }
     }
-    h.firing = b.fire && !h.charging && !h.chan && !h.leap;
+    h.firing = b.fire && now >= b.fireGap && !h.charging && !h.chan && !h.leap;
   }
   function useSkill(h, b, i, dt, now) {
     const sk = h.cls.skills[i - 1], kind = sk.kind, ready = h.cd['s' + i] <= 0, w = b.sk[i], tol = b.p.tol;
@@ -1269,11 +1661,33 @@
   }
 
   // ---------------- the bot's turn (hero.js calls it for a bot's hero every frame) ----------------
+  // How keyed up it is (0 calm .. 1 overwhelmed): it rises quickly with what comes at it (the shots it
+  // follows, a dodge it has to make), with each hit it takes, low health and a boss on the field, and
+  // settles slowly once things quiet down; some get keyed up more easily than others (nerve). And how
+  // long nothing has come at it (calmT). A hit also teaches it: the kind of attack that got it (or a
+  // shot) is given more room for a while
+  function mood(h, b, dt) {
+    const now = G.Game.time, hp = hpOf(h);
+    if (h.hp < b.hpSeen - 0.5 && h.alive) {
+      b.hurt += (b.hpSeen - h.hp) / Math.max(1, h.stats.maxHp);
+      b.calmT = 0;
+      for (const hz of b.hzP) if (!hz.body && inside(hz, h.x, h.z, now, 0.2)) b.burn.set(hz.fk, now);
+      for (const s of G.Proj.enemy) if (U.dist2(s.x, s.z, h.x, h.z) < 2.5) { b.burn.set('shot', now); break; }
+    }
+    b.hpSeen = h.hp;
+    b.hurt *= Math.exp(-dt / 2.5);
+    const busy = b.watch.size * 0.1 + (b.dodge && now < b.dodge.until ? 0.2 : 0) + ((b.threat || 0) > 2 ? 0.15 : 0);
+    const want = U.clamp((0.12 + busy + 2.2 * b.hurt + (hp < 0.35 ? 0.2 : 0) + (G.Bosses.active ? 0.1 : 0)) * b.pers.nerve, 0, 1);
+    b.arousal += (want - b.arousal) * (1 - Math.exp(-dt / (want > b.arousal ? 0.2 : 2.4)));
+    if (busy > 0) b.calmT = 0; else b.calmT += dt;
+    b.st.arousal += b.arousal * dt;
+  }
   AI.control = function (h, dt) {
     install();
     const b = AI.brainOf(h), Gm = G.Game;
     b.st.t += dt;
     if (b.lapseT > 0) b.lapseT -= dt;
+    mood(h, b, dt);
     // nothing to do while choosing a card (a co-op bot stands still, shielded, like a person would)
     const locked = Gm.state !== 'playing' || Gm.pickPause || (Gm.mode !== 'solo' && Gm.isPicking(h));
     b.thinkT -= dt;
@@ -1303,6 +1717,7 @@
     berserker: { berserk: 1.4, vampire: 1.3, vitality: 1.2 }, bloodmage: { vitality: 1.3, regen: 1.3, vampire: 1.3 },
     ranger: { precision: 1.3, executioner: 1.3, pierce: 1.2 }, gunslinger: { precision: 1.2, executioner: 1.3, rapid: 1.2 },
     pyro: { ignite: 1.4, chain: 1.1 }, alchemist: { enlarge: 1.3, ignite: 1.1 }, astral: { lance: 1.3, meteor: 1.2, glacial: 1.15, arcane: 1.2 }, talisman: { rapid: 1.2, multishot: 1.2 },
+    puppet: { lance: 1.3, vitality: 1.15, armor: 1.15, multishot: 1.15 },
   };
   function cardScore(h, d) {
     const id = d.id, lv = G.Upgrades.level(h, id);
@@ -1356,7 +1771,7 @@
     const free = CL.order.filter((id) => !taken.includes(id));
     if (!free.length) return 'shard';
     const has = (ids) => taken.some((id) => ids.includes(id));
-    const front = ['guardian', 'berserker', 'blademaster', 'volt', 'assassin', 'druid'], care = ['cleric', 'bard', 'alchemist'];
+    const front = ['guardian', 'berserker', 'blademaster', 'volt', 'assassin', 'druid', 'puppet'], care = ['cleric', 'bard', 'alchemist'];
     let pool = free;
     if (!has(front)) pool = free.filter((id) => front.includes(id));
     else if (!has(care) && taken.length >= 2) pool = free.filter((id) => care.includes(id));
@@ -1374,6 +1789,7 @@
     if (!b) return null;
     const st = b.st, m = st.t / 60 || 1;
     return { t: +st.t.toFixed(1), moving: +(st.moveT / Math.max(1, st.t)).toFixed(2), turnsPerSec: +(st.turns / Math.max(1, st.t)).toFixed(2), dashesPerMin: +(st.dashes / m).toFixed(1),
-      dodgePerMin: +(st.dodges / m).toFixed(1), castsPerMin: st.casts.slice(1).map((n) => +(n / m).toFixed(1)), ults: st.ults, ultIdle: +st.ultIdle.toFixed(1), lapses: st.lapses, picks: st.picks || [] };
+      dodgePerMin: +(st.dodges / m).toFixed(1), castsPerMin: st.casts.slice(1).map((n) => +(n / m).toFixed(1)), ults: st.ults, ultIdle: +st.ultIdle.toFixed(1), lapses: st.lapses, picks: st.picks || [],
+      missed: st.missed, flicksPerMin: +(st.flicks / m).toFixed(1), commitsPerMin: +(st.commits / m).toFixed(1), settlesPerMin: +(st.settles / m).toFixed(1), arousal: +(st.arousal / Math.max(1, st.t)).toFixed(2) };
   };
 })();

@@ -345,13 +345,13 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '62';
+const BUILD = DEV ? String(Date.now()) : '63';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"35c733f7","vis":"cd5ee0a1","icons":"f3d67a81","upgrades":"97243398","hero":"f7c442b7","classes":"57586059","classes2":"d56b7485","classes3":"a0125682","projectiles":"3efbee84","enemies":"e207fc25","bosses":"0a9b39b2","pickups":"a6685726","net":"c27276ef","ai":"dada58d0","ui":"3fe49d4c","touch":"d3606631","game":"8d056c95"};
-const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
+const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"2781a207","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"97243398","hero":"f7c442b7","classes":"4339b5cc","classes2":"d56b7485","classes3":"6c35bd87","classes4":"9e85be21","projectiles":"3efbee84","enemies":"528077cb","bosses":"0a9b39b2","pickups":"a6685726","net":"f87b15ba","ai":"77359df8","ui":"3fe49d4c","touch":"d3606631","game":"8d056c95"};
+const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each
 // waiting for the one before); they still run in order, once the engine is in.

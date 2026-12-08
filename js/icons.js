@@ -168,6 +168,19 @@
     ward: [['g', 'M16 3a13 13 0 1 1 0 26a13 13 0 1 1 0-26'], ['b', 'M14 1h4v7h-4zM14 24h4v7h-4zM1 14h7v4H1zM24 14h7v4h-7z'], ['a', C(16, 16, 4)]],
     seal: [['b', 'M8 2h16v27H8z'], ['l', 'M12 7h8M12 11h8'], ['a', C(16, 19.5, 5)], ['k', 'M14 17.5h4v4h-4z']],
     ninetail: [['G', 'M16 18C9 14 5 8 4 2M16 18c7-4 11-10 12-16M16 18C10 16 4 15 1 11M16 18c6-2 12-3 15-7'], ['a', 'M9 15l3 3.5h8l3-3.5-.5 6c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9z'], ['k', C(13.5, 21.5, 1) + C(18.5, 21.5, 1)]],
+    // the puppeteer: a marionette under its control, a threaded needle, a spool casting a hooked line,
+    // a body hurled down an arc, a weight whirled on a string, a figure riding a line down, three
+    // puppets on one control
+    marionette: [['l', 'M7.5 7 10 17.5M24.5 7 22 17.5M16 10v2.3M12.6 20.2 10 17.5M19.4 20.2 22 17.5'], ['a', 'M5 3.5h22V7H5zM14.25 1h3.5v9h-3.5z'],
+      ['b', C(16, 15.3, 3) + 'M12.5 19h7l-.6 6.5h-5.8zM13.3 25.5h2.3l-.3 4.5H13zM16.4 25.5h2.3l.3 4.5h-2.3z'], ['k', C(10, 17.5, 1.3) + C(22, 17.5, 1.3)]],
+    needle: [['G', 'M25.5 6.5c-6 0-11 2-11 6s6 4 5 8-7 6-14 5'], ['b', 'M27.65 2.65a1.2 1.2 0 0 1 1.7 1.7L3.5 28.5z'], ['k', 'M27.45 5.05l-1.6 1.6-.5-.5 1.6-1.6z']],
+    thread: [['G', 'M12 16h13'], ['b', 'M3 6.5h11v3.2H3zM3 22.3h11v3.2H3z'], ['a', 'M4.6 9.7h7.8v12.6H4.6z'], ['l', 'M5 12.5l7 2.2M5 16l7 2.2M5 19.5l7 1.5'],
+      ['a', 'M25 11.5a4.6 4.6 0 0 1 0 9.2l-1-2.4a2.2 2.2 0 0 0 0-4.4z']],
+    hurl: [['G', 'M4 26C7 13 17 6 27 9.5'], ['a', 'M30.2 10.85 26.75 5.6 24.25 12.8z'], ['b', C(7.5, 18.5, 4)], ['k', C(6.6, 17.6, 1.1)], ['l', 'M2 30h12']],
+    twirl: [['g', 'M16 4.5A11.5 11.5 0 1 1 4.5 16'], ['a', 'M4.5 10.5 8.3 17H.7z'], ['l', 'M16 16 23.6 8.4'], ['b', C(24.3, 7.7, 4)], ['a', C(16, 16, 3)]],
+    zipline: [['G', 'M2 5.5 30 15.5'], ['l', 'M17 10.8v5.7M2 21h6M3.5 25h6M2 29h6'], ['a', C(17, 10.8, 2.4)], ['b', C(17, 19.5, 3) + 'M13.5 23h7l-1 6.5h-5z']],
+    puppets: [['l', 'M7 6.5V17M16 6.5v11M25 6.5V17'], ['a', 'M3.5 3h25v3.5h-25zM14.25 1h3.5v7.5h-3.5z'], ['b', C(7, 20, 3) + C(25, 20, 3) + 'M3.5 24.5h7V30h-7zM21.5 24.5h7V30h-7z'],
+      ['a', C(16, 21, 3.4) + 'M12 26h8v5h-8z'], ['k', C(16, 21, 1)]],
     cauldron: [['a', 'M4 13.5h24c0 8-4.5 14.5-12 14.5S4 21.5 4 13.5z'], ['b', 'M3 11.5h26v3.2H3z'], ['l', 'M8.5 27.5 6.5 30.5M23.5 27.5l2 3'], ['b', C(12, 7.5, 2.2) + C(18.5, 5, 1.6) + C(21.5, 8.6, 1.2)], ['w', 'M7.5 17c.5 2.6 1.8 4.8 3.6 6.3-2.4-.6-3.8-3.2-3.6-6.3z']],
     // summon cards: a small fighter with a sword, with speed lines, with an hourglass, three of them,
     // and one going off
@@ -249,6 +262,7 @@
     bloodmage: { c: ['#c8384a', '#ffc4ca', '#4e0a14'], style: 'drips', ico: ['bloodmoon', 'drop'] },
     astral: { c: ['#5c6ad0', '#e6eaff', '#181a52'], style: 'zodiac', ico: ['dipper', 'sagittarius'] },
     talisman: { c: ['#e8b840', '#fff3c8', '#8a1c12'], style: 'seals', ico: ['talisman', 'fox'] },
+    puppet: { c: ['#9c7ad6', '#f1e8ff', '#2a1846'], style: 'curtain', ico: ['marionette', 'needle'] },
   };
   const f1 = (v) => Math.round(v * 10) / 10;
   const poly = (pts) => 'M' + pts.map(([x, y]) => f1(x) + ' ' + f1(y)).join('L') + 'Z';
@@ -443,6 +457,27 @@
         out.push(['b', poly([[x, 0], [x + w, 0], [x + w, L], [x + w / 2, L + 12], [x, L]])]);
         out.push(['sc', `M${x + w / 2} 22v${L - 60}`], ['l', `M${x + 6} ${L - 24}h${w - 12}M${x + 6} ${L - 12}h${w - 12}`]);
       }
+      return out;
+    },
+    // a stage: the dark house, a spotlight down on the boards, heavy curtains gathered to both sides
+    // under a scalloped valance, and three strings hanging out of the dark
+    curtain() {
+      const out = [['c', 'M0 0H230V340H0Z'], ['b', poly([[96, 34], [134, 34], [196, 300], [34, 300]])], ['a', 'M0 300H230V340H0Z']];
+      for (let i = 0; i < 3; i++) out.push(['l', `M0 ${312 + i * 10}H230`]);
+      out.push(...both((s) => {
+        const P = (pts) => poly(s > 0 ? pts : flip(pts)), o = [];
+        for (let i = 0; i < 4; i++) {
+          const x0 = i * 17, x1 = x0 + 17;
+          o.push([i % 2 ? 'c' : 'a', P([[x0, 0], [x1, 0], [x1 * 0.42, 196], [x1 * 0.9, 340], [x0 * 0.9, 340], [x0 * 0.42, 196]])]);
+        }
+        o.push(['sb', s > 0 ? 'M2 196Q20 204 32 190' : 'M228 196Q210 204 198 190']);
+        return o;
+      }));
+      let v = 'M0 0H230V30';
+      for (let i = 0; i < 6; i++) { const x = 230 - i * (230 / 6); v += `Q${f1(x - 230 / 12)} 56 ${f1(x - 230 / 6)} 30`; }
+      out.push(['a', v + 'Z']);
+      for (const [x, L] of [[92, 132], [115, 150], [138, 132]]) out.push(['l', `M${x} 40V${L}`]);
+      out.push(['w', poly([[110, 34], [120, 34], [150, 300], [128, 300]])]);
       return out;
     },
   };

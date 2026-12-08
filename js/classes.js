@@ -1618,7 +1618,8 @@
     const dmg = s.dmg * s.dmgMult * (b.dmgK || 1) * (mod.dmgK || 1) * (1 + 0.2 * (n - 1)), kn = (b.knock || 4) * (mod.knockK || 1);
     const sure = mod.crit === true;
     C.forEachTarget(x0, z0, r, (t) => {
-      if (!inCone(h, t, a, half)) return;
+      // (the puppeteer's weapon is the enemy it swings: that one isn't hit by its own swing)
+      if (t === mod.skip || !inCone(h, t, a, half)) return;
       const dx = t.x - x0, dz = t.z - z0, d = Math.hypot(dx, dz) || 1;
       C.damage(t, dmg, { kx: dx / d, kz: dz / d, knock: kn, source: 'melee', procs: true, by: h, crit: sure });
     });
@@ -1674,7 +1675,11 @@
     updateSummons(dt);
     updateFx(dt);
     updateMarks(dt);
+    // a later class file's own clock, every frame on every machine (the puppeteer's strings)
+    for (const f of CL.ticks) f(dt);
   };
+  CL.ticks = [];
+  CL.clears = [];
   function updateTraps(dt) {
     for (let i = CL.traps.length - 1; i >= 0; i--) {
       const q = CL.traps[i];
@@ -3183,5 +3188,6 @@
     CL.marks.clear();
     if (CL.stopT > 0) { CL.stopT = 0; G.Render.satTarget = 1; }
     CL.stopBy = null; CL.stopAt = null;
+    for (const f of CL.clears) f();
   };
 })();

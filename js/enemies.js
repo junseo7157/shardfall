@@ -293,6 +293,8 @@
       // (a monster is a used one from the pool: what a hero left on it in an earlier run, whose clock
       // has since started again, must go: it floated a fresh monster, and kept the moon off it)
       this.levUntil = 0;
+      // on a puppeteer's strings (classes4.js): held, thrown or dancing, and where it is drawn then
+      this.pp = null; this.ppDraw = false; this.ppX = 0; this.ppY = 0; this.ppZ = 0; this.ppDanceUntil = 0; this.ppSettle = -1;
       this.mass = T.mass * (this.elite ? 2 : 1);
       this.alive = true; this.spawnT = o.instant ? 0.15 : 0.75; this.spawnMax = 0.75;
       this.vx = 0; this.vz = 0; this.kvx = 0; this.kvz = 0;
@@ -412,7 +414,8 @@
         m.knock(Math.cos(a), Math.sin(a), 8);
       }
     }
-    if (e.type === 'bomber' && !e.exploded) bomberExplode(e, 0.6);
+    // (a bomber on a puppeteer's strings is its weapon: it goes off among its own side instead)
+    if (e.type === 'bomber' && !e.exploded) { if (e.pp && G.Classes.ppBoom) G.Classes.ppBoom(e); else bomberExplode(e, 0.6); }
     if (e.affix === 'volatile') {
       const x = e.x, z = e.z;
       G.Net.tele({ shape: 'circle', x, z, r: 3.6, dur: 0.9, color: 0xffa020 });
@@ -587,6 +590,8 @@
     let frozen = false;
     if (e.freeze > 0) { e.freeze -= dt; frozen = true; if (Math.random() < 0.1) G.FX.spark(e.x, e.y + e.h * 0.6, e.z, 0xbff0ff, 1, 2); }
 
+    // on a puppeteer's strings: it goes where the strings take it (classes4.js)
+    if (e.pp && G.Classes.ppStep && G.Classes.ppStep(e, dt)) return;
     // dragged by a lasso: nothing else until it lands
     if (e.pull) {
       const p = e.pull, ddx = p.x - e.x, ddz = p.z - e.z, d = Math.hypot(ddx, ddz), st = 30 * dt;
@@ -825,6 +830,8 @@
         if (Math.random() < 0.08) G.FX.P.emit(e.x + U.rand(-0.3, 0.3), e.y + U.rand(0.5, e.h), e.z + U.rand(-0.3, 0.3), 0, -U.rand(0.5, 1.5), 0, 0.45, 0.22, 0.04, 2.4, 0.25, 0.3, 1, 0.5, 6);
       }
       if (e.goldUntil > gt) TINT.setRGB(2.1, 1.5, 0.42);
+      // a puppet on the puppeteer's strings: lilac, bobbing like a doll
+      if (e.ppDanceUntil > gt) TINT.multiply(tmpC.setRGB(1.2, 0.95, 1.6));
       if (e.state === 'blinkOut' || e.state === 'blinkIn') s *= e.state === 'blinkOut' ? U.clamp(e.stateT / 0.3, 0, 1) : U.clamp(1 - e.stateT / 0.35, 0, 1);
       if (e.flash > 0) TINT.lerp(tmpC.setRGB(6, 6, 6), e.flash * 0.8);
       let sq = 1, lift = 0;
@@ -838,17 +845,21 @@
         lift += k < 0.25 ? 2.2 * U.easeOutCubic(k / 0.25) : k < 0.85 ? 2.2 + Math.sin(gt * 6 + e.phase) * 0.12 : 2.2 * (1 - ((k - 0.85) / 0.15) ** 2);
         TINT.multiply(tmpC.setRGB(1.25, 0.85, 1.7));
       }
+      // held up or thrown by a puppeteer: every machine draws it where the strings have it
+      let ex = e.x, ez = e.z, ey = e.y;
+      if (e.ppDraw) { ex = e.ppX; ez = e.ppZ; ey = G.World.heightAt(ex, ez); lift += e.ppY; }
+      else if (e.ppDanceUntil > gt) lift += Math.abs(Math.sin(t * 8 + e.phase)) * 0.28;
       baseE.set(e.lunge * 0.35, Math.PI / 2 - e.facing, 0); tmpQ.setFromEuler(baseE);
-      baseM.compose(tmpP.set(e.x, e.y + lift, e.z), tmpQ, tmpS.set(s * sq, s / sq, s * sq));
+      baseM.compose(tmpP.set(ex, ey + lift, ez), tmpQ, tmpS.set(s * sq, s / sq, s * sq));
       rigs[e.def.rig].add(e, t, TINT, baseM);
       if (e.elite && na < 60) {
         tmpE.set(0, t * 2, 0); tmpQ.setFromEuler(tmpE);
-        E.aura.setMatrixAt(na++, tmpM.compose(tmpP.set(e.x, e.y + 0.08, e.z), tmpQ, tmpS.setScalar(e.r * 1.6)));
+        E.aura.setMatrixAt(na++, tmpM.compose(tmpP.set(ex, ey + 0.08 + (e.ppDraw ? lift : 0), ez), tmpQ, tmpS.setScalar(e.r * 1.6)));
       }
       if ((e.elite || e.maxHp >= 60) && e.hp < e.maxHp && nb < 120) {
-        const w = Math.min(2.2, 0.9 + e.maxHp / 150), by = e.y + e.h + 0.55 + lift;
-        E.barBg.setMatrixAt(nb, tmpM.compose(tmpS.set(e.x, by, e.z), camQ, tmpP.set(w + 0.08, 1, 1)));
-        tmpS.set(-w / 2, 0, 0.01).applyQuaternion(camQ).add(tmpP.set(e.x, by, e.z));
+        const w = Math.min(2.2, 0.9 + e.maxHp / 150), by = ey + e.h + 0.55 + lift;
+        E.barBg.setMatrixAt(nb, tmpM.compose(tmpS.set(ex, by, ez), camQ, tmpP.set(w + 0.08, 1, 1)));
+        tmpS.set(-w / 2, 0, 0.01).applyQuaternion(camQ).add(tmpP.set(ex, by, ez));
         E.barFg.setMatrixAt(nb, tmpM.compose(tmpS, camQ, tmpP.set(w * Math.max(0, e.hp / e.maxHp), 1, 1)));
         E.barFg.setColorAt(nb, tmpC.set(e.elite ? 0xe0a23a : 0xd8384c));
         nb++;

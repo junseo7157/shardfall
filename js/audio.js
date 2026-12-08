@@ -10,7 +10,7 @@
     flame: 0.12, whirl: 0.2, swing: 0.06, swingHeavy: 0.08, gun: 0.03, turret: 0.08, cannon: 0.1, beamHeal: 0.3, beamHurt: 0.25, cut: 0.05, tick: 0.06, rivet: 0.04, knife: 0.04, bow: 0.05, fireball: 0.05, hawk: 0.3, snap: 0.1,
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
-    paper: 0.06, seal: 0.1, fox: 0.2, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5 };
+    paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -313,6 +313,14 @@
     paper(t) { noise(t, 0.005, 0.12, 0.09, 'bandpass', 2600, 1800, 1.5); noise(t + 0.06, 0.005, 0.08, 0.05, 'bandpass', 2200, 1600, 1.5); },
     seal(t) { tone('sine', 1320, 1320, t, 0.002, 0.7, 0.06); tone('sine', 1980, 1980, t, 0.002, 0.45, 0.03); noise(t, 0.001, 0.06, 0.12, 'bandpass', 1800, 900, 1.5); tone('sine', 150, 60, t, 0.003, 0.15, 0.15); },
     fox(t) { tone('triangle', 900, 1500, t, 0.01, 0.08, 0.06); tone('triangle', 1500, 1100, t + 0.08, 0.005, 0.1, 0.05); noise(t, 0.01, 0.2, 0.06, 'bandpass', 1500, 3000, 1.2); },
+    // ---- the puppeteer ----
+    needle(t) { const p = U.rand(0.94, 1.08); tone('sine', 3400 * p, 2300 * p, t, 0.002, 0.05, 0.045); noise(t, 0.001, 0.03, 0.04, 'highpass', 6500, 5000); },
+    thread(t) { noise(t, 0.005, 0.16, 0.1, 'bandpass', 1400, 5200, 2.2); tone('triangle', 900, 2600, t, 0.004, 0.12, 0.035); },
+    pluck(t) { tone('sawtooth', 330, 326, t, 0.002, 0.4, 0.045, sfxBus, { f: 2600 }); tone('sine', 165, 163, t, 0.002, 0.35, 0.09); noise(t, 0.002, 0.08, 0.08, 'lowpass', 900, 200); },
+    tangle(t) {
+      [76, 72, 69, 64, 60, 57].forEach((m, i) => tone('sawtooth', mtof(m), mtof(m) * 0.998, t + i * 0.055, 0.002, 0.5, 0.03, sfxBus, { f: 2400 }));
+      tone('sine', 98, 49, t, 0.01, 0.8, 0.2);
+    },
   };
 
   A.play = function (name, o = {}) {

@@ -860,19 +860,34 @@
     G.Net.vis('hmPay', R1(h.x), R1(h.z), Math.round(c), h.key);
   }
   const leechOf = (h) => (h.hmPactT > 0 ? HM.pact.leech + 0.04 * cv(h, 'hmThirst') : 0);
+  // drinking from many at once (2026-12-08: area hits on a crowd healed it many times over late in a
+  // run). Each enemy it draws blood from stays on its list for `win` s after the last draw; the first
+  // on the list gives all it would, every one after half of the one before (k), so however many it
+  // drinks from at once it gets back at most twice what one gives. A boss and its parts count as one.
+  HM.draw = { win: 0.6, k: 0.5 };
+  function drawK(h, t) {
+    const src = (t && t.boss) || t, now = G.Game.time, m = h.hmDraw || (h.hmDraw = new Map());
+    for (const [q, v] of m) if (now - v.at > HM.draw.win || now < v.at) m.delete(q);
+    let v = m.get(src);
+    if (!v) { v = { n: (h.hmDrawN = (h.hmDrawN || 0) + 1), at: now }; m.set(src, v); }
+    else v.at = now;
+    let rank = 0;
+    for (const w of m.values()) if (w.n < v.n) rank++;
+    return Math.pow(HM.draw.k, rank);
+  }
   // '피의 군주': with full fury, a second drop goes out and the drops make them bleed
   const LORD = { more: 1, color: 0xff6070 };
   const PACT_AURA = { cd: 1.4 };
   def({
     id: 'bloodmage', tier: 3, name: '혈마도사', role: '제 피를 바쳐 힘을 얻는 흑마법사', emblem: 'bloodmoon', css: '#e05a6a', energy: HC, ultDur: 6, size: 1.02,
     resource: { max: 10, name: '혈기' },
-    trait: { name: '피의 대가', desc: '스킬은 현재 체력의 일부를 바쳐야 쓸 수 있습니다(마지막 1은 남김). 바친 체력 10마다 혈기 +1(최대 10), 혈기 하나당 주는 피해 +3%. 5초 동안 바치지 않으면 혈기가 조금씩 식습니다. 피는 피의 계약·혈창·혈액 폭발·혈월로만 되찾습니다.' },
+    trait: { name: '피의 대가', desc: '스킬은 현재 체력의 일부를 바쳐야 쓸 수 있습니다(마지막 1은 남김). 바친 체력 10마다 혈기 +1(최대 10), 혈기 하나당 주는 피해 +3%. 5초 동안 바치지 않으면 혈기가 조금씩 식습니다. 피는 피의 계약, 혈창, 혈액 폭발, 혈월로만 되찾고, 여러 적에게서 한꺼번에 되찾으면 둘째 적부터는 앞 적의 절반씩만 돌아옵니다.' },
     basic: { name: '핏방울', icon: 'drop', desc: '적을 따라가는 빠른 핏방울', spread: 0.1, sfx: 'blood' },
     stats(s) { s.maxHp = 110; s.dmg = 13; s.fireRate = 3.4; s.projSpeed = 30; s.projLife = 0.72; s.projSize = 0.95; s.homing += 0.35; },
     fireMod: (h) => ((h.res || 0) >= 10 && cv(h, 'hmLord') ? LORD : null),
     skills: [
       { name: '혈창', icon: 'bloodlance', kind: 'charge', cd: 5, chargeTime: 0.9, line: (ch, s) => ({ len: HM.lance.len, w: (0.8 + ch * 1.2) * s.lanceWidth }),
-        desc: '체력 9%를 바쳐 피의 창을 모았다가 떼면 22m를 꿰뚫음(피해 30~100). 끝까지 모으면 맞은 적이 4초 동안 출혈(초당 6)하고, 준 피해의 15%만큼 체력을 되찾음',
+        desc: '체력 9%를 바쳐 피의 창을 모았다가 떼면 22m를 꿰뚫음(피해 30~100). 끝까지 모으면 맞은 적이 4초 동안 출혈(초당 6)하고, 준 피해의 15%만큼 체력을 되찾음(둘째 적부터 절반씩)',
         up: '혈창 피해 <b>+45%</b>, 굵기 <b>+20%</b>',
         use(h, a) {
           const s = h.stats, ch = U.clamp(a.ch || 0, 0, 1), full = ch > 0.95, ang = a.ang, w = (0.8 + ch * 1.2) * s.lanceWidth;
@@ -882,13 +897,13 @@
           pay(h, HM.pay.s1);
           let got = 0;
           C.line(h.x, h.z, ang, HM.lance.len, w, (t) => {
-            got += C.damage(t, (HM.lance.dmg + HM.lance.full * ch) * s.lanceMult * s.dmgMult, { kx: Math.cos(ang), kz: Math.sin(ang), knock: 5 + 6 * ch, source: 'skill', procs: full, by: h }) || 0;
-            if (full) bleed(h, t, HM.lance.bleed, 4);
+            const d = C.damage(t, (HM.lance.dmg + HM.lance.full * ch) * s.lanceMult * s.dmgMult, { kx: Math.cos(ang), kz: Math.sin(ang), knock: 5 + 6 * ch, source: 'skill', procs: full, by: h }) || 0;
+            if (full) { if (d > 0) got += d * drawK(h, t); bleed(h, t, HM.lance.bleed, 4); }
           });
-          if (full && got > 0) h.heal(got * HM.lance.heal, false);
+          if (got > 0) h.heal(got * HM.lance.heal, false);
         } },
       { name: '피의 계약', icon: 'pact', kind: 'self', cd: 14,
-        desc: '체력 20%를 바쳐 5초 동안 주는 피해 +30%, 주는 모든 피해의 15%만큼 체력을 되찾음(흡혈). 그동안 핏방울이 적을 하나 더 꿰뚫음',
+        desc: '체력 20%를 바쳐 5초 동안 주는 피해 +30%, 주는 모든 피해의 15%만큼 체력을 되찾음(흡혈, 여러 적이면 둘째부터 절반씩). 그동안 핏방울이 적을 하나 더 꿰뚫음',
         up: '피의 계약 대기시간 <b>-15%</b>, 지속 <b>+0.5초</b>',
         use(h) {
           const dur = HM.pact.dur + extra(h.stats) + 2 * cv(h, 'hmPact');
@@ -896,7 +911,7 @@
           if (h.auth) pay(h, HM.pay.s2);
         } },
       { name: '혈액 폭발', icon: 'hemorrhage', kind: 'place', cd: 10, range: 16, ring: (s) => HM.burst.r * s.meteorRadius,
-        desc: '체력 12%를 바쳐 정한 자리의 피를 끓임: 0.6초 뒤 4m 안의 적에게서 피가 터져 나와 피해 60과 4초 출혈(초당 8). 맞은 적 하나마다 체력 5를 되찾음',
+        desc: '체력 12%를 바쳐 정한 자리의 피를 끓임: 0.6초 뒤 4m 안의 적에게서 피가 터져 나와 피해 60과 4초 출혈(초당 8). 첫 적에게서 체력 5를 되찾고, 다음 적부터는 절반씩',
         up: '혈액 폭발 피해 <b>+40%</b>, 범위 <b>+15%</b>',
         use(h, a) {
           const s = h.stats, R = HM.burst.r * s.meteorRadius, x = a.x, z = a.z;
@@ -905,12 +920,12 @@
           pay(h, HM.pay.s3);
           G.Enemies.later(HM.burst.t, () => {
             let n = 0;
-            C.forEachTarget(x, z, R, (t) => { n++; C.damage(t, HM.burst.dmg * s.meteorMult * s.dmgMult, { kx: t.x - x, kz: t.z - z, knock: 4, source: 'skill', by: h }); bleed(h, t, HM.burst.bleed, 4); });
-            if (n) h.heal(n * HM.burst.heal, false);
+            C.forEachTarget(x, z, R, (t) => { n += drawK(h, t); C.damage(t, HM.burst.dmg * s.meteorMult * s.dmgMult, { kx: t.x - x, kz: t.z - z, knock: 4, source: 'skill', by: h }); bleed(h, t, HM.burst.bleed, 4); });
+            if (n > 0) h.heal(n * HM.burst.heal, false);
           });
         } },
     ],
-    ult: { name: '혈월', icon: 'bloodmoon', desc: '붉은 달을 띄움: 6초 동안 14m 안의 모든 적이 출혈(초당 14)하고, 0.5초마다 10m 안의 가까운 적 넷에게서 피를 빨아들임(하나당 피해 26, 그 40%만큼 회복). 그동안 혈기가 가득 차고 스킬에 체력을 바치지 않음' },
+    ult: { name: '혈월', icon: 'bloodmoon', desc: '붉은 달을 띄움: 6초 동안 14m 안의 모든 적이 출혈(초당 14)하고, 0.5초마다 10m 안의 가까운 적 넷에게서 피를 빨아들임(하나당 피해 26, 첫 적은 그 40%를 회복하고 다음 적부터는 절반씩). 그동안 혈기가 가득 차고 스킬에 체력을 바치지 않음' },
     dealtK: (h) => (1 + HM.fury * (h.res || 0)) * (h.hmPactT > 0 ? HM.pact.dmg : 1),
     // the pact pierces; '피의 서약' makes cooldowns run faster while it lasts (its own aura)
     onShot: (h) => (h.hmPactT > 0 ? PACT_SHOT : null),
@@ -918,7 +933,7 @@
     // under the pact every blow drinks; '피의 군주': drops at full fury make them bleed
     onHitK(h, t, dealt, crit, killed, o) {
       const L = leechOf(h);
-      if (L > 0 && dealt > 0 && h.hp < h.stats.maxHp) h.heal(dealt * L, true);
+      if (L > 0 && dealt > 0) { const q = drawK(h, t); if (h.hp < h.stats.maxHp) h.heal(dealt * L * q, true); }
       if (o.source === 'bolt' && !killed && (h.res || 0) >= 10 && cv(h, 'hmLord')) bleed(h, t, 5, 3);
     },
     // (host) the bleeding, and fury ebbing once nothing is paid
@@ -938,7 +953,7 @@
       h.hmEbbT = 1.5;
       h.res = Math.max(0, h.res - 1);
     },
-    reset(h) { h.hmPaid = 0; h.hmEbbT = 0; h.hmPactT = 0; for (const t of BLEED) if (t.bleedBy === h) BLEED.delete(t); },
+    reset(h) { h.hmPaid = 0; h.hmEbbT = 0; h.hmPactT = 0; h.hmDraw = null; h.hmDrawN = 0; for (const t of BLEED) if (t.bleedBy === h) BLEED.delete(t); },
     ultStart(h) {
       G.Net.vis('ultFx', 'bloodmage', R1(h.x), R1(h.z), h.key);
       G.Net.vis('hmMoon', uid(h), R1(h.ultT), h.key);
@@ -957,7 +972,7 @@
       let got = 0;
       for (const t of list.slice(0, M.n)) {
         pts.push(R1(t.x), R1(t.z));
-        got += C.damage(t, M.dmg * s.dmgMult, { canCrit: false, source: 'ult', cls: 'blood', by: h }) || 0;
+        got += (C.damage(t, M.dmg * s.dmgMult, { canCrit: false, source: 'ult', cls: 'blood', by: h }) || 0) * drawK(h, t);
       }
       if (pts.length) G.Net.vis('hmDrain', pts, h.key);
       if (got > 0) h.heal(got * M.heal, true);
