@@ -358,7 +358,7 @@
         const b = e.target.closest('.cls-card');
         if (b && !b.disabled && G.Net.setClass(b.dataset.c)) G.Audio.play('ui');
       });
-      grid.addEventListener('mouseover', (e) => { const b = e.target.closest('.cls-card'); UI.clsHover = b ? b.dataset.c : null; renderClsInfo(); });
+      grid.addEventListener('mouseover', (e) => { const b = e.target.closest('.cls-card'); if (b) { UI.clsHover = b.dataset.c; renderClsInfo(); } });
       grid.addEventListener('mouseleave', () => { UI.clsHover = null; renderClsInfo(); });
     }
     const byCls = new Map(list.map((it) => [it.cls, it]));
@@ -406,12 +406,41 @@
       c.skills.map((s, i) => `<li><kbd>${keys[i]}</kbd><b>${s.name}</b>${how(s)}${s.desc}</li>`).join('') +
       `<li><kbd>${keys[3]}</kbd><b>${c.ult.name}</b>${c.ult.desc}</li></ul>`;
   }
+  // A character sheet sits in a slot as tall as the tallest of the twenty-one at this width. Pointing
+  // at a character with a longer sheet used to grow the panel, which (centred, or scrolled to its foot)
+  // moved the grid under the pointer onto another character, whose sheet moved it back: the screen
+  // shook. The slot is bare, so the sheet's frame still hugs its own text. Measured again when the
+  // screen opens, the width changes or the fonts arrive.
+  function fitSheet(el, html) {
+    const slot = el.parentElement, w = slot.clientWidth;
+    if (!w || +slot.dataset.fitW === w) return;
+    const keep = el.innerHTML;
+    slot.style.minHeight = '';
+    let max = 0;
+    // (offsetHeight is in the panel's own pixels, as min-height is: a phone draws the panel zoomed and
+    // the on-screen size would come out short. It rounds, so one pixel more: a fraction left over still
+    // nudged the panel when the tallest showed)
+    for (const id of G.Classes.order) { el.innerHTML = html(id); max = Math.max(max, slot.offsetHeight); }
+    el.innerHTML = keep;
+    slot.style.minHeight = max + 1 + 'px';
+    slot.dataset.fitW = w;
+  }
+  const lobbySheet = (id) => clsInfoHtml(G.Classes.get(id));
+  const soloSheet = (id) => clsInfoHtml(G.Classes.get(id), recLine(id));
+  function refitSheets(force) {
+    for (const k of ['solo-cls-info', 'lobby-cls-info']) if (force) $(k).parentElement.dataset.fitW = '';
+    if (UI.current === 'chars') fitSheet($('solo-cls-info'), soloSheet);
+    if (UI.current === 'lobby') fitSheet($('lobby-cls-info'), lobbySheet);
+  }
+  addEventListener('resize', () => refitSheets(false));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => refitSheets(true));
   // the lobby: the chosen (or hovered) character
   function renderClsInfo() {
+    fitSheet($('lobby-cls-info'), lobbySheet);
     const id = UI.clsHover || G.Net.classOf(G.Net.me);
     if (UI.clsInfoKey === id) return;
     UI.clsInfoKey = id;
-    $('lobby-cls-info').innerHTML = clsInfoHtml(G.Classes.get(id));
+    $('lobby-cls-info').innerHTML = lobbySheet(id);
   }
 
   // ---------------- solo: character screen ----------------
@@ -426,7 +455,8 @@
       }).join('');
       grid.addEventListener('click', (e) => { const b = e.target.closest('.cls-card'); if (b) UI.pickSolo(b.dataset.c); });
       grid.addEventListener('dblclick', (e) => { const b = e.target.closest('.cls-card'); if (b) { UI.pickSolo(b.dataset.c); UI.show('diff'); } });
-      grid.addEventListener('mouseover', (e) => { const b = e.target.closest('.cls-card'); UI.soloHover = b ? b.dataset.c : null; renderSoloInfo(); });
+      // (the gaps between cards keep the last one: crossing them doesn't flash the chosen one's sheet)
+      grid.addEventListener('mouseover', (e) => { const b = e.target.closest('.cls-card'); if (b) { UI.soloHover = b.dataset.c; renderSoloInfo(); } });
       grid.addEventListener('mouseleave', () => { UI.soloHover = null; renderSoloInfo(); });
     }
     // each card shows how far that character has been
@@ -438,6 +468,7 @@
     }
     UI.soloHover = null;
     UI.soloInfoKey = null;
+    $('solo-cls-info').parentElement.dataset.fitW = '';
     renderSoloInfo();
   };
   UI.pickSolo = function (id) {
@@ -450,16 +481,20 @@
     UI.soloHover = null;
     renderSoloInfo();
   };
-  function renderSoloInfo() {
-    const id = UI.soloHover || G.Game.soloClass;
-    $('btn-chars-next').textContent = ro(G.Classes.get(G.Game.soloClass).name) + ' 결정';
-    if (UI.soloInfoKey === id) return;
-    UI.soloInfoKey = id;
+  // a character's line in the records book, over its sheet
+  function recLine(id) {
     const r = G.Save.rec().cls[id], n = r ? r.n | 0 : 0;
-    const line = n > 0
+    return n > 0
       ? `<p class="cls-rec-line"><span><b>${n}</b>판</span><span>승리 <b>${r.w | 0}</b></span><span>최고 <b>${r.wave | 0}</b>스테이지</span><span>최고 점수 <b>${U.fmtNum(r.score || 0)}</b></span></p>`
       : '<p class="cls-rec-line none">플레이 기록 없음</p>';
-    $('solo-cls-info').innerHTML = clsInfoHtml(G.Classes.get(id), line);
+  }
+  function renderSoloInfo() {
+    const id = UI.soloHover || G.Game.soloClass, el = $('solo-cls-info');
+    $('btn-chars-next').textContent = ro(G.Classes.get(G.Game.soloClass).name) + ' 결정';
+    fitSheet(el, soloSheet);
+    if (UI.soloInfoKey === id) return;
+    UI.soloInfoKey = id;
+    el.innerHTML = soloSheet(id);
   }
 
   // ---------------- records ----------------
