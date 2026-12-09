@@ -68,7 +68,16 @@
     go('btn-settings-back', () => UI.show(UI.settingsBack || 'menu'));
     go('btn-resume', () => G.Game.resume());
     go('btn-pause-settings', () => { UI.settingsBack = 'pause'; UI.show('settings'); });
-    go('btn-quit', () => G.Game.quit());
+    // giving up throws the run away, so the first press only asks (a second within 3 s goes)
+    go('btn-quit', () => {
+      if (performance.now() < UI.quitArm) { quitDisarm(); G.Game.quit(); return; }
+      const b = $('btn-quit');
+      UI.quitArm = performance.now() + 3000;
+      b.textContent = G.Game.mode !== 'solo' ? '한 번 더 누르면 방을 나갑니다' : '한 번 더 누르면 이번 판을 포기합니다';
+      b.classList.add('armed');
+      clearTimeout(UI.quitT);
+      UI.quitT = setTimeout(quitDisarm, 3000);
+    });
     go('btn-retry', () => G.Game.start(G.Game.mode === 'host' ? 'host' : 'solo'));
     go('btn-go-menu', () => { if (G.Net.inRoom()) G.Game.leaveRoom(); else G.Game.toMenu(); });
     go('btn-go-lobby', () => G.Game.backToLobby());
@@ -107,8 +116,17 @@
     // settings
     const S = G.Settings;
     // (a slider's glass fills up to its knob: --v)
-    const fill = (el) => el.style.setProperty('--v', ((el.value - el.min) / (el.max - el.min || 1)) * 100 + '%');
-    const bindRange = (id, key) => { const el = $(id); el.value = S[key]; fill(el); el.addEventListener('input', () => { S[key] = parseFloat(el.value); fill(el); G.saveSettings(); G.Audio.setVolumes(); }); };
+    // (and its label says how loud, in steps of 5)
+    const fill = (el) => {
+      el.style.setProperty('--v', ((el.value - el.min) / (el.max - el.min || 1)) * 100 + '%');
+      if (el.vOut) el.vOut.textContent = Math.round(el.value * 100) + '%';
+    };
+    const bindRange = (id, key) => {
+      const el = $(id), lab = document.querySelector(`label[for="${id}"]`);
+      if (lab) { el.vOut = document.createElement('span'); el.vOut.className = 'set-v'; lab.appendChild(el.vOut); }
+      el.value = S[key]; fill(el);
+      el.addEventListener('input', () => { S[key] = parseFloat(el.value); fill(el); G.saveSettings(); G.Audio.setVolumes(); });
+    };
     bindRange('set-master', 'master'); bindRange('set-music', 'music'); bindRange('set-sfx', 'sfx');
     const bindCheck = (id, key) => { const el = $(id); el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; G.saveSettings(); }); };
     bindCheck('set-shake', 'shake'); bindCheck('set-dmgnum', 'dmgNumbers'); bindCheck('set-fps', 'showFps');
@@ -172,6 +190,13 @@
     });
   };
   function setStatus(id, msg, err) { const el = $(id); el.textContent = msg; el.classList.toggle('err', !!err); }
+  function quitDisarm() {
+    UI.quitArm = 0;
+    clearTimeout(UI.quitT);
+    const b = $('btn-quit');
+    b.classList.remove('armed');
+    b.textContent = G.Game.mode !== 'solo' ? '방 나가기' : '포기하고 메뉴로';
+  }
 
   UI.show = function (name) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + name));
@@ -188,7 +213,7 @@
       const mp = G.Game.mode !== 'solo';
       $('pause-title').textContent = mp ? '메뉴' : '일시정지';
       $('btn-resume').textContent = mp ? '돌아가기' : '계속하기';
-      $('btn-quit').textContent = mp ? '방 나가기' : '포기하고 메뉴로';
+      quitDisarm();
       $('pause-note').textContent = mp ? '같이 하기 중에는 게임이 멈추지 않습니다' : '';
       $('screen-pause').classList.toggle('coop', mp);
     }
@@ -263,7 +288,8 @@
     const c = UI.pickedColor == null ? N.color : UI.pickedColor;
     $('coop-colors').querySelectorAll('.swatch').forEach((b) => b.classList.toggle('on', +b.dataset.c === c));
     if (N.reason) setStatus('coop-status', N.reason, true);
-    else if (N.status !== 'joining') setStatus('coop-status', '');
+    // (nobody to play with: a room of one still starts, with AI teammates)
+    else if (N.status !== 'joining') setStatus('coop-status', off ? '' : '함께할 사람이 없으면 방을 만들고 AI 동료를 넣으세요');
   };
   UI.renderLobby = function () {
     const N = G.Net;
@@ -780,14 +806,19 @@
   const SKILL_CARD = { lance: 0, glacial: 1, meteor: 2 };
   const cardIcon = (d, P) => (P && P.cls && SKILL_CARD[d.id] != null ? P.cls.skills[SKILL_CARD[d.id]].icon : d.icon);
   UI.renderUpgradeList = function () {
-    const P = G.Player, UP = G.Upgrades;
-    const html = P ? P.up.order.map((id) => {
-      const d = UP.byId[id], fm = P.cls.cardForm ? P.cls.cardForm(d) : null;
-      const tip = G.Upgrades.nameOf(d, P) + (fm ? ' (' + fm.t + ')' : '');
-      return `<div class="upg r-${d.rarity}" title="${U.esc(tip)}">${G.Icons.svg(cardIcon(d, P))}<b>${P.up.levels[id]}</b></div>`;
-    }).join('') : '';
-    E['upgrade-list'].innerHTML = html;
-    $('pause-build').innerHTML = html || '<span class="muted small">고른 카드 없음</span>';
+    const P = G.Player, UP = G.Upgrades, ids = P ? P.up.order.filter((id) => UP.byId[id]) : [];
+    const name = (d) => { const fm = P.cls.cardForm ? P.cls.cardForm(d) : null; return [UP.nameOf(d, P), fm]; };
+    E['upgrade-list'].innerHTML = ids.map((id) => {
+      const d = UP.byId[id], [nm, fm] = name(d);
+      return `<div class="upg r-${d.rarity}" title="${U.esc(nm + (fm ? ' (' + fm.t + ')' : ''))}">${G.Icons.svg(cardIcon(d, P))}<b>${P.up.levels[id]}</b></div>`;
+    }).join('');
+    // the pause screen spells the build out: no hovering for names on a phone
+    $('pause-build').innerHTML = ids.length ? `<div class="pb-head">고른 카드<b>${ids.reduce((n, id) => n + P.up.levels[id], 0)}</b></div><div class="pb-list">` + ids.map((id) => {
+      const d = UP.byId[id], [nm, fm] = name(d), lv = P.up.levels[id], fb = id[0] === '_';
+      const lvTxt = !fb && d.max > 1 && d.max <= 10 ? `${lv}<i>/${d.max}</i>` : lv > 1 ? `×${lv}` : '';
+      return `<div class="pb-row r-${d.rarity}"><span class="pb-ico">${G.Icons.svg(cardIcon(d, P))}</span>` +
+        `<span class="pb-name">${U.esc(nm)}${fm && fm.k !== 'both' ? `<small>${fm.t}</small>` : ''}</span><b>${lvTxt}</b></div>`;
+    }).join('') + '</div>' : '<span class="muted small">고른 카드 없음</span>';
   };
 
   // ---------------- cards ----------------
@@ -857,6 +888,15 @@
   };
 
   // ---------------- results ----------------
+  // the build the run ended with, in the records book's chips (hover or hold one for its name)
+  function buildStrip() {
+    const P = G.Player, UP = G.Upgrades, ids = P && P.up ? P.up.order.filter((id) => UP.byId[id]) : [];
+    if (!ids.length) return '';
+    return `<div class="go-build"><small>고른 카드</small><div class="rh-cards">` + ids.map((id) => {
+      const d = UP.byId[id], lv = P.up.levels[id];
+      return `<span class="rh-card r-${d.rarity}" title="${U.esc(UP.nameOf(d, P))}${lv > 1 ? ' ' + lv + '단계' : ''}">${G.Icons.svg(cardIcon(d, P))}${lv > 1 ? `<b>${lv}</b>` : ''}</span>`;
+    }).join('') + '</div></div>';
+  }
   UI.showGameOver = function (o) {
     const t = $('go-title');
     t.textContent = o.victory ? '승리' : '패배';
@@ -873,7 +913,9 @@
     if (o.cls && o.clsBest) marks.push(o.cls.name + (o.clsBest === 'first' ? ' 첫 기록' : o.clsBest === 'wave' ? ' 최고 스테이지 갱신' : ' 최고 점수 갱신'));
     $('go-stats').innerHTML = (marks.length ? `<div class="go-marks">${marks.map((m) => `<span>${m}</span>`).join('')}</div>` : '') +
       `<div class="go-hero"><div><small>점수</small><b>${U.fmtNum(o.score)}</b></div><div><small>스테이지</small><b>${o.wave}${o.wave <= 15 ? '<i>/ 15</i>' : ''}</b></div></div>` +
-      '<div class="ledger">' + rows.map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('') + '</div>';
+      '<div class="ledger">' + rows.map((r) => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('') + '</div>' + (G.Mobile.on ? '' : buildStrip());
+    // (a phone's short screen keeps the buttons in reach: the build goes under them there)
+    $('go-build-low').innerHTML = G.Mobile.on ? buildStrip() : '';
     $('go-shards').innerHTML = `<b>+${o.shards | 0}</b>영혼 파편<small>보유 ${U.fmtNum(G.Save.data.shards)}</small>`;
     $('btn-continue').classList.toggle('hidden', !o.canContinue);
     $('btn-retry').classList.toggle('hidden', o.coop && !o.host);

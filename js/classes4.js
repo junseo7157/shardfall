@@ -417,7 +417,7 @@
   }
 
   def({
-    id: 'puppet', tier: 3, name: '인형사', role: '적을 실에 매달아 무기로 휘두르는 인형사', emblem: 'marionette', css: '#c4b2f0', energy: PC, ultDur: 6, orb: false,
+    id: 'puppet', tier: 3, name: '인형사', role: '적을 실에 매달아 휘두르는 꼭두각시 장인', emblem: 'marionette', css: '#c4b2f0', energy: PC, ultDur: 6, orb: false,
     resource: { max: 8, name: '실' },
     trait: { name: '꼭두각시', desc: '실에 매단 적은 움직이지도 공격하지도 못하고 인형사의 무기가 됩니다. 그동안 기본 공격은 그 적을 휘두르는 공격으로 바뀌고, 무거운 적일수록 세게(최대 2배), 느리게 휘두릅니다. 휘두를 때마다 매단 적도 피해의 절반을 입습니다. 실은 8초(정예 5초)가 지나면 끊어지며, 보스는 매달 수 없습니다.' },
     basic: { name: '실바늘', icon: 'needle', desc: '빠르게 날아가 적 하나를 꿰뚫는 바늘 / 적을 매단 동안: 그 적을 휘둘러 앞쪽을 넓게 후려침', spread: 0.08, sfx: 'needle' },

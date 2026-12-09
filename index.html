@@ -9,7 +9,7 @@
 <!-- (asked for as print-only so it can't hold up the first paint; the page turns it on, and the text
      takes the fonts on when they arrive) -->
 <link id="font-css" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=f77a1787">
+<link rel="stylesheet" href="css/style.css?v=2af5a1ef">
 <script type="importmap">
 {
   "imports": {
@@ -226,7 +226,7 @@
         <div><kbd>키 누르고 있기</kbd><span>유지형 스킬은 누르는 동안 계속</span></div>
         <div><kbd>1 2 3</kbd><span>카드 고르기</span></div>
         <div><kbd>F</kbd><span>카드 다시 뽑기</span></div>
-        <div><kbd>Esc</kbd><span>일시정지</span></div>
+        <div><kbd>Esc / P</kbd><span>일시정지</span></div>
       </div>
       <div class="tip-groups">
         <section>
@@ -318,6 +318,7 @@
         <button class="btn ghost" id="btn-go-menu">메인 메뉴</button>
       </div>
       <p id="go-note" class="muted small"></p>
+      <div id="go-build-low"></div>
     </div>
   </div>
 </div>
@@ -345,12 +346,12 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '63';
+const BUILD = DEV ? String(Date.now()) : '64';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"2781a207","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"97243398","hero":"f7c442b7","classes":"4339b5cc","classes2":"d56b7485","classes3":"6c35bd87","classes4":"9e85be21","projectiles":"3efbee84","enemies":"528077cb","bosses":"0a9b39b2","pickups":"a6685726","net":"f87b15ba","ai":"77359df8","ui":"3fe49d4c","touch":"d3606631","game":"8d056c95"};
+const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"2781a207","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"97243398","hero":"f7c442b7","classes":"4339b5cc","classes2":"d56b7485","classes3":"6c35bd87","classes4":"629ea6d8","projectiles":"3efbee84","enemies":"528077cb","bosses":"0a9b39b2","pickups":"a6685726","net":"f87b15ba","ai":"ed058c57","ui":"2f87aa7c","touch":"d3606631","game":"a54f59f5"};
 const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each

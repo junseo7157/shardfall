@@ -1207,9 +1207,17 @@
     if (t && (t.elite || t.isBoss) && U.dist(h.x, h.z, t.x, t.z) < 6) return { self: true };
     return count(W, h.x, h.z, 7) >= needOf(b, 3) ? { self: true } : null;
   }
+  // the rewind: health worth taking back (a big chunk whatever waits there; a solid hit when the old
+  // spot is clear), or a way out (hemmed in and hurt, back where it was 3 s ago; the blast it leaves
+  // pushes the crowd off too)
   function chronoRewind(h, b, W, i, sk, melee, hp) {
     const p = h.hist && h.hist[0];
-    return p && p[2] > h.hp + 0.22 * h.stats.maxHp && hp < 0.55 ? { self: true } : null;
+    if (!p) return null;
+    const back = (p[2] - h.hp) / h.stats.maxHp, clear = count(W, p[0], p[1], 3.5) <= 2;
+    if (back > 0.22 && hp < 0.55) return { self: true };
+    if (back > 0.12 * (0.8 + 0.4 * b.p.skill) && hp < 0.8 && clear) return { self: true };
+    if (hp < 0.7 && clear && count(W, h.x, h.z, 3) >= 4 && U.dist(h.x, h.z, p[0], p[1]) > 3) return { self: true };
+    return null;
   }
   function gunRoll(h, b, W) {
     const inc = incoming(h, b, W, 0.35);

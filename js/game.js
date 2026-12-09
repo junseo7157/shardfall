@@ -212,15 +212,24 @@
     if (mode === 'host') { G.Net.evBuf = []; G.Net.runId++; G.Net.setPhase('play'); }
     if (mode !== 'client') nextWave();
     else G.Audio.music('combat');
-    // a word on this character's first skill (co-op characters always; the shard mage for new players)
+    // a word on this character's first skill (co-op characters always; the shard mage for new players).
+    // They wait on the run's own clock: a pause or a card pick holds them, and a run left early never
+    // leaves them to turn up in the next one
     const c = G.Player.cls;
+    tipQ = []; tipT = 0;
     if (G.Save.data.runs <= 3 || c.id !== 'shard') {
       const s1 = c.skills[0], how = G.Classes.HOW[s1.kind][G.Touch.on ? 1 : 0];
       const tips = ['특성 ' + c.trait.name + ': ' + c.trait.desc, (G.Touch.on ? '1번 ' : '우클릭 ') + s1.name + ': ' + how,
         G.Touch.on ? '질주하는 동안은 맞지 않습니다' : '질주(Space, Shift)하는 동안은 맞지 않습니다'];
-      tips.forEach((tx, i) => setTimeout(() => Gm.state === 'playing' && G.UI.toast(tx, '', 5), (G.Touch.on ? 7000 : 2400) + i * 1300));
+      tipQ = tips.map((tx, i) => ({ at: (G.Touch.on ? 7 : 2.4) + i * 1.3, tx }));
     }
   };
+  let tipQ = [], tipT = 0;
+  function tickTips(realDt) {
+    if (!tipQ.length || Gm.state !== 'playing' || Gm.menuOpen || G.UI.current) return;
+    tipT += realDt;
+    while (tipQ.length && tipQ[0].at <= tipT) G.UI.toast(tipQ.shift().tx, '', 5);
+  }
   Gm.pause = function () {
     if (Gm.state !== 'playing') return;
     if (Gm.mode !== 'solo') { Gm.menuOpen = true; G.UI.renderUpgradeList(); G.UI.show('pause'); G.UI.setPlaying(false); return; }
@@ -795,6 +804,7 @@
         if (Gm.state === 'playing' || mp) {
           if (Gm.mode === 'client') updateClient(dt, realDt); else updateWorld(dt, realDt);
         }
+        tickTips(realDt);
         if (Gm.mode === 'client' && Gm.pendingResult) {
           resultT -= realDt;
           if (resultT <= 0) { const r = Gm.pendingResult; Gm.pendingResult = null; showResults(r === 'win'); }

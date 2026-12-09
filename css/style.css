@@ -29,6 +29,9 @@ html, body {
   background: #0d0b09; color: var(--paper);
   font: 15px/1.5 var(--font-ui);
   user-select: none; -webkit-user-select: none;
+  /* Korean breaks between words, never inside one ("빨라집니다" stays whole); a run too long for its
+     box (a pasted link) may still break anywhere */
+  word-break: keep-all; overflow-wrap: break-word;
 }
 body.playing, body.playing * { cursor: none !important; }
 .hidden { display: none !important; }
@@ -323,6 +326,9 @@ body.playing #crosshair { display: block; }
 .btn.primary:hover { background: var(--amber-l); }
 .btn.danger { background: var(--ruby-d); border-color: var(--ruby); }
 .btn.danger:hover { background: var(--ruby); }
+/* a run is only given up on the second press */
+.btn.danger.armed { background: var(--ruby); border-color: var(--ruby-l); animation: quitarm 0.9s ease-in-out infinite; }
+@keyframes quitarm { 50% { box-shadow: 0 0 0 2px var(--ruby-l), 0 0 14px rgba(230, 80, 90, 0.55); } }
 .btn.ghost { background: none; border-color: transparent; color: var(--paper2); }
 .btn.ghost:hover { color: var(--paper); border-color: var(--lead2); }
 .btn.small { min-height: 34px; padding: 6px 14px; font-size: 14px; }
@@ -421,6 +427,7 @@ input:focus { border-color: var(--amber); }
 /* sliders: a leaded strip of amber glass with a diamond knob (--v is how full it is, set by ui.js) */
 .set-row input[type=range] { -webkit-appearance: none; appearance: none; width: 220px; height: 26px; margin: 0; background: none; cursor: pointer; }
 .set-row input[type=range]:focus { outline: none; }
+.set-v { margin-left: 9px; font: 700 12.5px var(--font-title); color: var(--muted); font-variant-numeric: tabular-nums; }
 .set-row input[type=range]::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(90deg, var(--amber) 0 var(--v, 50%), #0b0907 var(--v, 50%)); border: 2px solid var(--ink); box-shadow: 0 0 0 1px var(--lead2); }
 .set-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; transform: rotate(45deg); background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 0 0 1px var(--lead2); }
 .set-row input[type=range]:hover::-webkit-slider-thumb, .set-row input[type=range]:focus-visible::-webkit-slider-thumb { background: var(--amber-l); }
@@ -522,10 +529,23 @@ input:focus { border-color: var(--amber); }
 .ledger > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; padding: 7px 0 6px; border-bottom: 1px solid rgba(90, 74, 58, 0.6); font-size: 13.5px; color: var(--paper2); }
 .ledger b { font: 800 15.5px/1.2 var(--font-title); color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ledger small { margin-left: 7px; font: 500 11.5px var(--font-ui); color: var(--muted); }
+.go-build { margin-top: 12px; }
+.go-build > small { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.go-build .rh-cards { gap: 7px; max-height: 92px; overflow-y: auto; padding: 1px 6px 7px 1px; }
 #go-shards { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; color: var(--paper2); font-size: 14px; }
 #go-shards b { font: 800 22px/1 var(--font-title); color: var(--amber-l); }
 #go-shards small { margin-left: auto; font-size: 12.5px; color: var(--muted); }
-#pause-build { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 4px; }
+#pause-build { margin: 12px 0 2px; }
+.pb-head { display: flex; align-items: baseline; gap: 7px; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
+.pb-head b { font: 800 14px/1 var(--font-title); color: var(--paper2); font-variant-numeric: tabular-nums; }
+.pb-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; max-height: min(38vh, 292px); overflow-y: auto; padding-right: 4px; }
+.pb-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 0 3px; border-bottom: 1px solid rgba(90, 74, 58, 0.45); }
+.pb-ico { width: 24px; height: 24px; flex: none; padding: 2px; background: var(--gd); border: 1.5px solid var(--ink); outline: 1px solid var(--g); }
+.pb-ico .ico { --ia: var(--gl); --ib: var(--paper); }
+.pb-name { flex: 1; min-width: 0; font-size: 13px; color: var(--paper2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-name small { margin-left: 5px; font-size: 10.5px; color: var(--muted); }
+.pb-row > b { flex: none; font: 800 13px/1 var(--font-title); color: var(--paper); font-variant-numeric: tabular-nums; }
+.pb-row > b i { font-style: normal; font-weight: 600; font-size: 11px; color: var(--muted); }
 #go-note:empty, #pause-note:empty { display: none; }
 /* co-op never pauses: its menu and card screens only lightly veil the fight going on behind them */
 .screen.dim.coop { background: rgba(9, 7, 5, 0.34); }
