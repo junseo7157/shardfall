@@ -90,10 +90,10 @@
   // toward the aim (len: how far); self: around its caster (that radius)
   CL.ULT_AIM = {
     shard: { r: 18, min: 3, ring: 6.5 }, ranger: { r: 22, min: 6, ring: 5 }, pyro: { r: 18, min: 5, ring: 5 }, engineer: { r: 20, min: 4, ring: 6 },
-    assassin: { r: 14, min: 4, ring: 5.5 }, necro: { r: 16, min: 4, ring: 7 }, gravity: { r: 18, min: 5, ring: 9 }, blademaster: { r: 8, min: 2.5, ring: 4.5 },
-    alchemist: { r: 14, min: 3, ring: 6 }, astral: { r: 18, min: 5, ring: 5 },
+    assassin: { r: 14, min: 4, ring: 5.5 }, necro: { r: 16, min: 4, ring: 7 }, gravity: { r: 18, min: 5, ring: 9 }, blademaster: { r: 8, min: 2.5, ring: 5.5 },
+    alchemist: { r: 14, min: 3, ring: 6 }, astral: { r: 18, min: 5, ring: 5 }, guardian: { r: 10, min: 0, ring: 7.5 },
     berserker: { dir: true, len: 8.5, arc: 1.4 }, gunslinger: { dir: true, len: 14, arc: 0.6 },
-    guardian: { self: 7.5 }, cleric: { self: 10 }, chrono: { self: 12 }, druid: { self: 9 }, bard: { self: 9 },
+    cleric: { self: 10 }, chrono: { self: 12 }, druid: { self: 9 }, bard: { self: 9 },
     volt: { self: 12 }, bloodmage: { self: 10 }, talisman: { self: 13 }, puppet: { self: 13 },
   };
 

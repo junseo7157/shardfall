@@ -40,8 +40,11 @@
   const NK = (CL.NK = { dmg: 10, rate: 3.3, warriors: 3, warriorMax: 10, swing: 0.75, swingDmg: 8.6, archers: 2, archerMax: 4, shot: 1.1, arrow: 9.4, archerDur: 12,
     // bone armour: the shield and the burst, each a base plus so much per soul burnt
     armor: { shield: 25, shieldPer: 6, burst: 20, burstPer: 4 },
-    // the gate of the dead: its warriors' blows (× a warrior's) and the closing burst (+ so much per soul)
-    gate: { k: 0.7, burst: 120, perSoul: 0.15 } });
+    // the gate of the dead: its warriors' blows (× a warrior's) and the closing burst (+ so much per
+    // soul; the souls stay). n warriors come out `per` at a time, from `first` s every `every` s, and
+    // stay until it shuts (`end` s). The hands of the dead hold whatever is within grabR as it opens;
+    // up to `raise` enemies falling within raiseR of it get up again on our side.
+    gate: { k: 0.85, burst: 120, perSoul: 0.15, n: 12, per: 3, first: 0.35, every: 0.45, end: 6.2, grabR: 6, grab: 30, root: 1.5, raiseR: 9, raise: 6 } });
   // With the souls full (10), the raise brings a champion as well, for 5 souls; one of each at a time.
   // The skeleton knight (S1) draws the monsters within `taunt` m (not bosses) and holds them with
   // hp = `hp` × its master's max health. It takes blows the way a hero does (stage and difficulty
@@ -134,29 +137,46 @@
           }
         } },
     ],
-    ult: { name: '망자의 문', icon: 'gate', desc: '조준한 곳에 거대한 뼈의 문을 세움: 6초 동안 해골 전사 10구가 줄지어 쏟아져 나와 적에게 달려들고, 문이 닫히는 순간 모은 영혼을 모두 터뜨려 7m를 휩쓰는 영혼 폭발(영혼 하나당 +15%)' },
+    ult: { name: '망자의 문', icon: 'gate', desc: '조준한 곳에 거대한 뼈의 문을 세움: 열리는 순간 6m 안의 적을 망자의 손이 1.5초 붙잡고, 해골 전사 12구가 셋씩 쏟아져 나와 문이 닫힐 때까지 싸움. 문 곁 9m에서 쓰러진 적은 해골 전사로 일어나 함께 싸움(최대 6구). 6초 뒤 문이 닫히며 7m를 휩쓰는 영혼 폭발(모은 영혼 하나당 +15%, 영혼은 그대로 남음)' },
     // a soul for every death close by (the host counts them; the gauge reaches the player with its hero)
-    // ('영혼 착취' reaches further and sometimes reaps two)
+    // ('영혼 착취' reaches further and sometimes reaps two). Near an open gate the dead get up again.
     onNearKill(h, e) {
+      const g = h.nkGate, Q = NK.gate;
+      if (g && G.Game.time < g.until && g.n < Q.raise && !e.isBoss && U.dist2(g.x, g.z, e.x, e.z) < Q.raiseR * Q.raiseR) {
+        g.n++;
+        G.Net.vis('nkSkel', g.id + '-r' + g.n, R1(e.x), R1(e.z), R1(Math.max(0.5, g.until - G.Game.time + 0.2)), 1, h.key);
+      }
       const L = cv(h, 'nkReap'), R = NK_SOUL_R + 4 * L;
       if ((h.res || 0) >= 10 || U.dist2(h.x, h.z, e.x, e.z) > R * R) return;
       CL.gain(h, L && Math.random() < 0.25 * L ? 2 : 1);
       G.Net.vis('nkSoul', R1(e.x), R1(e.z), h.key);
     },
     ultStart(h) {
-      const p = ultSpot(h, 16, 4), id = uid(h), n = h.res || 0, s = h.stats, fa = Math.atan2(h.z - p.z, h.x - p.x);
-      h.res = 0;
+      const p = ultSpot(h, 16, 4), id = uid(h), s = h.stats, fa = Math.atan2(h.z - p.z, h.x - p.x), Q = NK.gate;
       G.Net.vis('ultFx', 'necro', R1(h.x), R1(h.z), h.key);
       G.Net.vis('nkGate', id, R1(p.x), R1(p.z), R2(fa), 6.5, h.key);
-      for (let k = 0; k < 10; k++) {
-        G.Enemies.later(0.7 + k * 0.5, () => {
+      // the hands of the dead come up first and hold whatever stands near
+      G.Net.vis('nkGrasp', R1(p.x), R1(p.z), Q.grabR);
+      C.forEachTarget(p.x, p.z, Q.grabR, (t) => {
+        C.damage(t, Q.grab * s.dmgMult, { source: 'ult', by: h });
+        if (t.isBoss) slow(t, 0.5, Q.root); else if (t.rootFor) t.rootFor(Q.root);
+      });
+      // then the dead pour out, a few at a time, and stay until it shuts
+      for (let k = 0; k < Q.n; k++) {
+        const at = Q.first + Math.floor(k / Q.per) * Q.every;
+        G.Enemies.later(at, () => {
           const b = fa + U.rand(-0.9, 0.9), q = freeSpot(p.x + Math.cos(b) * 1.8, p.z + Math.sin(b) * 1.8, 0.45);
-          G.Net.vis('nkSkel', id + '-' + k, R1(q.x), R1(q.z), 6, 1, h.key);
+          G.Net.vis('nkSkel', id + '-' + k, R1(q.x), R1(q.z), R1(Q.end - at + 0.2), 1, h.key);
         });
       }
-      G.Enemies.later(6.2, () => {
+      // (whatever falls near it while it stands rises too: onNearKill)
+      h.nkGate = { x: p.x, z: p.z, until: G.Game.time + Q.end, n: 0, id };
+      G.Enemies.later(Q.end, () => {
+        if (h.nkGate && h.nkGate.id === id) h.nkGate = null;
+        // the souls lend their strength to the closing blast and stay where they are
+        const n = h.res || 0;
         G.Net.vis('nkBurst', R1(p.x), R1(p.z), n);
-        C.forEachTarget(p.x, p.z, 7, (t) => { const [kx, kz] = outward(t, p.x, p.z); C.damage(t, NK.gate.burst * (1 + NK.gate.perSoul * n) * s.dmgMult, { kx, kz, knock: 14, source: 'ult', by: h }); });
+        C.forEachTarget(p.x, p.z, 7, (t) => { const [kx, kz] = outward(t, p.x, p.z); C.damage(t, Q.burst * (1 + Q.perSoul * n) * s.dmgMult, { kx, kz, knock: 14, source: 'ult', by: h }); });
       });
     },
     ultTick(h) { h.ultTick = 1; },
@@ -556,6 +576,21 @@
     },
   };
   V.nkGate = (id, x, z, a, dur, key) => { CL.addSummon('gate', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, a: +a || 0, dur: U.clamp(+dur || 6.5, 1, 10) }); };
+  // the hands of the dead, up through the ground round the gate as it opens
+  V.nkGrasp = (x, z, r) => {
+    x = +x || 0; z = +z || 0; r = U.clamp(+r || 6, 1, 12);
+    const y = hy(x, z);
+    G.FX.ring(x, y + 0.2, z, 0.6, r, 0.5, 0x9fff6a, 2.4);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + U.rand(-0.2, 0.2), d = r * U.rand(0.35, 0.95), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = hy(px, pz);
+      later(U.rand(0, 0.25), () => {
+        G.FX.burst(px, py + 0.2, pz, { count: 8, color: 0xe8e2cc, intensity: 1.3, spread: 'up', speed: [3, 6], life: [0.25, 0.45], size: [0.35, 0.08], drag: 3 });
+        G.FX.trail(px, py + 0.9, pz, 0x9fff6a, 0.7, 0.4, 2.2);
+      });
+    }
+    G.FX.smoke(x, y + 0.3, z, 8, 0x2a3a24, 2, 4);
+    G.Audio.play('boneRaise');
+  };
   V.nkBurst = (x, z, n) => {
     const y = hy(x, z), k = 1 + U.clamp(+n || 0, 0, 10) * 0.08;
     // the blast reaches 7 m however many souls went in; souls only make it shake harder
@@ -1261,7 +1296,10 @@
   // ======================================================================
   // 14. blademaster: momentum, and the edge
   // ======================================================================
-  const BM = { T0: 0.08, STEP: 0.16, R: 4.5 };
+  // HOLD: whatever a cut catches stands still until the blade is sheathed, and this long after.
+  // R: how far each cut runs past the middle; W: how wide it cuts (BUILD 66: 4.5 and 2.2 left most
+  // of a crowd standing between the star's arms)
+  const BM = { T0: 0.08, STEP: 0.16, R: 5.5, W: 2.8, HOLD: 0.9 };
   BM.SHEATH = BM.T0 + 3 * BM.STEP + 0.45;
   const BM_BIG = { dmgK: 1.5, rK: 1.15, arcK: 1.25, knockK: 2.2, color: 0xffffff, sfx: 'unsheathe' };
   // 질풍참: one cut down the whole line at once. Its damage (it was a flying blade of 32: weak, and its
@@ -1311,7 +1349,7 @@
           if (h.auth) cutHit(h, c, false);
         } },
     ],
-    ult: { name: '삼연 일섬', icon: 'triple', desc: '눈에 보이지 않는 속도로 조준한 곳을 세 방향에서 가로지르며 벰(그동안 무적): 세 일섬이 한가운데서 별 모양으로 겹쳐 그 자리의 적은 세 번 모두 맞고, 마지막 일섬은 반드시 치명타. 칼을 거두는 순간 베인 적 모두에게 한 번 더 피해를 주고, 별 한가운데의 가장 강한 적에게는 반드시 치명타인 마무리 일격. 기세가 많을수록 강함' },
+    ult: { name: '삼연 일섬', icon: 'triple', desc: '눈에 보이지 않는 속도로 조준한 곳을 세 방향에서 가로지르며 벰(그동안 무적): 세 일섬이 한가운데서 별 모양으로 겹쳐 그 자리의 적은 세 번 모두 맞고, 마지막 일섬은 반드시 치명타. 베인 적은 칼을 거둘 때까지 그 자리에 멈춰 섬. 별 한가운데에 내려서며 칼을 거두는 순간 베인 적 모두에게 한 번 더 피해를 주고 0.9초 더 묶어 두며, 가장 강한 적에게는 반드시 치명타인 마무리 일격. 기세가 많을수록 강함' },
     dealtK: (h) => 1 + 0.025 * (h.res || 0),
     // every third swing is the big one ('검풍': and it cuts a short line ahead as well; every machine
     // swings, so each draws it and the host deals it)
@@ -1359,7 +1397,7 @@
     immune: (h) => h.ultT > 0,
     hidden: (h) => h.hideT > 0,
     // three cuts that all cross the aimed spot, 60° apart like an asterisk: the first runs in from
-    // where the blademaster stands, then it flickers 4.5 m round to the start of each next one.
+    // where the blademaster stands, then it flickers BM.R round to the start of each next one.
     // Whatever stands in the middle takes all three (pts: start and end of each cut)
     ultStart(h) {
       const s = h.stats, p = ultSpot(h, 8, 2.5), a0 = Math.atan2(p.z - h.z, p.x - h.x), out = (a) => reach(p.x, p.z, a, BM.R, 0.55);
@@ -1370,9 +1408,11 @@
       G.Net.vis('bmTriple', pts, h.key);
       const hit = new Set();
       for (let i = 0; i < 3; i++) {
-        G.Enemies.later(BM.T0 + (i + 1) * BM.STEP, () => {
+        const at = BM.T0 + (i + 1) * BM.STEP;
+        G.Enemies.later(at, () => {
           const ax = pts[i * 4], az = pts[i * 4 + 1], bx = pts[i * 4 + 2], bz = pts[i * 4 + 3], a = Math.atan2(bz - az, bx - ax), len = Math.max(0.5, U.dist(ax, az, bx, bz));
-          C.line(ax, az, a, len + 0.8, 2.2, (t) => { hit.add(t); C.damage(t, 85 * s.dmgMult, { crit: i === 2, kx: -Math.sin(a), kz: Math.cos(a), knock: 6, source: 'ult', by: h }); });
+          // (it doesn't know it has been cut yet: it stands where it is until the blade goes home)
+          C.line(ax, az, a, len + 0.8, BM.W, (t) => { hit.add(t); C.damage(t, 85 * s.dmgMult, { crit: i === 2, kx: -Math.sin(a), kz: Math.cos(a), knock: 6, source: 'ult', by: h }); stun(t, BM.SHEATH - at + BM.HOLD); });
         });
       }
       G.Enemies.later(BM.SHEATH, () => {
@@ -1520,7 +1560,10 @@
       });
     }
     later(BM.SHEATH, () => {
-      const x = p[10], z = p[11], y = hy(x, z);
+      // it comes down where the three cuts cross (the second cut's middle), blade going home
+      const q = freeSpot((p[4] + p[6]) / 2, (p[5] + p[7]) / 2, 0.6), x = q.x, z = q.z, y = hy(x, z);
+      if (h && h.drive === 'input' && h.alive) { h.x = x; h.z = z; h.vx = h.vz = 0; }
+      for (let k = 0; k < 6; k++) { const f = k / 6; G.FX.trail(U.lerp(p[10], x, f), y + 1.1, U.lerp(p[11], z, f), 0xffe0b0, 0.5, 0.2, 1.6); }
       G.FX.ring(x, y + 0.4, z, 0.3, 3, 0.3, 0xffe0b0, 3);
       G.Render.flash(x, y + 1.5, z, 0xffffff, 100, 0.3, 18);
       G.Audio.play('clink'); G.Audio.play('iai');

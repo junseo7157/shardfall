@@ -195,8 +195,15 @@
   };
 
   // ---------- 2. guardian: holds the line ----------
+  // its ultimate: a leap of up to `leap` m (leapT s, unhurt in the air), the blow that raises the
+  // fortress (r, blow), the walls ringing with every hammer swing inside (ring × the swing to
+  // whatever is within ringIn inside to ringOut outside the wall), and the collapse (fall)
+  // (a boss is too big to throw out: shut in with the guardian, the walls' light burns it, bossBurn
+  // every half second and slowed, and the ringing reaches it wherever it stands inside)
+  const GD = (CL.GD = { leap: 10, leapT: 0.5, r: 7.5, blow: 110, ring: 0.5, ringIn: 1.6, ringOut: 1.6, fall: 160, bossBurn: 18, bossSlow: 0.4 });
+  const myFort = (h) => { for (const s of CL.summons) if (s.kind === 'fort' && !s.dead && !s.fell && s.owner === String(h.key)) return s; return null; };
   def({
-    id: 'guardian', tier: 2, name: '수호기사', role: '방패로 동료를 지키는 탱커', emblem: 'shield', css: '#f6d27a', energy: 0xffd98a, ultDur: 5, orb: false, size: 1.04,
+    id: 'guardian', tier: 2, name: '수호기사', role: '방패로 동료를 지키는 탱커', emblem: 'shield', css: '#f6d27a', energy: 0xffd98a, ultDur: 5.5, orb: false, size: 1.04,
     trait: { name: '불굴', desc: '받는 피해가 20% 줄고, 6m 안의 동료도 받는 피해가 10% 줄어듭니다.' },
     basic: { name: '성광 망치', icon: 'hammer', desc: '앞쪽을 크게 휘둘러 맞은 적을 모두 밀쳐내는 근접 공격', melee: { r: 3.6, arc: 2.1 }, knock: 9, sfx: 'swingHeavy' },
     // (the hammer was 30 and dealt 86–90% of the guardian's damage; −20% on request, 2026-11-30)
@@ -237,7 +244,7 @@
           });
         } },
     ],
-    ult: { name: '성채 강림', icon: 'castle', desc: '망치로 땅을 내려쳐 주변 적을 날려 보내고(1.2초 기절), 그 자리에 5초 동안 황금 성벽을 둘러 세움: 적은 성 안으로 들어오지 못하고 적 탄은 성벽에 막힘. 안의 동료는 받는 피해 40% 감소와 회복. 끝나면 성벽이 바깥으로 무너지며 깔아뭉갬' },
+    ult: { name: '성채 강림', icon: 'castle', desc: '조준한 곳(10m 안)으로 뛰어올라 망치로 땅을 내려쳐 7.5m 안의 적을 날려 보내고(피해 110, 1.2초 기절), 그 자리에 5초 동안 황금 성벽을 둘러 세움: 적은 성 안으로 들어오지 못하고 적 탄은 성벽에 막힘. 안의 동료는 받는 피해 40% 감소와 회복. 성 안에서 망치를 휘두를 때마다 성벽이 울려 성벽에 붙은 적 모두가 그 절반의 피해를 입음. 밀려나지 않는 보스는 성 안에 갇혀 성벽의 빛에 타며 느려짐. 끝나면 성벽이 바깥으로 무너지며 깔아뭉갬(피해 160, 1초 기절)' },
     chanStart(h) { h.bStore = 0; if (shows(h)) vb(h, 'gdRaise', R1(h.x), R1(h.z), h.key); },
     chanEnd(h, i, cancel) {
       if (cancel) return;
@@ -253,17 +260,37 @@
       });
     },
     ultStart(h) {
-      const s = h.stats, r = 7.5;
+      const x0 = h.x, z0 = h.z, p = ultSpot(h, GD.leap), far = U.dist(x0, z0, p.x, p.z) > 1.2, id = uid(h);
       G.Net.vis('ultFx', 'guardian', R1(h.x), R1(h.z), h.key);
-      G.Net.vis('gdFort', uid(h), R1(h.x), R1(h.z), r, 5, h.key);
-      // the blow that raises it throws everything out past the walls
-      C.forEachTarget(h.x, h.z, r, (t) => {
-        const dx = t.x - h.x, dz = t.z - h.z, d = Math.hypot(dx, dz) || 1;
-        C.damage(t, 95 * s.dmgMult, { kx: dx / d, kz: dz / d, knock: 20, source: 'ult', by: h });
-        stun(t, 1.2);
+      // up and over to where it aims (a step away or less: the hammer just comes down where it stands)
+      if (far) G.Net.vis('gdLeap', R1(x0), R1(z0), R1(p.x), R1(p.z), GD.leapT, h.key);
+      G.Enemies.later(far ? GD.leapT : 0, () => {
+        if (!h.alive) return;
+        const s = h.stats;
+        G.Net.vis('gdFort', id, R1(p.x), R1(p.z), GD.r, 5, h.key);
+        // the blow that raises it throws everything out past the walls
+        C.forEachTarget(p.x, p.z, GD.r, (t) => {
+          const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1;
+          C.damage(t, GD.blow * s.dmgMult, { kx: dx / d, kz: dz / d, knock: 20, source: 'ult', by: h });
+          stun(t, 1.2);
+        });
       });
     },
     ultTick(h) { h.ultTick = 1; },
+    // (host) a swing inside its own fortress rings the walls: whatever is pressed against them takes
+    // half the blow and is shoved off
+    onSwing(h) {
+      if (!(h.ultT > 0)) return;
+      const f = myFort(h);
+      if (!f || U.dist2(f.x, f.z, h.x, h.z) > f.r * f.r) return;
+      const s = h.stats, n = Math.max(1, s.projCount) + (s.sweep || 0), dmg = s.dmg * s.dmgMult * (1 + 0.2 * (n - 1)) * GD.ring;
+      G.Net.vis('gdRing', f.id);
+      C.forEachTarget(f.x, f.z, f.r + GD.ringOut, (q) => {
+        if (!q.isBoss && U.dist(q.x, q.z, f.x, f.z) < f.r - GD.ringIn) return;
+        const [kx, kz] = outward(q, f.x, f.z);
+        C.damage(q, dmg, { kx, kz, knock: 5, source: 'ult', by: h });
+      });
+    },
     // '불굴의 성벽' (host): the hit that would take it under 30% raises the wall first; for 3 s it
     // takes a tenth, and allies within 6 m half (CL.takenMult)
     takenK(h, sx, sz, amount) {
@@ -445,7 +472,7 @@
 
   // ---------- 4. pyromancer: sets everything alight ----------
   def({
-    id: 'pyro', tier: 1, name: '화염술사', role: '불바다를 펼치는 광역 딜러', emblem: 'flame', css: '#f08c93', energy: 0xff8a3a, ultDur: 3.4,
+    id: 'pyro', tier: 1, name: '화염술사', role: '불바다를 펼치는 광역 딜러', emblem: 'flame', css: '#f08c93', energy: 0xff8a3a, ultDur: 4.4,
     trait: { name: '잿불', desc: '모든 공격이 3초 동안 불태웁니다. 불타던 적이 쓰러지면 터지며 주변에 불을 옮깁니다.' },
     basic: { name: '불꽃 다발', icon: 'flame', desc: '가까이에서 부채꼴로 퍼지는 화염구 세 개', spread: 0.2, sfx: 'fireball' },
     // (BUILD 56 raised the fireball to 6.0 because the bot cleared slowly with it; the user said the
@@ -499,7 +526,7 @@
           });
         } },
     ],
-    ult: { name: '불사조 강림', icon: 'phoenix', desc: '몸에서 불사조가 날아올라 조준한 곳 하늘을 맴돌며 화염탄을 퍼붓고(맞은 자리마다 폭발), 끝에 그 한가운데로 내리꽂혀 7m를 날려 버리는 대폭발. 떨어진 자리엔 4초 동안 불바다' },
+    ult: { name: '불사조 강림', icon: 'phoenix', desc: '몸에서 불사조가 날아올라 조준한 곳 하늘을 맴돌며 적에게 화염탄을 퍼붓고(맞은 자리마다 폭발, 셋에 하나는 가장 강한 적에게), 끝에 그 한가운데로 내리꽂혀 7m를 날려 버리는 대폭발. 떨어진 자리엔 4초 동안 불바다가 남고, 불사조는 그 불 속에서 다시 태어나 한 번 더 내리꽂힘(6m, 피해 55)' },
     // '불의 심장': whatever is burning takes more from the pyromancer
     dealtK: (h, t) => (cv(h, 'pyHeart') && (t.boss || t).burn > 0 ? 1.25 : 1),
     channel(h, i, dt) {
@@ -675,6 +702,11 @@
   }
 
   // ---------- 6. berserker: the more it bleeds, the harder it hits ----------
+  // its ultimate: `wind` s gathering blood, then one axe cleaves wide (r), `gap` s later the other
+  // comes down on the strongest it cleaved (chopR around it takes `splash` of that), then the wave of
+  // blood; each is a base plus so much × the share of health lost
+  const BZ = (CL.BZ = { ult: { wind: 0.8, gap: 0.25, r: 8.5, cleave: 90, cleaveK: 125, chop: 120, chopK: 160, chopR: 2.5, splash: 0.5, wave: 40, waveK: 56 } });
+  const bzRank = (q) => (q.isBoss ? 1e7 : 0) + (q.elite ? 1e5 : 0) + (q.hp || 0);
   def({
     id: 'berserker', tier: 1, name: '광전사', role: '피를 볼수록 강해지는 근접 전사', emblem: 'axe', css: '#e0765a', energy: 0xff5a3a, ultDur: 1.8, orb: false, size: 1.06,
     trait: { name: '피의 갈증', desc: '잃은 체력만큼 피해와 공격 속도가 최대 50% 늘고, 근접 공격 피해의 6%만큼 체력을 회복합니다.' },
@@ -718,7 +750,7 @@
           });
         } },
     ],
-    ult: { name: '피의 대참격', icon: 'cleave', desc: '1초 동안 두 도끼를 치켜들고 피를 끌어모음(그동안 쓰러지지 않고 받는 피해 절반). 그다음 조준한 쪽 8.5m를 반원보다 넓게 베어 가르는 핏빛 대참격(1초 기절)과 앞으로 18m 뻗어 나가는 피의 파도. 잃은 체력이 많을수록 강하고, 준 피해의 25%만큼 회복' },
+    ult: { name: '피의 대참격', icon: 'cleave', desc: '0.8초 동안 두 도끼를 치켜들고 피를 끌어모음(그동안 쓰러지지 않고 받는 피해 절반). 그다음 한 도끼로 조준한 쪽 8.5m를 반원보다 넓게 베어 가르고(1초 기절), 다른 도끼로 그중 가장 강한 적을 내리찍은 뒤(둘레 2.5m에 절반) 앞으로 18m 뻗어 나가는 피의 파도. 잃은 체력이 많을수록 강하고, 준 피해의 25%만큼 회복' },
     rateK: (h) => 1 + 0.5 * lost(h),
     // winding up the great cleave: slow, unkillable, half the harm ('끝없는 회전' spins faster on its feet)
     moveK: (h) => (h.windT > 0 ? 0.35 : 1) * (h.chan === 1 ? 1 + 0.15 * cv(h, 'bzSpin') : 1),
@@ -754,23 +786,40 @@
     },
     chanEnd(h) { h.spinA = 0; },
     ultStart(h) {
+      const B = BZ.ult;
       G.Net.vis('ultFx', 'berserker', R1(h.x), R1(h.z), h.key);
-      G.Net.vis('bzWind', R1(h.x), R1(h.z), h.key);
+      G.Net.vis('bzWind', R1(h.x), R1(h.z), h.key, B.wind);
       h.ultHeal = 0;
-      G.Enemies.later(1, () => {
+      // one axe cleaves wide (they stand stunned, so they stay put for the second)...
+      let a = 0, best = null;
+      G.Enemies.later(B.wind, () => {
         if (!h.alive) return;
-        const s = h.stats, a = Math.atan2(h.aimZ - h.z, h.aimX - h.x), k = lost(h), r = 8.5;
+        const s = h.stats, k = lost(h);
+        a = Math.atan2(h.aimZ - h.z, h.aimX - h.x);
         h.facing = a;
         h.ultHeal = s.maxHp * 0.35;
-        G.Net.vis('bzCleave', R1(h.x), R1(h.z), R2(a), r, h.key);
-        C.forEachTarget(h.x, h.z, r, (t) => {
+        G.Net.vis('bzCleave', R1(h.x), R1(h.z), R2(a), B.r, h.key, 1, 0);
+        C.forEachTarget(h.x, h.z, B.r, (t) => {
           if (!inCone(h, t, a, 1.75)) return;
+          if (!best || bzRank(t) > bzRank(best)) best = t;
           const dx = t.x - h.x, dz = t.z - h.z, d = Math.hypot(dx, dz) || 1;
-          C.damage(t, (90 + 125 * k) * s.dmgMult, { kx: dx / d, kz: dz / d, knock: 16, source: 'ult', by: h });
+          C.damage(t, (B.cleave + B.cleaveK * k) * s.dmgMult, { kx: dx / d, kz: dz / d, knock: 6, source: 'ult', by: h });
           stun(t, 1);
         });
-        const x0 = h.x, z0 = h.z;
-        G.Enemies.later(0.15, () => C.line(x0, z0, a, 18, 4.5, (t) => C.damage(t, (40 + 56 * k) * s.dmgMult, { kx: Math.cos(a), kz: Math.sin(a), knock: 10, source: 'ult', cls: 'burn', by: h })));
+      });
+      // ...and the other comes down on the strongest of them, then the wave of blood rolls out
+      G.Enemies.later(B.wind + B.gap, () => {
+        if (!h.alive) return;
+        const s = h.stats, k = lost(h), x0 = h.x, z0 = h.z;
+        const t = best && best.alive ? best : null, tx = t ? t.x : x0 + Math.cos(a) * 3, tz = t ? t.z : z0 + Math.sin(a) * 3, dmg = (B.chop + B.chopK * k) * s.dmgMult;
+        G.Net.vis('bzChop', R1(x0), R1(z0), R2(a), R1(tx), R1(tz), h.key);
+        if (t) C.damage(t, dmg, { kx: Math.cos(a), kz: Math.sin(a), knock: 14, source: 'ult', by: h });
+        C.forEachTarget(tx, tz, B.chopR, (q) => {
+          if (q === t || (t && t.boss && q.boss === t.boss)) return;
+          const [kx, kz] = outward(q, tx, tz);
+          C.damage(q, dmg * B.splash, { kx, kz, knock: 10, source: 'ult', by: h });
+        });
+        G.Enemies.later(0.15, () => C.line(x0, z0, a, 18, 4.5, (q) => C.damage(q, (B.wave + B.waveK * k) * s.dmgMult, { kx: Math.cos(a), kz: Math.sin(a), knock: 10, source: 'ult', cls: 'burn', by: h })));
       });
     },
     ultTick(h) { h.ultTick = 1; },
@@ -1377,7 +1426,7 @@
     h.bStore = 0; h.fTick = 0; h.bTick = 0; h.wTick = 0; h.spinA = 0; h.ultExt = 0; h.hist = []; h.histT = 0; h.auraT = 0;
     h.ammo = h.cls.ammo || 0; h.reloadT = 0; h.netAmmo = null; h.swingSide = 1; h.combo = 0; h.res = 0;
     h.form = 0; h.song = 0; h.parryT = 0; h.formT = 0; h.ultAng = 0; h.windT = 0; h.hideT = 0; h.ultHeal = 0;
-    h.clBurst = null; h.chainT = 0; h.encoreT = 0; h.prevSong = 0;
+    h.clBurst = null; h.chainT = 0; h.encoreT = 0; h.prevSong = 0; h.nkGate = null;
     if (h.cls.reset) h.cls.reset(h);
   };
   // every machine: the timers of buffs that the caster and the host both set
@@ -2605,7 +2654,7 @@
           C.forEachTarget(s.x, s.z, s.r + 3.5, (q) => {
             if (U.dist(q.x, q.z, s.x, s.z) < s.r - 1.5) return;
             const [kx, kz] = outward(q, s.x, s.z);
-            C.damage(q, 145 * st.dmgMult, { kx, kz, knock: 10, source: 'ult', by: o });
+            C.damage(q, GD.fall * st.dmgMult, { kx, kz, knock: 10, source: 'ult', by: o });
             stun(q, 1);
           });
         }
@@ -2622,11 +2671,39 @@
       s.tick = 0.5;
       const st = o.stats;
       for (const h of HS.list) if (h.alive && U.dist2(h.x, h.z, s.x, s.z) < s.r * s.r) h.heal(h.stats.maxHp * 0.015, true, o);
-      C.forEachTarget(s.x, s.z, s.r + 1.2, (q) => { if (U.dist(q.x, q.z, s.x, s.z) > s.r - 1.2) C.damage(q, 14 * st.dmgMult, { canCrit: false, source: 'ult', by: o }); });
+      C.forEachTarget(s.x, s.z, s.r + 1.2, (q) => {
+        if (U.dist(q.x, q.z, s.x, s.z) > s.r - 1.2) C.damage(q, 14 * st.dmgMult, { canCrit: false, source: 'ult', by: o });
+        else if (q.isBoss) { C.damage(q, GD.bossBurn * st.dmgMult, { canCrit: false, source: 'ult', cls: 'burn', by: o }); slow(q, GD.bossSlow, 0.7); }
+      });
     },
     end(s) { dropAll(s); },
   };
   V.gdFort = (id, x, z, r, dur, key) => { CL.addSummon('fort', { id: String(id), owner: String(key), x, z, r: U.clamp(+r || 7.5, 3, 14), dur: U.clamp(+dur || 6, 1, 12) }); };
+  // the guardian goes up, hammer raised, and comes down where its fortress will stand (its own
+  // machine carries it; everyone sees the jump in its flags)
+  V.gdLeap = (x0, z0, x1, z1, dur, key) => {
+    x0 = +x0 || 0; z0 = +z0 || 0; x1 = +x1 || 0; z1 = +z1 || 0; dur = U.clamp(+dur || 0.5, 0.2, 1);
+    const h = ownerOf(key);
+    if (h && h.drive === 'input' && h.alive) { h.leap = { x0, z0, x1, z1, t: 0, dur, h: 4 }; h.invuln = Math.max(h.invuln, dur + 0.2); h.facing = Math.atan2(z1 - z0, x1 - x0); }
+    const y0 = hy(x0, z0), y1 = hy(x1, z1);
+    G.FX.ring(x0, y0 + 0.2, z0, 0.4, 2.6, 0.3, 0xffd98a, 2.2);
+    G.FX.smoke(x0, y0 + 0.3, z0, 6, 0x8a7a5e, 1.6, 3);
+    G.FX.telegraph({ shape: 'circle', x: x1, z: z1, r: GD.r, dur, color: 0xffd98a, k: 1.2 });
+    G.FX.emitter(dur, (e) => {
+      const k = Math.min(1, e.t / dur);
+      G.FX.trail(U.lerp(x0, x1, k), U.lerp(y0, y1, k) + 1.2 + Math.sin(k * Math.PI) * 4, U.lerp(z0, z1, k), 0xffe6a0, 0.8, 0.3, 2.4);
+    });
+    G.Audio.play('leap');
+  };
+  // its hammer rings the walls (the host deals what it does)
+  V.gdRing = (id) => {
+    const s = CL.summons.find((q) => q.id === String(id) && q.kind === 'fort');
+    if (!s || s.fell) return;
+    G.FX.ring(s.x, s.y + 1.6, s.z, s.r - 0.4, s.r + 1.4, 0.22, 0xffe6a0, 2.4);
+    G.FX.ring(s.x, s.y + 0.3, s.z, s.r - 0.2, s.r + 1.6, 0.25, 0xffd98a, 1.8);
+    if (s.shell) s.shell.material.opacity = Math.min(0.5, s.shell.material.opacity + 0.18);
+    if (near(s.x, s.z) > 0.4) G.Audio.play('clink');
+  };
 
   // ---- falconer: the spirit eagle ----
   function eagleGroup() {
@@ -2751,7 +2828,11 @@
     g.userData.wL = wL; g.userData.wR = wR;
     return g;
   }
-  const PX = { R: 4.5, H: 7, T1: 0.6, T2: 2.8, T3: 3.1 };
+  // the flight: out to the circle (T1), round it raining fire (from B0 to T2), down into the middle
+  // (T3), then reborn from the fire sea: up again (T4) and down once more (T5) for `reborn` in
+  // rebornR. bomb: each firebomb (it was 28 with 40% of them thrown at empty ground)
+  const PX = { R: 4.5, H: 7, T1: 0.6, T2: 2.8, T3: 3.1, T4: 3.8, T5: 4.2, B0: 0.45, bomb: 25, reborn: 55, rebornR: 6 };
+  const pxRank = (q) => (q.isBoss ? 1e7 : 0) + (q.elite ? 1e5 : 0) + (q.hp || 0);
   SUM.phoenix = {
     make(s) {
       s.mesh = new THREE.Group();
@@ -2760,7 +2841,7 @@
       s.mesh.add(s.bird);
       scene().add(s.mesh);
       s.gy = hy(s.x, s.z); s.sy = hy(s.x0, s.z0) + 1.6;
-      s.bombT = 0.75; s.dived = false; s.ang = Math.atan2(s.z0 - s.z, s.x0 - s.x);
+      s.bombT = PX.B0; s.bombN = 0; s.dived = false; s.reborn = false; s.dived2 = false; s.ang = Math.atan2(s.z0 - s.z, s.x0 - s.x);
       s.px = s.x0; s.pz = s.z0; s.py = s.sy;
       s.mesh.position.set(s.px, s.py, s.pz);
       G.FX.explosion(s.x0, s.sy - 1.4, s.z0, 3, 0xff8a3a, 0.2 * near(s.x0, s.z0));
@@ -2768,7 +2849,7 @@
       G.Audio.play('phoenix');
     },
     update(s, dt, t, o, idle) {
-      const { R, H, T1, T2, T3 } = PX, tt = s.t, a0 = s.ang, w = TAU / 1.1;
+      const { R, H, T1, T2, T3, T4, T5 } = PX, tt = s.t, a0 = s.ang, w = TAU / 1.1, R0 = T3 + 0.25, HR = H * 0.6;
       let x, y, z;
       if (tt < T1) {
         const k = U.smoothstep(0, 1, tt / T1), cx = s.x + Math.cos(a0) * R, cz = s.z + Math.sin(a0) * R;
@@ -2776,9 +2857,16 @@
       } else if (tt < T2) {
         const b = a0 + (tt - T1) * w;
         x = s.x + Math.cos(b) * R; z = s.z + Math.sin(b) * R; y = s.gy + H + Math.sin(tt * 3) * 0.4;
-      } else {
+      } else if (tt < R0) {
         const b = a0 + (T2 - T1) * w, k = Math.min(1, (tt - T2) / (T3 - T2));
         x = U.lerp(s.x + Math.cos(b) * R, s.x, k); z = U.lerp(s.z + Math.sin(b) * R, s.z, k); y = U.lerp(s.gy + H, s.gy + 0.6, k * k);
+      } else if (tt < T4) {
+        // reborn in the fire: straight up out of it
+        const k = U.smoothstep(0, 1, (tt - R0) / (T4 - R0));
+        x = s.x; z = s.z; y = s.gy + 0.6 + k * HR;
+      } else {
+        const k = Math.min(1, (tt - T4) / (T5 - T4));
+        x = s.x; z = s.z; y = s.gy + 0.6 + HR * (1 - k * k);
       }
       const vx = x - s.px, vy = y - s.py, vz = z - s.pz, hv = Math.hypot(vx, vz);
       s.px = x; s.py = y; s.pz = z;
@@ -2786,24 +2874,28 @@
       if (hv > 1e-4) face(s.mesh, Math.atan2(vz, vx));
       s.bird.rotation.x = U.clamp(Math.atan2(-vy, hv + 1e-4), -0.6, 1.3);
       s.bird.rotation.z = tt > T1 && tt < T2 ? -0.45 : 0;
-      flap(s.bird, t * 8, tt > T2 ? 0.3 : 1);
-      if (!s.dived) {
+      flap(s.bird, t * 8, tt >= R0 && tt < T4 ? 1.3 : tt > T2 ? 0.3 : 1);
+      if (s.bird.visible) {
         for (let i = 0; i < 3; i++) G.FX.P.emit(x + U.rand(-0.5, 0.5), y + U.rand(-0.3, 0.3), z + U.rand(-0.5, 0.5), U.rand(-1, 1), U.rand(-1, 2), U.rand(-1, 1), 0.5, 1.1, 0.1, 3, 1.2, 0.3, 1, 1, 0);
         if (Math.random() < 0.3) G.FX.trail(x, y, z, 0xffd27a, 1.6, 0.25, 2.6);
       }
-      // the rain of fire (the host picks where each lands)
+      // the rain of fire (the host picks where each lands): always on an enemy when there is one,
+      // every third on the strongest
       if (G.auth() && !idle && tt >= s.bombT && tt < T2 - 0.1) {
         s.bombT += 0.18;
+        s.bombN++;
         let bx, bz;
         const list = [];
-        if (Math.random() < 0.6) C.forEachTarget(s.x, s.z, 7.5, (q) => list.push(q));
-        if (list.length) { const q = list[Math.floor(Math.random() * list.length)]; bx = q.x + U.rand(-0.6, 0.6); bz = q.z + U.rand(-0.6, 0.6); }
-        else { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 6; bx = s.x + Math.cos(a) * r; bz = s.z + Math.sin(a) * r; }
+        C.forEachTarget(s.x, s.z, 7.5, (q) => list.push(q));
+        if (list.length) {
+          const q = s.bombN % 3 === 0 ? list.reduce((b, c) => (pxRank(c) > pxRank(b) ? c : b)) : list[Math.floor(Math.random() * list.length)];
+          bx = q.x + U.rand(-0.6, 0.6); bz = q.z + U.rand(-0.6, 0.6);
+        } else { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 6; bx = s.x + Math.cos(a) * r; bz = s.z + Math.sin(a) * r; }
         G.Net.vis('pyBomb', R1(x), R1(y), R1(z), R1(bx), R1(bz));
         const st = o.stats;
         G.Enemies.later(0.3, () => C.forEachTarget(bx, bz, 2.6, (q) => {
           const [kx, kz] = outward(q, bx, bz);
-          C.damage(q, 28 * st.dmgMult, { canCrit: false, source: 'ult', cls: 'burn', by: o, kx, kz, knock: 4 });
+          C.damage(q, PX.bomb * st.dmgMult, { canCrit: false, source: 'ult', cls: 'burn', by: o, kx, kz, knock: 4 });
           if (q.applyStatus) q.applyStatus('burn', 7, 3);
         }));
       }
@@ -2831,10 +2923,37 @@
           } });
         }
       }
+      // a phoenix is born again from its own fire
+      if (tt >= T3 + 0.25 && !s.reborn) {
+        s.reborn = true;
+        s.bird.visible = true;
+        G.FX.pillar(s.x, s.z, 0xffd27a, 70, 12);
+        G.FX.burst(s.x, s.gy + 1, s.z, { count: 40, color: 0xffc060, intensity: 3, spread: 'up', speed: [4, 10], life: [0.3, 0.6], size: [0.5, 0.05] });
+        G.FX.ring(s.x, s.gy + 0.3, s.z, 0.4, 4, 0.4, 0xffe6a0, 2.6);
+        G.Audio.play('phoenix');
+      }
+      // and comes down once more
+      if (tt >= T5 && !s.dived2) {
+        s.dived2 = true;
+        s.bird.visible = false;
+        G.FX.explosion(s.x, s.gy, s.z, PX.rebornR, 0xffb050, 0.5 * near(s.x, s.z));
+        G.FX.pillar(s.x, s.z, 0xffd27a, 80, 14);
+        G.FX.ring(s.x, s.gy + 0.3, s.z, 0.5, PX.rebornR + 1.5, 0.45, 0xffe6a0, 3);
+        G.Render.flash(s.x, s.gy + 2, s.z, 0xffa040, 100, 0.4, 22);
+        G.Audio.play('explode', { big: true });
+        if (mine(s.owner)) { G.Render.shake(0.45); G.Game.hitstop(0.04); }
+        if (G.auth()) {
+          const st = o.stats, x0 = s.x, z0 = s.z;
+          C.forEachTarget(x0, z0, PX.rebornR, (q) => {
+            const [kx, kz] = outward(q, x0, z0);
+            C.damage(q, PX.reborn * st.dmgMult, { kx, kz, knock: 8, source: 'ult', cls: 'burn', by: o });
+          });
+        }
+      }
     },
     end(s) { dropMesh(s); },
   };
-  V.pyPhoenix = (id, x0, z0, x, z, key) => { CL.addSummon('phoenix', { id: String(id), owner: String(key), x0: +x0 || 0, z0: +z0 || 0, x: +x || 0, z: +z || 0, dur: PX.T3 + 0.25 }); };
+  V.pyPhoenix = (id, x0, z0, x, z, key) => { CL.addSummon('phoenix', { id: String(id), owner: String(key), x0: +x0 || 0, z0: +z0 || 0, x: +x || 0, z: +z || 0, dur: PX.T5 + 0.25 }); };
   V.pyBomb = (x0, y0, z0, x, z) => {
     const y1 = hy(x, z);
     G.FX.emitter(0.3, (e) => {
@@ -2912,11 +3031,11 @@
   };
 
   // ---- berserker: the great cleave ----
-  V.bzWind = (x, z, key) => {
-    const h = ownerOf(key);
-    if (h) h.windT = 1;
+  V.bzWind = (x, z, key, dur) => {
+    const h = ownerOf(key), T = U.clamp(+dur || 1, 0.3, 2);
+    if (h) h.windT = T;
     G.Audio.play('bloodCharge');
-    G.FX.emitter(1, (e) => {
+    G.FX.emitter(T, (e) => {
       const o = ownerOf(key);
       if (!o || !o.alive) return;
       for (let i = 0; i < 4; i++) {
@@ -2927,11 +3046,12 @@
       if (mine(key)) G.Render.shake(0.05 + e.t * 0.08);
     });
   };
-  V.bzCleave = (x, z, a, r, key) => {
+  // side: which way the axe sweeps (the second comes back across the first); wave: the wave of blood follows
+  V.bzCleave = (x, z, a, r, key, side, wave) => {
     r = U.clamp(+r || 8.5, 2, 14); a = +a || 0;
-    const y = hy(x, z), half = 1.75;
+    const y = hy(x, z), half = 1.75, sd = +side < 0 ? -1 : 1, last = wave == null || +wave > 0;
     G.FX.emitter(0.14, (e) => {
-      const k = Math.min(1, e.t / 0.14), b = a - half + k * 2 * half;
+      const k = Math.min(1, e.t / 0.14), b = a + sd * (-half + k * 2 * half);
       for (let i = 0; i < 10; i++) {
         const rr = r * (0.35 + Math.random() * 0.65), bb = b + U.rand(-0.08, 0.08);
         G.FX.P.emit(x + Math.cos(bb) * rr, y + 0.9 + U.rand(-0.2, 0.4), z + Math.sin(bb) * rr, Math.cos(bb) * 3, 1, Math.sin(bb) * 3, 0.45, 1.0, 0.1, 3.2, 0.35, 0.25, 1, 2, 0);
@@ -2940,13 +3060,30 @@
     G.FX.ring(x, y + 0.3, z, 1, r, 0.4, 0xff3a2a, 3);
     for (let i = 0; i < 7; i++) { const b = a - half + (i / 6) * 2 * half; G.FX.gibs(x + Math.cos(b) * r * 0.7, y + 0.3, z + Math.sin(b) * r * 0.7, 0x5a3a34, 3, 0.3, 7); }
     G.Render.flash(x + Math.cos(a) * 3, y + 1.5, z + Math.sin(a) * 3, 0xff3a2a, 120, 0.4, 24);
-    G.Audio.play('cleave'); G.Audio.play('slam');
-    if (mine(key)) { G.Render.shake(0.7); G.Game.hitstop(0.09); G.Render.screenFlash(0.15); }
-    // the wave of blood rolling out ahead
-    later(0.15, () => G.FX.emitter(0.4, (e) => {
-      const d = Math.min(18, (e.t / 0.4) * 18), cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d, px = -Math.sin(a), pz = Math.cos(a), gy = hy(cx, cz);
-      for (let i = 0; i < 8; i++) { const w = U.rand(-2.25, 2.25); G.FX.P.emit(cx + px * w, gy + 0.3, cz + pz * w, Math.cos(a) * 6, U.rand(2, 5), Math.sin(a) * 6, 0.4, 0.8, 0.1, 2.6, 0.2, 0.15, 1, 1.5, 6); }
-    }));
+    G.Audio.play('cleave');
+    if (last) G.Audio.play('slam');
+    if (mine(key)) { G.Render.shake(last ? 0.7 : 0.4); G.Game.hitstop(last ? 0.09 : 0.04); if (last) G.Render.screenFlash(0.15); }
+    if (last) bzWave(x, z, a);
+  };
+  // the wave of blood rolling out ahead
+  const bzWave = (x, z, a) => later(0.15, () => G.FX.emitter(0.4, (e) => {
+    const d = Math.min(18, (e.t / 0.4) * 18), cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d, px = -Math.sin(a), pz = Math.cos(a), gy = hy(cx, cz);
+    for (let i = 0; i < 8; i++) { const w = U.rand(-2.25, 2.25); G.FX.P.emit(cx + px * w, gy + 0.3, cz + pz * w, Math.cos(a) * 6, U.rand(2, 5), Math.sin(a) * 6, 0.4, 0.8, 0.1, 2.6, 0.2, 0.15, 1, 1.5, 6); }
+  }));
+  // the second axe comes down on the strongest of the cleaved, then the wave rolls out
+  V.bzChop = (x, z, a, tx, tz, key) => {
+    x = +x || 0; z = +z || 0; a = +a || 0; tx = +tx || 0; tz = +tz || 0;
+    const h = ownerOf(key), ty = hy(tx, tz), r = CL.BZ.ult.chopR;
+    if (h && h.alive) h.facing = Math.atan2(tz - h.z, tx - h.x);
+    G.FX.trail(x, hy(x, z) + 3.2, z, 0xff3a2a, 1.4, 0.2, 3);
+    G.FX.lightning(tx, ty + 6, tz, tx, ty + 0.2, tz, 0xff3a2a, 0.5, 0.18, 0.12);
+    G.FX.explosion(tx, ty, tz, r, 0xff3a2a, 0.45 * near(tx, tz));
+    G.FX.ring(tx, ty + 0.2, tz, 0.3, r + 1, 0.35, 0xff5a3a, 3);
+    G.FX.gibs(tx, ty + 0.4, tz, 0x5a3a34, 10, 0.35, 9);
+    G.Render.flash(tx, ty + 1.2, tz, 0xff3a2a, 140, 0.45, 20);
+    G.Audio.play('slam'); G.Audio.play('cleave');
+    if (mine(key)) { G.Render.shake(0.75); G.Game.hitstop(0.1); G.Render.screenFlash(0.15); }
+    bzWave(x, z, a);
   };
 
   // ---- engineer: the orbital laser ----

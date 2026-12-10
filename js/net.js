@@ -12,7 +12,7 @@
   const G = window.G, U = G.U;
   // (sf42: peer-to-peer links send only what changed, and the AI teammates' cards apart; an older
   // copy can't read them)
-  const PROTO = 'sf43', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  const PROTO = 'sf44', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
   // The host's event log holds what its presence can carry: the platform's 4 KB presence takes 44. A
   // peer-to-peer link sends each event once whatever the log's length, so there it holds 256 (room
   // for a link that falls a few messages behind to catch up on every one).
@@ -324,7 +324,9 @@
     // (the astrologer's constellations: a rising one's second leap, its twin, its shards, the Big Dipper)
     'stArrow', 'stLion', 'stSwan', 'stSeek', 'stDipper',
     // (the puppeteer: what hangs on its strings, what it throws, the puppets of its ultimate)
-    'ppHold', 'ppFree', 'ppThrow', 'ppDance']);
+    'ppHold', 'ppFree', 'ppThrow', 'ppDance', 'ppBind',
+    // (BUILD 66: the guardian's leap into its fortress carries its owner)
+    'gdLeap']);
   function pushEv(e, critical) {
     N.seq++;
     e.unshift(N.seq);

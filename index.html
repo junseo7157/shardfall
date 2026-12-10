@@ -346,12 +346,12 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '65';
+const BUILD = DEV ? String(Date.now()) : '66';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"2781a207","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"97243398","hero":"f7c442b7","classes":"4339b5cc","classes2":"d56b7485","classes3":"6c35bd87","classes4":"629ea6d8","projectiles":"3efbee84","enemies":"528077cb","bosses":"0a9b39b2","pickups":"a6685726","net":"f87b15ba","ai":"ed058c57","ui":"970d39f9","touch":"d3606631","game":"a54f59f5"};
+const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"2781a207","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"97243398","hero":"f7c442b7","classes":"78866eae","classes2":"f4436644","classes3":"6c35bd87","classes4":"ceda4669","projectiles":"3efbee84","enemies":"528077cb","bosses":"0a9b39b2","pickups":"a6685726","net":"4777f2b3","ai":"f0184e6a","ui":"970d39f9","touch":"d3606631","game":"a54f59f5"};
 const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each

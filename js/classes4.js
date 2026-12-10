@@ -26,7 +26,11 @@
   // out, lift m up). swing: the basic attack while holding (rate: of the needles' pace; dmgK: of a
   // needle's damage; self: the share the swung enemy takes itself). grab: the thread (S1). toss:
   // the throw (landing r grows by rw a point of weight; the thrown takes `self` of it). spin: the
-  // whirl (S2; grabs the nearest within grabR first). zip: the zip line (S3). dance: the ultimate.
+  // whirl (S2; grabs the nearest within grabR first). zip: the zip line (S3). dance: the ultimate
+  // (a puppet with nothing near beats itself, `self` of a blow; the strings left over, `bossMin` at
+  // least, bind a boss: bossDmg each every bossTick s and slowed; at the end every puppet is hurled
+  // at the aimed spot, landing within `spread` m of it, no further than flingRange: fling × weight,
+  // as a throw lands; cut/cutR/stun: a puppet whose puppeteer is gone just drops).
   // An enemy's weight: 0.9 (a runner) to 2 (an elite brute); a swing, a whirl and a throw hit that
   // many times as hard, and the swing comes that much slower (its square root).
   const PP = (CL.PP = {
@@ -36,13 +40,20 @@
     toss: { range: 13, dmg: 50, self: 0.7, r: 2.2, rw: 0.8, stun: 0.4, selfStun: 1.2, bomb: 90, bombR: 3.6, bounce: 4.5, bounceK: 0.6 },
     spin: { grabR: 7, r: 4.8, dmg: 40, self: 0.25, stun: 0.5, t: 0.5, bare: 20, bareR: 4 },
     zip: { range: 12, w: 2.6, dmg: 20, drag: 40, self: 0.3, slow: 0.4 },
-    dance: { r: 13, n: 6, speed: 7.5, every: 0.8, hit: 26, reach: 11, cut: 35, cutR: 2.4, stun: 1, boss: 60, bossSlow: 3 },
+    dance: { r: 13, n: 6, speed: 7.5, every: 0.8, hit: 26, reach: 11, self: 1, cut: 35, cutR: 2.4, stun: 1,
+      bossMin: 2, bossTick: 0.5, bossDmg: 8, bossSlow: 0.4, fling: 45, spread: 1.4, flingRange: 16 },
     endless: 5,
   });
   const wOf = (e) => U.clamp(0.75 + 0.25 * (e.mass || 1), 0.9, 2);
   const holdDur = (h, e) => (e.elite ? PP.hold.elite : PP.hold.dur) + PP.hold.silk * cv(h, 'ppSilk');
   const isPup = (h) => h && h.cls && h.cls.id === 'puppet';
   const gone = (h) => !h || !h.alive || HS.list.indexOf(h) < 0;
+  // the living boss (or boss part) nearest a hero
+  const bossNear = (h) => {
+    let best = null, bd = Infinity;
+    for (const t of G.Bosses.targets) { if (!t.alive) continue; const d = U.dist2(t.x, t.z, h.x, h.z); if (d < bd) { bd = d; best = t; } }
+    return best;
+  };
   // every enemy on someone's strings, on this machine (the host's are the real ones)
   const ON = new Set();
   const now = () => G.Game.time;
@@ -144,10 +155,11 @@
   }
 
   // ---- the throw: a flight on every machine, the landing on the host ----
-  function fly(h, e, x0, z0, y0, x1, z1, bounce, k) {
+  // (ult: one of the ultimate's puppets, hurled at its end)
+  function fly(h, e, x0, z0, y0, x1, z1, bounce, k, ult) {
     const L = U.dist(x0, z0, x1, z1), T = 0.28 + L / 34, H = 1.6 + L * 0.16;
     G.Net.vis('ppThrow', h.key, e.id, R1(x0), R1(z0), R1(y0), R1(x1), R1(z1), R2(T), R1(H));
-    if (e.pp && e.pp.k === 'fly') { e.pp.bounce = bounce; e.pp.dk = k; e.pp.w = wOf(e); }
+    if (e.pp && e.pp.k === 'fly') { e.pp.bounce = bounce; e.pp.dk = k; e.pp.w = wOf(e); e.pp.ult = !!ult; }
   }
   function toss(h, a) {
     const e = h.ppE;
@@ -166,17 +178,19 @@
     G.World.resolve(e, e.r);
     e.pp = null; e.ppDraw = false; ON.delete(e);
     if (!h || !h.stats || !e.alive) return;
-    const s = h.stats, w = p.w || wOf(e), k = p.dk || 1;
+    const s = h.stats, w = p.w || wOf(e), k = p.dk || 1, ult = !!p.ult;
     if (e.type === 'bomber') { boom(e, h, k); return; }
-    const R = (PP.toss.r + PP.toss.rw * (w - 0.9)) * s.lanceWidth, dmg = PP.toss.dmg * w * k * s.lanceMult * s.dmgMult;
+    // (the ultimate's puppets land as hard as a throw with no cards behind it, and count as the ultimate)
+    const R = (PP.toss.r + PP.toss.rw * (w - 0.9)) * (ult ? 1 : s.lanceWidth);
+    const dmg = (ult ? PP.dance.fling * w : PP.toss.dmg * w * k * s.lanceMult) * s.dmgMult;
     G.Net.vis('ppLand', R1(e.x), R1(e.z), R1(R), R2(w));
     C.forEachTarget(e.x, e.z, R, (t) => {
       if (t === e) return;
       const [kx, kz] = outward(t, e.x, e.z);
-      C.damage(t, dmg, { kx, kz, knock: 9, source: 'skill', by: h });
+      C.damage(t, dmg, { kx, kz, knock: 9, source: ult ? 'ult' : 'skill', by: h });
       stun(t, PP.toss.stun);
     });
-    C.damage(e, dmg * PP.toss.self, { canCrit: false, source: 'puppet', by: h });
+    C.damage(e, dmg * PP.toss.self, { canCrit: false, source: ult ? 'ult' : 'puppet', by: h });
     if (!e.alive) return;
     stun(e, PP.toss.selfStun);
     // '튕겨 던지기': it bounces once more, on down the way it was going
@@ -222,7 +236,8 @@
   }
   function dance(e, dt) {
     const p = e.pp, h = p.by;
-    if (gone(h) || now() >= p.until) { cut(e); return true; }
+    if (gone(h)) { cut(e); return true; }
+    if (now() >= p.until) { fling(h, e, p); return true; }
     e.kvx = U.damp(e.kvx, 0, 6, dt); e.kvz = U.damp(e.kvz, 0, 6, dt);
     if (e.freeze > 0) { e.vx = 0; e.vz = 0; e.x += e.kvx * dt; e.z += e.kvz * dt; return true; }
     p.rt -= dt;
@@ -242,16 +257,34 @@
         C.damage(tg, PP.dance.hit * wOf(e) * h.stats.dmgMult, { kx: dx / d, kz: dz / d, knock: 5, source: 'ult', by: h });
       }
     } else {
-      // nobody to fight: it keeps near its master, like a doll on a long string
-      const dx = h.x - e.x, dz = h.z - e.z, d = Math.hypot(dx, dz) || 1;
-      if (d > 5) { mx = dx / d; mz = dz / d; }
+      // nobody near to fight, not even another puppet: the strings pull it into beating itself
+      p.atk -= dt;
+      if (p.atk <= 0) {
+        p.atk = PP.dance.every;
+        e.lunge = 1;
+        C.damage(e, PP.dance.hit * wOf(e) * PP.dance.self * h.stats.dmgMult, { canCrit: false, source: 'ult', by: h });
+      }
     }
     e.vx = U.damp(e.vx, mx * sp, 8, dt); e.vz = U.damp(e.vz, mz * sp, 8, dt);
     e.x += (e.vx + e.kvx) * dt; e.z += (e.vz + e.kvz) * dt;
     e.moveAmt = Math.hypot(e.vx, e.vz) / Math.max(1, e.speed);
     return true;
   }
-  // (host) its strings are cut: it drops, dazed, and the fall hurts everything close by
+  // (host) the dance is over: the puppeteer draws its strings in and hurls every puppet at once at
+  // where it aims, each to its own place round that spot (p.idx of p.n)
+  function fling(h, e, p) {
+    const D = PP.dance;
+    let ax = h.aimX, az = h.aimZ;
+    if (!Number.isFinite(ax + az)) { ax = h.x; az = h.z; }
+    const n = Math.max(1, p.n || 1), i = p.idx || 0, a = i * 2.39996, r = n > 1 ? D.spread * Math.sqrt((i + 0.5) / n) : 0;
+    let x1 = ax + Math.cos(a) * r, z1 = az + Math.sin(a) * r;
+    const d = U.dist(e.x, e.z, x1, z1);
+    if (d > D.flingRange) { const k = D.flingRange / d; x1 = e.x + (x1 - e.x) * k; z1 = e.z + (z1 - e.z) * k; }
+    const q = freeSpot(x1, z1, e.r);
+    e.ppDanceUntil = 0;
+    fly(h, e, e.x, e.z, 0.6, q.x, q.z, 0, 1, true);
+  }
+  // (host) its strings are cut (its puppeteer is gone): it drops, dazed, and the fall hurts everything close by
   function cut(e) {
     const p = e.pp, h = p && p.by;
     e.pp = null; e.ppDanceUntil = 0; ON.delete(e);
@@ -311,6 +344,14 @@
       for (const q of ON) {
         if (!q.pp || q.pp.k !== 'dance' || q.pp.by !== h || !q.alive) continue;
         seg(tV.x, tV.y + 0.1, tV.z, q.x, (q.y || hy(q.x, q.z)) + (q.h || 1.2) + 0.25, q.z, 0.017);
+      }
+      // and the leftover strings, taut round a bound boss's shoulders
+      if (h.ppBindN > 0 && performance.now() < h.ppBindEnd) {
+        const B = bossNear(h);
+        if (B) {
+          const by = (B.y || hy(B.x, B.z)) + Math.max(2, (B.h || 3) * 0.8), br = Math.max(1, (B.r || 2) * 0.7), t0 = performance.now() / 900;
+          for (let k = 0; k < h.ppBindN; k++) { const a = (k / h.ppBindN) * TAU + t0; seg(tV.x, tV.y + 0.1, tV.z, B.x + Math.cos(a) * br, by, B.z + Math.sin(a) * br, 0.02); }
+        }
       }
     }
     TH.count = thN;
@@ -485,7 +526,7 @@
           if (held && held.alive) C.damage(held, PP.zip.drag * w * PP.zip.self * s.meteorMult * s.dmgMult, { canCrit: false, source: 'puppet', by: h });
         } },
     ],
-    ult: { name: '꼭두각시 군무', icon: 'puppets', desc: '13m 안에서 가장 강한 적 여섯(보스 제외)에 실을 걸어 6초 동안 조종: 인형이 된 적은 곁의 적에게 달려들어 0.8초마다 공격(피해 26×무게)하고, 끝나면 실이 끊기며 떨어져 2.4m 안에 피해 35. 보스는 피해 60과 3초 둔화' },
+    ult: { name: '꼭두각시 군무', icon: 'puppets', desc: '13m 안에서 가장 강한 적 여섯(보스 제외)에 실을 걸어 6초 동안 조종: 인형이 된 적은 곁의 적에게 달려들어 0.8초마다 공격(피해 26×무게)하고, 곁에 아무도 없으면 제 몸을 때림. 남은 실(둘 이상)은 보스를 묶어 40% 느리게 하고 0.5초마다 실 하나당 피해 8. 끝나면 인형들을 조준한 곳으로 한꺼번에 내던짐: 떨어진 자리 2.2m(무거울수록 넓음)에 피해 45×무게와 0.4초 기절, 던져진 인형은 그 70%를 입음' },
     // the thread or the throw, as the caster's hands had it
     castArgs(h, i, a) { if (i === 1) a.ch = h.ppE ? 1 : 0; },
     viewKey: (h) => (h.ppE ? 1 : 0),
@@ -516,23 +557,41 @@
     },
     reset(h) {
       if (h.ppE) unhang(h);
+      h.ppBind = null; h.ppBindN = 0; h.ppBindEnd = 0;
       h.ppE = null; h.ppId = null; h.ppU = 0; h.ppWait = 0; h.ppPull = 0; h.ppHoldT = 0; h.ppHold0 = 1;
       h.ppSwT = 0; h.ppSwA = 0; h.ppSwS = 1; h.ppSwH = 1.2; h.ppSpinT = 0; h.ppSpinA = 0; h.ppSpinS = 1;
     },
     ultStart(h) {
-      const s = h.stats, D = PP.dance, list = [];
+      const D = PP.dance, list = [];
+      let boss = false;
       G.Net.vis('ultFx', 'puppet', R1(h.x), R1(h.z), h.key);
       C.forEachTarget(h.x, h.z, D.r, (t) => {
-        if (t.isBoss) { C.damage(t, D.boss * s.dmgMult, { source: 'ult', by: h }); slow(t, 0.5, D.bossSlow); return; }
+        if (t.isBoss) { boss = true; return; }
         if (free4(t)) list.push(t);
       });
       // the strongest first (they make the best puppets), then the nearest
       list.sort((a, b) => b.maxHp - a.maxHp || U.dist2(a.x, a.z, h.x, h.z) - U.dist2(b.x, b.z, h.x, h.z));
       const pick = list.slice(0, D.n);
       if (pick.length) G.Net.vis('ppDance', h.key, pick.map((t) => t.id), R1(h.ultT));
-      h.ultTick = 1;
+      // the strings left over (two at least) go to a boss in reach
+      h.ppBind = null;
+      if (boss) {
+        const n = Math.max(D.bossMin, D.n - pick.length);
+        h.ppBind = { n, until: now() + h.ultT };
+        G.Net.vis('ppBind', h.key, n, R1(h.ultT));
+      }
+      h.ultTick = D.bossTick;
     },
-    ultTick(h) { h.ultTick = 1; },
+    // (host) a bound boss is held back and cut into by every string on it
+    ultTick(h) {
+      const D = PP.dance, b = h.ppBind;
+      h.ultTick = D.bossTick;
+      if (!b || now() > b.until) return;
+      const t = bossNear(h);
+      if (!t) return;
+      C.damage(t, D.bossDmg * b.n * h.stats.dmgMult, { canCrit: false, source: 'ult', by: h });
+      slow(t, D.bossSlow, D.bossTick + 0.25);
+    },
     model(h, add, M) {
       const porcelain = skin(h, 0xf4efe6, { roughness: 0.35, metalness: 0.05 }), wood = skin(h, 0x7a4e2e, { roughness: 0.8 }), plum = skin(h, 0x4a2a66, { roughness: 0.7 });
       const glow = shine(h, PV, 2.6), silk = shine(h, PC, 2.2);
@@ -630,6 +689,8 @@
     if (h && h.ppE && (h.ppE === e || h.ppId === +id)) unhang(h);
     if (!e || !e.alive) return;
     ON.delete(e);
+    // (a puppet of the ultimate, hurled at its end, stops dancing here too)
+    e.ppDanceUntil = 0;
     // (it leaves from where this machine draws it: a guest's own hand is ahead of the host's copy of it,
     // and starting from the host's spot would pull it back first; where it lands is the host's)
     if (e.ppDraw) { x0 = e.ppX; z0 = e.ppZ; y0 = e.ppY; }
@@ -672,11 +733,12 @@
   V.ppDance = (key, ids, dur) => {
     const h = ownerOf(key);
     if (!h || !Array.isArray(ids)) return;
-    const D = U.clamp(+dur || 6, 1, 12), until = now() + D, endL = performance.now() + (D + 1.2) * 1000, host = G.auth();
-    for (const id of ids.slice(0, 12)) {
+    const D = U.clamp(+dur || 6, 1, 12), until = now() + D, endL = performance.now() + (D + 1.2) * 1000, host = G.auth(), list = ids.slice(0, 12);
+    list.forEach((id, idx) => {
       const e = G.Enemies.byId(+id);
-      if (!e || !e.alive || e.pp) continue;
-      e.pp = { k: 'dance', by: h, until, endL, atk: U.rand(0.15, 0.5), tg: null, rt: 0 };
+      if (!e || !e.alive || e.pp) return;
+      // (idx of n: where round the aimed spot it lands when it is hurled at the end)
+      e.pp = { k: 'dance', by: h, until, endL, atk: U.rand(0.15, 0.5), tg: null, rt: 0, idx, n: list.length };
       // (the violet tint and the bob last until its strings are cut: on a guest that's the host's ppCut)
       e.ppDanceUntil = host ? until : 1e9; e.ppDraw = false; e.ppSettle = -1;
       ON.add(e);
@@ -685,6 +747,21 @@
       const y = e.y || hy(e.x, e.z);
       G.FX.lightning(e.x, y + 10, e.z, e.x, y + (e.h || 1.2), e.z, PC, 0.06, 0.3, 0.15);
       G.FX.burst(e.x, y + (e.h || 1.2), e.z, { count: 14, color: PV, intensity: 2.6, speed: [2, 5], life: [0.3, 0.5], size: [0.35, 0.03] });
+    });
+    G.Audio.play('tangle');
+  };
+  // the strings left over go to a boss: drawn to it until they let go (every machine draws them; the
+  // host deals what they do, in ultTick)
+  V.ppBind = (key, n, dur) => {
+    const h = ownerOf(key);
+    if (!h) return;
+    h.ppBindN = U.clamp(+n || 0, 0, 12) | 0;
+    h.ppBindEnd = performance.now() + U.clamp(+dur || 0, 0, 12) * 1000;
+    const B = bossNear(h);
+    if (B) {
+      const y = (B.y || hy(B.x, B.z)) + 3;
+      for (let k = 0; k < h.ppBindN; k++) G.FX.lightning(B.x + U.rand(-1, 1), y + 9, B.z + U.rand(-1, 1), B.x, y, B.z, PC, 0.07, 0.3, 0.15);
+      G.FX.burst(B.x, y, B.z, { count: 20, color: PV, intensity: 2.6, speed: [3, 7], life: [0.3, 0.5], size: [0.4, 0.04] });
     }
     G.Audio.play('tangle');
   };
