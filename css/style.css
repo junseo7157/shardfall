@@ -300,6 +300,11 @@ body.playing #crosshair { display: block; }
 .menu-who .btn.small { min-height: 30px; padding: 3px 10px; font-size: 13px; }
 .menu-who.lit b, .menu-who.lit .mw-tag { animation: wholit 1.3s ease-out; }
 @keyframes wholit { 0% { color: var(--amber-l); text-shadow: 0 0 14px rgba(255, 200, 110, 0.9); } }
+/* the cloud copy: a lit shard when it is up to date, a hollow one when it isn't */
+.menu-who .mw-sync { flex: none; width: 8px; height: 8px; margin: 0 2px 0 -3px; transform: rotate(45deg); border: 1.5px solid var(--paper2); opacity: 0.6; }
+.menu-who .mw-sync[data-s="ok"] { background: var(--amber); border-color: var(--amber-l); box-shadow: 0 0 7px rgba(255, 179, 71, 0.55); opacity: 1; }
+.menu-who .mw-sync[data-s="busy"] { border-color: var(--amber-l); opacity: 1; animation: mwsync 0.9s ease-in-out infinite; }
+@keyframes mwsync { 50% { opacity: 0.25; } }
 
 /* ---------- the start screen: log in, sign up, or play as a guest ---------- */
 #screen-auth { justify-content: flex-start; align-items: stretch; }
@@ -327,6 +332,7 @@ body.playing #crosshair { display: block; }
 .af-check input:focus-visible { outline: 2px solid var(--amber-l); outline-offset: 2px; }
 .af-check em { display: block; margin-top: 1px; font-style: normal; font-size: 12px; color: var(--amber-l); }
 .af-go { width: 100%; margin-top: 2px; }
+.af-hint { margin: -2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .auth-recent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -2px; }
 .auth-recent button { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 3px 11px 3px 9px; cursor: pointer; font: 600 13px var(--font-ui); color: var(--paper2); background: var(--ink2); border: 1px solid var(--lead2); border-radius: 3px; }
 .auth-recent button::before { content: ''; width: 7px; height: 7px; transform: rotate(45deg); background: var(--amber); box-shadow: 0 0 0 1px var(--ink); }
@@ -339,6 +345,7 @@ body.playing #crosshair { display: block; }
 @media (max-height: 860px) { .auth-col .logo-wrap { width: min(360px, 32vw); } .af input { height: 40px; } }
 #btn-auth-back { margin-top: 12px; }
 body.auth-busy .af-go, body.auth-busy .auth-guest, body.auth-busy #acc-go { opacity: 0.55; pointer-events: none; }
+#btn-acc-cloud:disabled { opacity: 0.55; pointer-events: none; }
 /* settings: the account */
 .set-acc-name { font: 800 18px/1.2 var(--font-title); color: var(--amber-l); }
 .acc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--lead); }

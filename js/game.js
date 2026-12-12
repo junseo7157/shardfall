@@ -340,7 +340,8 @@
     const before = { wave: ch.wave, score: ch.score };
     if (!runRec) {
       ch.n++; df.n++; R[mode]++;
-      runRec = { at: Date.now(), m: mode, pc: Gm.players(), c: cls, d: Gm.diff, res: how };
+      // (id: the same run on two devices' copies of the save is one run when they merge)
+      runRec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), m: mode, pc: Gm.players(), c: cls, d: Gm.diff, res: how };
       R.hist.unshift(runRec);
       if (R.hist.length > 40) R.hist.length = 40;
     }
