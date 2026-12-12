@@ -52,7 +52,14 @@
   const slow = (t, k, d) => { if (t.applyStatus) t.applyStatus('slow', k, d); };
   const lost = (h) => U.clamp(1 - h.hp / Math.max(1, h.stats.maxHp), 0, 1);
   const hpFrac = (t) => (t.boss ? t.boss.hp / Math.max(1, t.boss.maxHp) : t.hp / Math.max(1, t.maxHp));
-  const inCone = (h, t, ang, half) => U.dist2(h.x, h.z, t.x, t.z) < 2.25 || Math.abs(U.angleDiff(ang, Math.atan2(t.z - h.z, t.x - h.x))) <= half;
+  // within a sweep in front: close enough, or any of its body inside the arc (2026-12-12: only its
+  // middle counted, so a big brute half inside a swing was missed)
+  const inCone = (h, t, ang, half) => {
+    const d2 = U.dist2(h.x, h.z, t.x, t.z);
+    if (d2 < 2.25) return true;
+    const d = Math.sqrt(d2), widen = t.r ? Math.asin(Math.min(1, t.r / d)) : 0;
+    return Math.abs(U.angleDiff(ang, Math.atan2(t.z - h.z, t.x - h.x))) <= half + widen;
+  };
   // the last free spot on the way from (x0, z0) toward ang, at most len away
   function reach(x0, z0, ang, len, r = 0.55) {
     const dx = Math.cos(ang), dz = Math.sin(ang);
@@ -75,6 +82,8 @@
     else if (d < min) { x = h.x + Math.cos(a) * min; z = h.z + Math.sin(a) * min; }
     return freeSpot(x, z, 0.5);
   }
+  // (hero.js: an ultimate held on R shows this very spot before it is let go)
+  CL.ultSpotOf = ultSpot;
   // a name for one ultimate's summons, made by the host and sent to everyone
   const uid = (h) => h.slot + '-u-' + (h.ultN = (h.ultN || 0) + 1);
   const ownerKey = (s) => HS.get(s.owner);

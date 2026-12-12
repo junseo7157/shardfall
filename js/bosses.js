@@ -762,7 +762,7 @@
       for (const h of G.Heroes.list) {
         if (!h.alive) continue;
         if (U.dist(h.x, h.z, this.x, this.z) < 1.9) { h.takeDamage(20 * dk, this.x, this.z); continue; }
-        for (const s of this.segs) if (U.dist(h.x, h.z, s.x, s.z) < s.r + 0.45) { h.takeDamage(14 * dk, s.x, s.z); break; }
+        for (const s of this.segs) if (U.dist(h.x, h.z, s.x, s.z) < s.r + G.Heroes.HURT) { h.takeDamage(14 * dk, s.x, s.z); break; }
       }
     }
     // closes in, then circles its target leaving a wall of fire with one gap; the trapped middle bursts

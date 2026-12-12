@@ -305,8 +305,11 @@
   );
   G.saveSettings = () => store('shardfall.settings', G.Settings);
 
+  // (whose save this is: the guest's until account.js picks a profile, which also takes over write)
+  const blank = () => ({ best: 0, bestWave: 0, shards: 0, forge: {}, runs: 0, totalKills: 0, wins: 0 });
   G.Save = {
-    data: Object.assign({ best: 0, bestWave: 0, shards: 0, forge: {}, runs: 0, totalKills: 0, wins: 0 }, load('shardfall.save')),
+    blank,
+    data: Object.assign(blank(), load('shardfall.save')),
     write() { store('shardfall.save', this.data); },
     // the records book: totals, one line per character and per mode+difficulty, and the recent runs.
     // Whatever is stored is checked here, so a damaged or hand-edited save can't break the screen.

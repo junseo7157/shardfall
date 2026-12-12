@@ -171,7 +171,13 @@
           o.x += ((h.x - o.x) / (d || 1)) * o.ms * dt; o.z += ((h.z - o.z) / (d || 1)) * o.ms * dt;
         }
         if (h && d < 0.9) {
-          if (o.kind === 'heal') { h.heal(o.amt); G.Net.vis('sfx', 'heal'); }
+          // (a life orb is fury to the blood mage, never health: it only drinks blood its own ways)
+          if (o.kind === 'heal' && h.cls.bloodOnly) {
+            G.Classes.gain(h, o.amt > 20 ? 3 : 2);
+            h.hmEbbT = Math.max(h.hmEbbT || 0, 3); // (held a while before it starts to ebb)
+            G.Net.vis('ring', U.r1(h.x), U.r1(h.z), 0.3, 1.6, 0.35, 0xff3048); G.Net.vis('sfx', 'blood');
+          }
+          else if (o.kind === 'heal') { h.heal(o.amt); G.Net.vis('sfx', 'heal'); }
           else { PK.collectAll(); G.UI.toast('주변 경험치를 모두 끌어왔습니다', 'good'); G.Audio.play('chest'); G.FX.ring(h.x, h.y + 0.3, h.z, 1, 30, 0.8, 0x9fd0ff, 1.8); }
           PK.orbs[i] = PK.orbs[PK.orbs.length - 1]; PK.orbs.pop();
           continue;

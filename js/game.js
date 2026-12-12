@@ -80,13 +80,15 @@
     } catch (e) { console.warn(e); }
     G.Player.hideBody();
     Gm.state = 'menu';
-    G.UI.show('menu');
+    // the start screen first, unless this tab or device already has someone (G.Account)
+    G.UI.show(G.Account.cur ? 'menu' : 'auth');
     G.UI.hud(false);
     addEventListener('blur', () => { if (Gm.state === 'playing' && Gm.mode === 'solo') Gm.pause(); });
     requestAnimationFrame(frame);
-    // a shared link with a room code opens the co-op screen and joins
+    // a shared link with a room code opens the co-op screen and joins (once someone has logged in
+    // or chosen to play as a guest)
     const tryJoin = () => {
-      if (!G.Net.pendingCode || G.Net.status === 'connecting') return;
+      if (!G.Net.pendingCode || G.Net.status === 'connecting' || !G.Account.cur || Gm.state !== 'menu') return;
       const code = G.Net.pendingCode;
       G.Net.pendingCode = '';
       if (!G.Net.available()) { G.UI.show('coop'); return; }
@@ -94,9 +96,10 @@
       G.Net.joinRoom(code).then((ok) => { if (ok) G.UI.show('lobby'); });
     };
     G.Events.on('net', tryJoin);
+    G.Events.on('account', () => setTimeout(tryJoin, 0));
     tryJoin();
     // a host whose page just moved to the new build: back to the co-op screen to open the room again
-    if (G.Net.afterUpdate && !G.Net.pendingCode) {
+    if (G.Net.afterUpdate && !G.Net.pendingCode && G.Account.cur) {
       G.Net.afterUpdate = false;
       G.Net.reason = '새 버전으로 바뀌었습니다. 방을 다시 만드세요';
       G.UI.show('coop');
@@ -648,7 +651,7 @@
       // the ultimate fills slowly: a kill is 0.5%, an elite 3%
       h.addUlt((e.elite ? 3 : 0.5) * h.stats.ultGain);
       // '흡혈': a little health back for every kill; '시체 폭발': now and then the body bursts
-      if (h.stats.killHeal > 0) h.heal(h.stats.killHeal, true);
+      if (h.stats.killHeal > 0 && !h.cls.bloodOnly) h.heal(h.stats.killHeal, true);
       if (h.stats.corpse > 0 && Math.random() < 0.1 + 0.1 * h.stats.corpse) G.Combat.explodeAt(e.x, e.z, 3, 30 * h.stats.dmgMult, 0xd04848, 0.06, h);
     }
     if (Math.random() < 0.004) G.Pickups.dropMagnet(e.x, e.z);

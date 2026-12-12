@@ -112,6 +112,8 @@
     $('coop-colors').innerHTML = G.HERO_PAL.map((p, i) => `<button class="swatch" data-c="${i}" style="--c:${p.css}" aria-label="${p.name}"></button>`).join('');
     $('coop-colors').querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => { UI.pickedColor = +b.dataset.c; G.Audio.play('ui'); UI.renderCoop(); }));
     document.querySelectorAll('.btn, .mi').forEach((b) => b.addEventListener('mouseenter', () => G.Audio.play('hover')));
+    // the start screen (log in, sign up, a guest) and the account in the menu and settings
+    G.Account.bindUI();
 
     // settings
     const S = G.Settings;
@@ -200,7 +202,11 @@
 
   UI.show = function (name) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + name));
+    // typing a name and password is easier upright: no "turn your phone" card over the sign-in
+    document.documentElement.classList.toggle('on-auth', name === 'auth');
     UI.current = name;
+    if (name === 'auth') G.Account.renderAuth();
+    if (name === 'settings') G.Account.renderSettings();
     if (name === 'menu') UI.refreshMenu();
     if (name === 'chars') UI.renderChars();
     if (name === 'records') UI.renderRecords();
@@ -237,6 +243,7 @@
     $('menu-best').textContent = U.fmtNum(d.best);
     $('menu-shards').textContent = U.fmtNum(d.shards);
     $('menu-wave').textContent = d.bestWave;
+    G.Account.renderMenu();
   };
 
   // ---------------- difficulty ----------------
@@ -296,7 +303,7 @@
     $('lobby-code').textContent = N.code || '-----';
     if (N.p2p && !UI.lobbyP2P) {
       UI.lobbyP2P = true;
-      $('lobby-help').textContent = '초대 링크를 받은 친구는 누르기만 하면 이 방에 들어옵니다. 설치나 로그인은 필요 없습니다.';
+      $('lobby-help').textContent = '초대 링크를 받은 친구는 누르기만 하면 이 방에 들어옵니다. 설치는 필요 없고 게스트로도 들어옵니다.';
       $('btn-copy-code').textContent = '초대 링크 복사';
     }
     const list = N.lobbyList(), ul = $('lobby-roster');
@@ -520,7 +527,8 @@
     document.querySelectorAll('.rec-tab').forEach((b) => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
     $('rec-body').innerHTML = t === 'cls' ? recClasses() : t === 'hist' ? recHistory() : recSummary();
     // one footnote, for whichever page is open
-    document.querySelector('.rec-note').textContent = (t === 'cls' ? '혼자 하기와 같이 하기 합산 (같이 하기 점수는 팀 점수). ' : t === 'hist' ? '최근 40판까지. ' : '') + '이 브라우저에만 저장됩니다.';
+    const who = G.Account.guest ? '게스트 기록, ' : G.Account.cur ? G.Account.name + ' 계정 기록, ' : '';
+    document.querySelector('.rec-note').textContent = (t === 'cls' ? '혼자 하기와 같이 하기 합산 (같이 하기 점수는 팀 점수). ' : t === 'hist' ? '최근 40판까지. ' : '') + who + '이 브라우저에만 저장됩니다.';
   };
   function recSummary() {
     const d = G.Save.data, R = G.Save.rec(), Gm = G.Game;
@@ -706,6 +714,9 @@
     r.cd.style.setProperty('--cd', P.ultT > 0 ? 0 : 1 - P.ult / 100);
     r.el.classList.toggle('ready', P.ult >= 100);
     r.el.classList.toggle('active', P.ultT > 0);
+    // held on R: the slot stays pressed and says how it goes off
+    const aiming = !!P.ultAim;
+    if (r.aiming !== aiming) { r.aiming = aiming; r.el.classList.toggle('aiming', aiming); r.key = r.key || r.el.querySelector('.ab-key'); if (r.key) r.key.textContent = aiming ? '떼면 시전' : 'R'; }
     r.txt.textContent = P.ult >= 100 || P.ultT > 0 ? '' : Math.floor(P.ult) + '%';
 
     if (!E['boss-bar'].classList.contains('hidden')) {

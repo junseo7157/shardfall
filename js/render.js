@@ -74,11 +74,11 @@
   const FINAL_SHADER = {
     uniforms: {
       tDiffuse: { value: null }, uHurt: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1 },
-      uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 },
+      uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 }, uNight: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade;
+      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight;
       varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
@@ -94,6 +94,12 @@
         // hell grade: warmer reds, thinner blues, deeper blacks
         vec3 hg = pow(max(col * vec3(1.1, 0.9, 0.8), 0.0), vec3(1.07));
         col = mix(col, hg, uGrade);
+        // the astrologer's night: the ground sinks into deep blue, what shines keeps its gold
+        if (uNight > 0.001) {
+          float lit = smoothstep(0.55, 1.0, dot(col, vec3(0.299, 0.587, 0.114)));
+          vec3 nc = col * vec3(0.33, 0.39, 0.74) + vec3(0.0, 0.004, 0.024);
+          col = mix(col, mix(nc, col, lit), uNight);
+        }
         float vig = smoothstep(0.95, 0.3, d * uVig);
         col *= mix(0.6, 1.0, vig);
         col = mix(col, vec3(0.75, 0.04, 0.1), uHurt * smoothstep(0.2, 0.75, d) * 0.9);
@@ -430,6 +436,10 @@
 
   R.hurt = function (v) { R.hurtV = Math.max(R.hurtV, v); R.aberV = Math.max(R.aberV, v * 0.8); };
   R.screenFlash = function (v) { R.flashV = Math.max(R.flashV, v); };
+  // night over the field for as long as something keeps asking for it, every frame (the Big Dipper):
+  // it eases in and out, and goes when nothing asks
+  R.nightWant = 0;
+  R.night = function (k) { R.nightWant = Math.max(R.nightWant, k); };
 
   R.update = function (dt, realDt) {
     for (const f of R.flashes) {
@@ -446,6 +456,9 @@
     R.post.uAber.value = R.aberV;
     R.post.uFlash.value = R.flashV;
     R.post.uSat.value = U.damp(R.post.uSat.value, R.satTarget, 3, realDt);
+    const nv = R.post.uNight.value, nw = R.nightWant;
+    R.post.uNight.value = nw < 0.002 && nv < 0.004 ? 0 : U.damp(nv, nw, nw > nv ? 7 : 2.6, realDt);
+    R.nightWant = 0;
     R.post.uTime.value += realDt;
     R.skyUniforms.uTime.value += realDt;
     R.cloudUniforms.uTime.value += realDt;

@@ -262,7 +262,7 @@
   //   lag (the part of dur before the sweep starts); angle is the middle of the sweep
   FX.telegraph = function (o) {
     const t = teles.find((q) => !q.active);
-    if (!t) return { kill() {}, set() {} };
+    if (!t) return { kill() {}, set() {}, turn() {} };
     const m = t.mesh, u = m.material.uniforms;
     t.active = true; t.t = 0; t.dur = o.dur || 1; t.hold = !!o.hold; t.fade = 0; t.dying = false;
     u.uColor.value.copy(col(o.color != null ? o.color : 0xff3344)).multiplyScalar(o.k || 1.6);
@@ -290,7 +290,10 @@
     const gen = (t.gen = (t.gen || 0) + 1);
     return {
       kill() { if (t.gen === gen) t.dying = true; },
-      set(x, z) { if (t.gen === gen) { m.position.x = x; m.position.z = z; } },
+      // (y: the ground under the new spot, when it rides over hills)
+      set(x, z, y) { if (t.gen === gen) { m.position.x = x; m.position.z = z; if (y != null) m.position.y = y + 0.12; } },
+      // a circle or a fan turned to face angle a (a rect would also have to move: not for those)
+      turn(a) { if (t.gen === gen) m.rotation.y = -a - Math.PI / 2; },
       get progress() { return t.gen === gen ? u.uProgress.value : 1; },
     };
   };

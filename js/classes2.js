@@ -789,7 +789,8 @@
     G.FX.telegraph({ shape: 'circle', x, z, r, dur: GV_LIFT.t, color: 0xc87aff, k: 1.4 });
     G.FX.ring(x, y + 0.2, z, 0.5, r, 0.4, 0xd8a0ff, 2.6);
     for (const e of G.Enemies.list) {
-      if (!e.alive || U.dist2(e.x, e.z, x, z) > r * r) continue;
+      // (any of its body in the circle: the same ones the blow strikes)
+      if (!e.alive || U.dist2(e.x, e.z, x, z) > (r + e.r) * (r + e.r)) continue;
       // as long as the stun holds them: tough ones (brutes, shields, elites) come down sooner
       e.levDur = GV_LIFT.t * (e.type === 'brute' || e.type === 'shield' || e.elite ? 0.6 : 1); e.levUntil = now + e.levDur;
     }
@@ -871,7 +872,7 @@
       if (s.pull <= 0) {
         s.pull = 0.12;
         C.forEachTarget(s.x, s.z, R, (q) => pullIn(q, s.x, s.z, B ? 9 : 6.5));
-        for (const q of G.Bosses.targets) if (q.alive && U.dist2(q.x, q.z, s.x, s.z) < R * R) { slow(q, 0.4, 0.5); break; }
+        for (const q of G.Bosses.targets) if (q.alive && U.dist2(q.x, q.z, s.x, s.z) < (R + q.r) * (R + q.r)) { slow(q, 0.4, 0.5); break; }
       }
       s.tick -= dt;
       if (s.tick <= 0) {

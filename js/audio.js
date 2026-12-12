@@ -10,7 +10,7 @@
     flame: 0.12, whirl: 0.2, swing: 0.06, swingHeavy: 0.08, gun: 0.03, turret: 0.08, cannon: 0.1, beamHeal: 0.3, beamHurt: 0.25, cut: 0.05, tick: 0.06, rivet: 0.04, knife: 0.04, bow: 0.05, fireball: 0.05, hawk: 0.3, snap: 0.1,
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
-    paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5 };
+    paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5, starStreak: 0.05, starGather: 0.3 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -133,6 +133,8 @@
     chest(t) { [76, 79, 83, 88, 91].forEach((m, i) => tone('triangle', mtof(m), mtof(m), t + i * 0.07, 0.005, 0.3, 0.08)); },
     ui(t) { tone('sine', 900, 1300, t, 0.002, 0.05, 0.06); },
     hover(t) { tone('sine', 1500, 1500, t, 0.002, 0.025, 0.02); },
+    // a form said no (a wrong password)
+    deny(t) { tone('square', 230, 170, t, 0.004, 0.1, 0.035); tone('square', 175, 120, t + 0.09, 0.004, 0.14, 0.035); },
     waveClear(t) {
       [[60, 64, 67], [65, 69, 72], [67, 71, 74], [72, 76, 79]].forEach((ch, i) =>
         ch.forEach((m) => tone('triangle', mtof(m), mtof(m), t + i * 0.13, 0.01, i === 3 ? 0.9 : 0.15, 0.06)));
@@ -303,6 +305,16 @@
       tone('sine', mtof(88) * p, mtof(88) * p, t, 0.003, 0.4, 0.022);
       tone('sine', 130, 50, t, 0.003, 0.22, 0.24);
       noise(t, 0.003, 0.25, 0.14, 'lowpass', 900, 150, 0.8);
+    },
+    // a falling star's rush, and the bowl drawing the light in before it pours
+    starStreak(t, o) {
+      const p = o.pitch || 1;
+      noise(t, 0.04, 0.26, 0.05, 'bandpass', 7000 * p, 1400 * p, 1.4);
+      tone('sine', mtof(98) * p, mtof(86) * p, t, 0.02, 0.26, 0.016);
+    },
+    starGather(t) {
+      [57, 64, 69, 73, 76].forEach((m, i) => tone('sine', mtof(m) * 0.75, mtof(m), t + i * 0.02, 0.32, 0.14, 0.03));
+      noise(t, 0.34, 0.08, 0.06, 'bandpass', 600, 6500, 1.6);
     },
     starPour(t) {
       tone('sine', 62, 30, t, 0.01, 1.2, 0.42);

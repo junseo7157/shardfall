@@ -9,7 +9,7 @@
 <!-- (asked for as print-only so it can't hold up the first paint; the page turns it on, and the text
      takes the fonts on when they arrive) -->
 <link id="font-css" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=fd68e99e">
+<link rel="stylesheet" href="css/style.css?v=6ef5dc0f">
 <script type="importmap">
 {
   "imports": {
@@ -103,10 +103,47 @@
     </div>
   </div>
 
+  <div id="screen-auth" class="screen">
+    <div class="auth-col">
+      <div class="logo-wrap"></div>
+      <div class="logo-sub">파편의 아레나</div>
+      <div class="auth-box">
+        <p id="auth-room" class="auth-room" hidden></p>
+        <div id="auth-forms">
+          <div class="seg auth-tabs" role="tablist">
+            <button type="button" class="seg-b on" role="tab" data-t="in" aria-selected="true">로그인</button>
+            <button type="button" class="seg-b" role="tab" data-t="up" aria-selected="false">회원가입</button>
+          </div>
+          <form id="auth-in" class="auth-form" novalidate>
+            <label class="af"><span>아이디</span><input id="in-name" name="username" maxlength="12" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+            <label class="af"><span>비밀번호</span><input id="in-pass" type="password" name="password" maxlength="64" autocomplete="current-password"><button type="button" class="af-eye" aria-pressed="false" tabindex="-1">보기</button></label>
+            <div id="auth-recent" class="auth-recent" hidden></div>
+            <label class="af-check"><input type="checkbox" id="in-keep" checked><span>로그인 유지</span></label>
+            <button class="btn primary af-go" type="submit">로그인</button>
+          </form>
+          <form id="auth-up" class="auth-form hidden" novalidate>
+            <label class="af"><span>아이디 <em>한글, 영문, 숫자 2~12자</em></span><input id="up-name" name="username" maxlength="12" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+            <label class="af"><span>비밀번호 <em>4자 이상</em></span><input id="up-pass" type="password" name="new-password" maxlength="64" autocomplete="new-password"><button type="button" class="af-eye" aria-pressed="false" tabindex="-1">보기</button></label>
+            <label class="af"><span>비밀번호 확인</span><input id="up-pass2" type="password" maxlength="64" autocomplete="new-password"></label>
+            <label class="af-check" id="up-carry-row" hidden><input type="checkbox" id="up-carry"><span>게스트 기록 가져오기<em id="up-carry-what"></em></span></label>
+            <label class="af-check"><input type="checkbox" id="up-keep" checked><span>로그인 유지</span></label>
+            <button class="btn primary af-go" type="submit">가입하고 시작</button>
+          </form>
+          <p id="auth-status" class="status" role="status" aria-live="polite"></p>
+          <div class="auth-or"><span>또는</span></div>
+        </div>
+        <button type="button" class="btn auth-guest" id="btn-guest">게스트로 하기</button>
+        <p id="auth-note" class="muted small auth-note"></p>
+      </div>
+      <button type="button" class="btn ghost hidden" id="btn-auth-back">돌아가기</button>
+    </div>
+  </div>
+
   <div id="screen-menu" class="screen">
     <div class="menu-col">
       <div class="logo-wrap"></div>
       <div class="logo-sub">파편의 아레나</div>
+      <p id="menu-who" class="menu-who hidden"><span id="menu-who-tag" class="mw-tag">계정</span><b id="menu-who-name"></b><button type="button" class="btn small ghost" id="btn-who">로그아웃</button></p>
       <nav class="menu-nav">
         <button class="mi" id="btn-play">혼자 하기</button>
         <button class="mi" id="btn-coop">같이 하기</button>
@@ -116,7 +153,7 @@
         <button class="mi" id="btn-settings">설정</button>
       </nav>
       <p class="menu-stats"><span><small>최고 점수</small><b id="menu-best">0</b></span><span><small>최고 스테이지</small><b id="menu-wave">0</b></span><span><small>영혼 파편</small><b id="menu-shards">0</b></span></p>
-      <p class="menu-foot"><span class="pc-only"><span class="kh"><kbd>WASD</kbd>이동</span><span class="kh"><kbd>좌클릭</kbd>공격</span><span class="kh"><kbd>우클릭</kbd><kbd>Q</kbd><kbd>E</kbd>스킬</span><span class="kh"><kbd>R</kbd>궁극기</span><span class="kh"><kbd>Space</kbd>질주</span></span><span class="touch-only"><span class="kh"><b>왼쪽 엄지</b>이동</span><span class="kh"><b>오른쪽 끌기</b>조준과 사격</span><span class="kh"><b>스킬 버튼 끌기</b>방향과 자리 지정</span></span></p>
+      <p class="menu-foot"><span class="pc-only"><span class="kh"><kbd>WASD</kbd>이동</span><span class="kh"><kbd>좌클릭</kbd>공격</span><span class="kh"><kbd>우클릭</kbd><kbd>Q</kbd><kbd>E</kbd>스킬</span><span class="kh"><kbd>R</kbd>궁극기 (누르고 조준)</span><span class="kh"><kbd>Space</kbd>질주</span></span><span class="touch-only"><span class="kh"><b>왼쪽 엄지</b>이동</span><span class="kh"><b>오른쪽 끌기</b>조준과 사격</span><span class="kh"><b>스킬 버튼 끌기</b>방향과 자리 지정</span></span></p>
     </div>
   </div>
 
@@ -221,7 +258,7 @@
         <div><kbd>우클릭</kbd><span>1번 스킬</span></div>
         <div><kbd>Q</kbd><span>2번 스킬</span></div>
         <div><kbd>E</kbd><span>3번 스킬</span></div>
-        <div><kbd>R</kbd><span>궁극기 (적을 쓰러뜨려 모음)</span></div>
+        <div><kbd>R</kbd><span>궁극기 (적을 쓰러뜨려 모음). 누르고 있으면 사거리와 떨어질 자리가 보이고, 떼면 그곳에 시전</span></div>
         <div><kbd>Space / Shift</kbd><span>질주. 도중에는 맞지 않습니다</span></div>
         <div><kbd>키 누르고 있기</kbd><span>유지형 스킬은 누르는 동안 계속</span></div>
         <div><kbd>1 2 3</kbd><span>카드 고르기</span></div>
@@ -266,6 +303,22 @@
   <div id="screen-settings" class="screen dim">
     <div class="panel narrow">
       <h2>설정</h2>
+      <div id="set-account" class="set-acc hidden">
+        <div class="set-row"><span class="set-l">계정<small id="set-acc-sub"></small></span><b id="set-acc-name" class="set-acc-name"></b></div>
+        <div class="acc-actions">
+          <button type="button" class="btn small" id="btn-acc-pass">비밀번호 바꾸기</button>
+          <button type="button" class="btn small" id="btn-acc-out">로그아웃</button>
+          <button type="button" class="btn small ghost" id="btn-acc-del">계정 지우기</button>
+          <button type="button" class="btn small primary" id="btn-acc-up">회원가입</button>
+          <button type="button" class="btn small" id="btn-acc-in">로그인</button>
+        </div>
+        <form id="acc-form" class="acc-form hidden" novalidate>
+          <label class="af"><span id="acc-f1-l">지금 비밀번호</span><input id="acc-f1" type="password" maxlength="64" autocomplete="current-password"></label>
+          <label class="af" id="acc-f2-row"><span>새 비밀번호 <em>4자 이상</em></span><input id="acc-f2" type="password" maxlength="64" autocomplete="new-password"></label>
+          <div class="row-buttons"><button class="btn small primary" type="submit" id="acc-go">바꾸기</button><button type="button" class="btn small ghost" id="acc-cancel">그만두기</button></div>
+          <p id="acc-status" class="status" role="status" aria-live="polite"></p>
+        </form>
+      </div>
       <div class="set-row"><label for="set-master">전체 음량</label><input type="range" id="set-master" min="0" max="1" step="0.05"></div>
       <div class="set-row"><label for="set-music">음악</label><input type="range" id="set-music" min="0" max="1" step="0.05"></div>
       <div class="set-row"><label for="set-sfx">효과음</label><input type="range" id="set-sfx" min="0" max="1" step="0.05"></div>
@@ -346,13 +399,13 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '66';
+const BUILD = DEV ? String(Date.now()) : '67';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"48d350b9","render":"dcdb2370","world":"cdd2ddba","fx":"59577a90","audio":"2781a207","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"97243398","hero":"f7c442b7","classes":"78866eae","classes2":"f4436644","classes3":"6c35bd87","classes4":"ceda4669","projectiles":"3efbee84","enemies":"528077cb","bosses":"0a9b39b2","pickups":"a6685726","net":"4777f2b3","ai":"f0184e6a","ui":"970d39f9","touch":"d3606631","game":"a54f59f5"};
-const files = ['core', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
+const VER = {"core":"38fd2bc4","account":"9af9de3e","render":"3de3184f","world":"cdd2ddba","fx":"e9f95304","audio":"de109b14","vis":"cd5ee0a1","icons":"57be16f0","upgrades":"5e772834","hero":"b580cb5c","classes":"b43bba96","classes2":"6a64bbb3","classes3":"eca2fd6c","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"528077cb","bosses":"801ba3a0","pickups":"2085a81a","net":"ccf5f07b","ai":"e13b70e0","ui":"66141210","touch":"d3606631","game":"66c50ae3"};
+const files = ['core', 'account', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each
 // waiting for the one before); they still run in order, once the engine is in.

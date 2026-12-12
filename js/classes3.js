@@ -881,7 +881,13 @@
   def({
     id: 'bloodmage', tier: 3, name: '혈마도사', role: '제 피를 바쳐 힘을 얻는 흑마법사', emblem: 'bloodmoon', css: '#e05a6a', energy: HC, ultDur: 6, size: 1.02,
     resource: { max: 10, name: '혈기' },
-    trait: { name: '피의 대가', desc: '스킬은 현재 체력의 일부를 바쳐야 쓸 수 있습니다(마지막 1은 남김). 바친 체력 10마다 혈기 +1(최대 10), 혈기 하나당 주는 피해 +3%. 5초 동안 바치지 않으면 혈기가 조금씩 식습니다. 피는 피의 계약, 혈창, 혈액 폭발, 혈월로만 되찾고, 여러 적에게서 한꺼번에 되찾으면 둘째 적부터는 앞 적의 절반씩만 돌아옵니다.' },
+    // (2026-12-12, "스킬 아무것도 안 써도 그냥 좌클릭으로 공격하면 … 피가 차는 현상"): its health came back
+    // by other ways than its blood: the life orbs monsters drop on dying (more of them die with '불씨'),
+    // the forge's and '새싹''s regeneration, '흡혈' on kills. Now none of them heal it: no regeneration
+    // (hero.js), a life orb is 2 fury instead (pickups.js), and '새싹' and '흡혈' are not offered to it.
+    // Allies' heals and the altar between stages still do.
+    bloodOnly: true, cardOff: ['regen', 'vampire'],
+    trait: { name: '피의 대가', desc: '스킬은 현재 체력의 일부를 바쳐야 쓸 수 있습니다(마지막 1은 남김). 바친 체력 10마다 혈기 +1(최대 10), 혈기 하나당 주는 피해 +3%. 5초 동안 바치지 않으면 혈기가 조금씩 식습니다. 피는 피의 계약, 혈창, 혈액 폭발, 혈월로만 되찾습니다(동료의 치유와 스테이지 사이 제단은 예외). 저절로 차는 회복은 없고, 생명 구슬은 체력 대신 혈기 +2가 됩니다. 여러 적에게서 한꺼번에 되찾으면 둘째 적부터는 앞 적의 절반씩만 돌아옵니다.' },
     basic: { name: '핏방울', icon: 'drop', desc: '적을 따라가는 빠른 핏방울', spread: 0.1, sfx: 'blood' },
     stats(s) { s.maxHp = 110; s.dmg = 13; s.fireRate = 3.4; s.projSpeed = 30; s.projLife = 0.72; s.projSize = 0.95; s.homing += 0.35; },
     fireMod: (h) => ((h.res || 0) >= 10 && cv(h, 'hmLord') ? LORD : null),
@@ -1325,8 +1331,13 @@
     anim(h, dt, t) {
       const r = h.parts.rings;
       if (r) {
-        r[0].rotation.set(Math.PI / 2 + Math.sin(t * 0.8) * 0.45, Math.sin(t * 0.5) * 0.3, t * 1.1);
-        r[1].rotation.set(Math.PI / 2 + Math.cos(t * 0.7) * 0.55, Math.cos(t * 0.4) * 0.35, -t * 0.8);
+        // (while it calls the Big Dipper down the astrolabe whirls)
+        h.stCallT = Math.max(0, (h.stCallT || 0) - dt);
+        const sp = h.ultT > 0 || h.stCallT > 0 ? 5 : 1;
+        h.stRingA = (h.stRingA || 0) + dt * sp;
+        const a = h.stRingA;
+        r[0].rotation.set(Math.PI / 2 + Math.sin(a * 0.8) * 0.45, Math.sin(a * 0.5) * 0.3, a * 1.1);
+        r[1].rotation.set(Math.PI / 2 + Math.cos(a * 0.7) * 0.55, Math.cos(a * 0.4) * 0.35, -a * 0.8);
       }
       archerAnim(h, dt);
     },
@@ -1553,81 +1564,302 @@
     if (gold) G.FX.burst(x, y + 0.5, z, { count: 16, color: SC, intensity: 2.8, speed: [3, 7], life: [0.3, 0.5], size: [0.4, 0.03] });
   }
 
-  // ---- 북두칠성: the seven stars fall one by one (where each will fall marked on the ground), each one
-  // staying lit where it fell and joined to the one before by a line of light, till the bowl pours ----
-  const FALL = 0.32;
+  // ---- 북두칠성 ----
+  // Night falls over the field and a star chart opens on the ground under the figure; the Dipper shows
+  // in the sky above it, then its stars fall one by one from the end of the handle, each a comet (where
+  // it will strike marked on the ground), each staying lit where it struck and joined to the one before
+  // by a line of light that carries starlight on toward the bowl. The bowl draws the light in, a column
+  // of it pours down out of the sky, the night breaks, and the seven go back up.
+  // (2026-12-12, "성좌술사 궁을 화려하게": only how it looks changed; the strikes and their times are the
+  // same as before)
+  // (the sky figure hangs 5 m up and a little beyond: higher, and the camera's top edge cut it off)
+  const FALL = 0.32, SKY = [-0.8, 5, -1.2], CHART_R = 7.4, GATHER = 0.4, NIGHT = 0.78, DG = 0xffb84a;
+  // what the chart, the column and the burst of rays are drawn from (each made once, on a canvas)
+  function dipTex(kind) {
+    const key = 'd' + kind;
+    if (stTexC[key]) return stTexC[key];
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    if (kind === 'chart') {
+      // an astrolabe's face: two rims ticked every 5° (long every 30°), twelve signs, a ring of beads,
+      // a seven-pointed star for the seven, and the hub
+      const n = 512, m = n / 2;
+      c.width = c.height = n;
+      x.translate(m, m);
+      x.strokeStyle = '#fff'; x.fillStyle = '#fff';
+      const ring = (r, w, a = 1) => { x.globalAlpha = a; x.lineWidth = w; x.beginPath(); x.arc(0, 0, r * m, 0, TAU); x.stroke(); };
+      ring(0.975, 3); ring(0.92, 1.6, 0.8); ring(0.64, 2, 0.75); ring(0.3, 1.6, 0.7); ring(0.08, 2.4);
+      for (let i = 0; i < 72; i++) {
+        const a = (i / 72) * TAU, big = i % 6 === 0, r0 = big ? 0.86 : 0.925;
+        x.globalAlpha = big ? 1 : 0.65; x.lineWidth = big ? 3 : 1.4;
+        x.beginPath(); x.moveTo(Math.cos(a) * r0 * m, Math.sin(a) * r0 * m); x.lineTo(Math.cos(a) * 0.97 * m, Math.sin(a) * 0.97 * m); x.stroke();
+      }
+      // the twelve signs: four-pointed glints between the long ticks
+      for (let i = 0; i < 12; i++) {
+        const a = ((i + 0.5) / 12) * TAU, px = Math.cos(a) * 0.79 * m, py = Math.sin(a) * 0.79 * m, r = 0.045 * m;
+        x.globalAlpha = 0.95;
+        x.beginPath();
+        for (let k = 0; k < 8; k++) { const b = (k / 8) * TAU, rr = k % 2 ? r * 0.28 : r; x.lineTo(px + Math.cos(b) * rr, py + Math.sin(b) * rr); }
+        x.closePath(); x.fill();
+      }
+      // beads round the middle ring
+      for (let i = 0; i < 36; i++) { const a = (i / 36) * TAU; x.globalAlpha = i % 3 ? 0.5 : 0.9; x.beginPath(); x.arc(Math.cos(a) * 0.7 * m, Math.sin(a) * 0.7 * m, (i % 3 ? 2.2 : 3.6), 0, TAU); x.fill(); }
+      // the seven-pointed star, {7/3}
+      x.globalAlpha = 0.7; x.lineWidth = 1.8; x.beginPath();
+      for (let k = 0; k <= 7; k++) { const a = -Math.PI / 2 + ((k * 3) % 7) / 7 * TAU; x.lineTo(Math.cos(a) * 0.6 * m, Math.sin(a) * 0.6 * m); }
+      x.stroke();
+      for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k / 7) * TAU; x.globalAlpha = 1; x.beginPath(); x.arc(Math.cos(a) * 0.6 * m, Math.sin(a) * 0.6 * m, 5, 0, TAU); x.fill(); }
+    } else if (kind === 'star') {
+      // one of the seven: a white-hot core in a gold halo, four long rays and four short ones (the
+      // figures' soft stars ran together with the lines under the bloom)
+      const n = 128, m = n / 2;
+      c.width = c.height = n;
+      const halo = x.createRadialGradient(m, m, 0, m, m, m * 0.62);
+      halo.addColorStop(0, 'rgba(255,214,120,0.95)'); halo.addColorStop(0.35, 'rgba(255,190,80,0.35)'); halo.addColorStop(1, 'rgba(255,170,60,0)');
+      x.fillStyle = halo; x.fillRect(0, 0, n, n);
+      x.translate(m, m);
+      const ray = (a, L, w, alpha) => {
+        const g = x.createLinearGradient(0, 0, Math.cos(a) * L, Math.sin(a) * L);
+        g.addColorStop(0, `rgba(255,250,235,${alpha})`); g.addColorStop(1, 'rgba(255,230,170,0)');
+        x.fillStyle = g;
+        x.beginPath(); x.moveTo(Math.cos(a + Math.PI / 2) * w, Math.sin(a + Math.PI / 2) * w); x.lineTo(Math.cos(a) * L, Math.sin(a) * L); x.lineTo(Math.cos(a - Math.PI / 2) * w, Math.sin(a - Math.PI / 2) * w); x.closePath(); x.fill();
+      };
+      for (let k = 0; k < 4; k++) ray((k * Math.PI) / 2, m * 0.98, 4.2, 1);
+      for (let k = 0; k < 4; k++) ray(Math.PI / 4 + (k * Math.PI) / 2, m * 0.5, 2.6, 0.8);
+      const core = x.createRadialGradient(0, 0, 0, 0, 0, m * 0.2);
+      core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(0.5, 'rgba(255,250,230,0.85)'); core.addColorStop(1, 'rgba(255,240,200,0)');
+      x.fillStyle = core; x.beginPath(); x.arc(0, 0, m * 0.2, 0, TAU); x.fill();
+    } else if (kind === 'pool') {
+      // a pool of night sky on the ground: deep blue fading out at its rim, sprinkled with small stars
+      const n = 256, m = n / 2;
+      c.width = c.height = n;
+      const g = x.createRadialGradient(m, m, 0, m, m, m);
+      g.addColorStop(0, 'rgba(8,12,38,0.8)'); g.addColorStop(0.62, 'rgba(10,14,44,0.62)'); g.addColorStop(1, 'rgba(10,14,44,0)');
+      x.fillStyle = g; x.fillRect(0, 0, n, n);
+      for (let i = 0; i < 90; i++) {
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * m * 0.9, big = Math.random() < 0.15;
+        x.fillStyle = `rgba(${big ? '255,236,190' : '210,220,255'},${U.rand(0.4, big ? 1 : 0.8)})`;
+        x.beginPath(); x.arc(m + Math.cos(a) * r, m + Math.sin(a) * r, big ? U.rand(1.2, 2) : U.rand(0.5, 1.1), 0, TAU); x.fill();
+      }
+    } else if (kind === 'rays') {
+      // a burst of sixteen rays, long and short by turns, fading outward
+      const n = 256, m = n / 2;
+      c.width = c.height = n;
+      const g = x.createRadialGradient(m, m, 0, m, m, m);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g;
+      x.translate(m, m);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU, L = (i % 2 ? 0.62 : 1) * m, w = i % 2 ? 0.05 : 0.08;
+        x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a - w) * L * 0.3, Math.sin(a - w) * L * 0.3); x.lineTo(Math.cos(a) * L, Math.sin(a) * L); x.lineTo(Math.cos(a + w) * L * 0.3, Math.sin(a + w) * L * 0.3);
+        x.closePath(); x.fill();
+      }
+    } else {
+      // the column: bright at its foot, gone at its top, a few soft streaks down it
+      c.width = 64; c.height = 128;
+      const g = x.createLinearGradient(0, 128, 0, 0);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 128);
+      x.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 9; i++) { x.globalAlpha = U.rand(0.15, 0.4); x.fillRect(U.rand(0, 60), 0, U.rand(2, 6), 128); }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return (stTexC[key] = t);
+  }
+  const flatGeo = () => geo('stFlat', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const colGeo = () => geo('stCol', () => new THREE.CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0));
+  const texMat = (s, tex, color, k, side = THREE.FrontSide) => ownMat(s, new THREE.MeshBasicMaterial({ map: tex, color: U.hdr(color, k), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side, opacity: 0 }));
+  // where a star shows in the sky before it falls
+  const skyOf = (s, i) => [s.P[i][0] + SKY[0], s.Y[i] + SKY[1], s.P[i][1] + SKY[2]];
   SUM.stDipper = {
     make(s) {
-      const D = ST.dipper, pl = stPlane(), flat = geo('stFlat', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+      const D = ST.dipper, pl = stPlane(), flat = flatGeo();
       s.P = dipperPts(s.x, s.z, s.ang); s.Y = s.P.map(([x, z]) => hy(x, z)); s.C = bowlMid(s.P);
+      s.M = [s.P.reduce((a, p) => a + p[0], 0) / 7, s.P.reduce((a, p) => a + p[1], 0) / 7];
+      s.tp = D.first + 6 * D.every + D.pourT;
       const g = (s.mesh = new THREE.Group());
-      s.sm = ownMat(s, stMat(false, SC, 2.2)); s.lm = ownMat(s, stMat(true, SG, 1.8));
+      // a pool of night on the ground under it all
+      s.poolM = ownMat(s, new THREE.MeshBasicMaterial({ map: dipTex('pool'), transparent: true, depthWrite: false, opacity: 0 }));
+      s.pool = new THREE.Mesh(flat, s.poolM); s.pool.position.set(s.M[0], hy(s.M[0], s.M[1]) + 0.04, s.M[1]); s.pool.scale.setScalar(CHART_R * 2.5); s.pool.renderOrder = 1; g.add(s.pool);
+      // the seven on the ground and the lines between them
+      s.sm = texMat(s, dipTex('star'), 0xffffff, 2.2, THREE.DoubleSide); s.sm.opacity = 1; s.lm = ownMat(s, stMat(true, DG, 2.2));
       s.stars = s.P.map(() => { const m = new THREE.Mesh(pl, s.sm); m.visible = false; m.renderOrder = 9; g.add(m); return m; });
       s.lines = DIP_LINES.map(() => { const m = new THREE.Mesh(flat, s.lm); m.visible = false; m.renderOrder = 8; g.add(m); return m; });
-      s.landed = 0; s.poured = false;
+      // the seven in the sky, paler, and their lines
+      s.ksm = texMat(s, dipTex('star'), 0xdfe6ff, 2, THREE.DoubleSide); s.klm = ownMat(s, stMat(true, SB, 2.4));
+      s.sky = s.P.map((p, i) => { const m = new THREE.Mesh(pl, s.ksm); const [x, y, z] = skyOf(s, i); m.position.set(x, y, z); m.visible = false; m.renderOrder = 9; g.add(m); return m; });
+      s.skyL = DIP_LINES.map(([a, b]) => {
+        const m = new THREE.Mesh(flat, s.klm), [ax, ay, az] = skyOf(s, a), [bx, by, bz] = skyOf(s, b);
+        m.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax);
+        m.userData.len = Math.hypot(bx - ax, bz - az); m.scale.set(0.01, 1, 0.5); m.visible = false; m.renderOrder = 8; g.add(m); return m;
+      });
+      // the star chart turning under it all
+      s.cmat = texMat(s, dipTex('chart'), SG, 0.95);
+      s.chart = new THREE.Mesh(flat, s.cmat); s.chart.position.set(s.M[0], hy(s.M[0], s.M[1]) + 0.07, s.M[1]); s.chart.renderOrder = 3; g.add(s.chart);
+      // the column that pours into the bowl (gold, a white core) and the rays it strikes on the ground
+      const [cx, cz] = s.C, cy = hy(cx, cz);
+      s.colM = texMat(s, dipTex('col'), SC, 2.2, THREE.DoubleSide); s.coreM = texMat(s, dipTex('col'), 0xffffff, 2.6, THREE.DoubleSide);
+      s.col = new THREE.Mesh(colGeo(), s.colM); s.core = new THREE.Mesh(colGeo(), s.coreM);
+      for (const m of [s.col, s.core]) { m.position.set(cx, cy, cz); m.visible = false; m.renderOrder = 7; g.add(m); }
+      s.rayM = texMat(s, dipTex('rays'), SC, 2.4);
+      s.rays = new THREE.Mesh(flat, s.rayM); s.rays.position.set(cx, cy + 0.1, cz); s.rays.visible = false; s.rays.renderOrder = 4; g.add(s.rays);
+      s.landed = 0; s.fell = 0; s.poured = false; s.gathered = false; s.spin = U.rand(0, TAU);
+      s.fp = s.P.map((p, i) => skyOf(s, i));
       scene().add(g);
-      s.P.forEach(([x, z], i) => G.FX.telegraph({ shape: 'circle', x, z, r: i >= 3 ? D.bowlR : D.handleR, dur: D.first + i * D.every, color: SC, k: 0.7 }));
-      G.FX.telegraph({ shape: 'circle', x: s.C[0], z: s.C[1], r: D.pourR, dur: D.first + 6 * D.every + D.pourT, color: 0xfff4c0, k: 0.6 });
+      // (the marks where they strike in a deeper gold than before, so the white-hot stars stand out)
+      s.P.forEach(([x, z], i) => G.FX.telegraph({ shape: 'circle', x, z, r: i >= 3 ? D.bowlR : D.handleR, dur: D.first + i * D.every, color: DG, k: 0.6 }));
+      G.FX.telegraph({ shape: 'circle', x: s.C[0], z: s.C[1], r: D.pourR, dur: s.tp, color: SG, k: 0.5 });
+      // the sky figure lights up all at once, the chart opens
+      for (let i = 0; i < 7; i++) { const [x, y, z] = skyOf(s, i); G.FX.burst(x, y, z, { count: 7, color: 0xfff3cf, intensity: 2.8, speed: [1.5, 4], life: [0.25, 0.5], size: [0.4, 0.03], drag: 3 }); }
+      G.FX.ring(s.M[0], hy(s.M[0], s.M[1]) + 0.2, s.M[1], 1, CHART_R, 0.55, SC, 2.4);
     },
     update(s, dt, tt) {
-      const D = ST.dipper, tp = D.first + 6 * D.every + D.pourT, fade = s.t > tp ? Math.max(0, 1 - (s.t - tp) / 0.9) : 1, cam = G.Render.camera.quaternion;
+      const D = ST.dipper, tp = s.tp, t = s.t, after = Math.max(0, t - tp);
+      const fade = t > tp ? Math.max(0, 1 - after / 1.05) : 1, gather = U.clamp((t - (tp - GATHER)) / GATHER, 0, 1);
+      // night over the field till the bowl pours (the caster's screen most, others' by how near)
+      if (t < tp + 0.04) G.Render.night(NIGHT * (mine(s.owner) ? 1 : near(s.M[0], s.M[1])) * Math.min(1, t / 0.12));
+      // the chart: opens, turns, spins up as the bowl gathers, flares out when it pours
+      const open = U.easeOutBack(Math.min(1, t / 0.45));
+      s.spin += dt * (0.35 + 3.2 * gather * gather);
+      s.chart.rotation.y = s.spin;
+      s.chart.scale.setScalar(Math.max(0.01, CHART_R * 2 * open * (1 + 0.4 * U.easeOutCubic(Math.min(1, after / 0.6)))));
+      s.cmat.opacity = (0.5 + 0.5 * gather) * (t > tp ? Math.max(0, 1 - after / 0.6) : 1) * (0.92 + 0.08 * Math.sin(tt * 9));
+      // the pool of night under it, its small stars glinting
+      s.poolM.opacity = Math.min(1, t / 0.3) * (t > tp ? Math.max(0, 1 - after / 0.7) : 1);
+      s.pool.rotation.y = -s.spin * 0.3;
+      if (t < tp && Math.random() < 0.9) {
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * CHART_R * 1.1, px = s.M[0] + Math.cos(a) * r, pz = s.M[1] + Math.sin(a) * r, w = Math.random() < 0.5;
+        G.FX.P.emit(px, hy(px, pz) + 0.2, pz, 0, 0.3, 0, U.rand(0.35, 0.6), U.rand(0.35, 0.6), 0.02, w ? 2.6 : 1.6, w ? 2.5 : 1.9, w ? 2.2 : 3, 1, 0, 0);
+      }
+      // the sky figure: lit at once, each star leaving it as it falls, its lines going with it
+      const skyIn = Math.min(1, t / 0.14);
+      for (let i = 0; i < 7; i++) {
+        const tf = D.first + i * D.every - FALL, m = s.sky[i];
+        m.visible = t < tf;
+        if (m.visible) { stFace(m, tt * 0.9 + i); m.scale.setScalar((0.15 + 0.85 * U.easeOutBack(Math.min(1, t / (0.1 + i * 0.012)))) * (2 + 0.3 * Math.sin(tt * 11 + i * 1.7) + 1.1 * Math.max(0, 1 - (tf - t) / 0.12))); }
+      }
+      DIP_LINES.forEach(([a, b], j) => {
+        const m = s.skyL[j], gone = D.first + Math.min(a, b) * D.every - FALL;
+        if (t >= gone + 0.12) { m.visible = false; return; }
+        const k = Math.min(1, t / 0.14), off = t > gone ? 1 - (t - gone) / 0.12 : 1;
+        m.visible = true;
+        m.scale.set(Math.max(0.01, m.userData.len * k), 1, 0.5 * off);
+      });
+      s.ksm.opacity = skyIn; s.klm.opacity = 0.8 * skyIn;
+      // the seven: comets falling from the sky figure, then lit where they struck
       for (let i = 0; i < 7; i++) {
         const tl = D.first + i * D.every, m = s.stars[i];
-        if (s.t < tl - FALL) continue;
+        if (t < tl - FALL) continue;
         const [x, z] = s.P[i], y = s.Y[i];
         m.visible = true;
-        m.quaternion.copy(cam);
-        if (s.t < tl) {
-          // falling, slanting in from high over the far side
-          const q = 1 - (s.t - (tl - FALL)) / FALL, e = q * q, fx = x - 3 * e, fy = y + 0.8 + 22 * e, fz = z - 7 * e;
-          m.position.set(fx, fy, fz); m.scale.setScalar(2.4);
-          G.FX.trail(fx, fy, fz, SC, 1.1, 0.3, 3);
-          G.FX.trail(fx - 0.5, fy + 1.4, fz - 1.1, SG, 0.7, 0.25, 2.4);
+        // (its glint turns slowly, each star its own way)
+        stFace(m, tt * (i % 2 ? 0.7 : -0.6) + i * 0.8);
+        if (t < tl) {
+          if (s.fell <= i) { s.fell = i + 1; if (near(x, z) > 0.2) G.Audio.play('starStreak', { pitch: 0.9 + i * 0.05 }); }
+          const q = (t - (tl - FALL)) / FALL, e = q * q, [sx, sy, sz] = skyOf(s, i);
+          const fx = U.lerp(sx, x, e), fy = U.lerp(sy, y + 1, e), fz = U.lerp(sz, z, e);
+          m.position.set(fx, fy, fz); m.scale.setScalar(3.4);
+          // the tail: laid down all the way from where it was a frame ago, gold round a white core
+          const [px, py, pz] = s.fp[i];
+          for (let k = 1; k <= 4; k++) {
+            const u = k / 4, ex = U.lerp(px, fx, u), ey = U.lerp(py, fy, u), ez = U.lerp(pz, fz, u);
+            G.FX.trail(ex, ey, ez, SC, 1.05, 0.3, 3);
+            G.FX.trail(ex, ey, ez, 0xffffff, 0.45, 0.16, 3.2);
+          }
+          if (Math.random() < 0.7) G.FX.P.emit(fx, fy, fz, U.rand(-2, 2), U.rand(0, 2), U.rand(-2, 2), U.rand(0.3, 0.55), 0.3, 0.02, 2.9, 2.4, 1.3, 1, 1.5, 4);
+          s.fp[i] = [fx, fy, fz];
         } else {
           if (s.landed <= i) { s.landed = i + 1; dipLand(s, i); }
-          const fl = Math.max(0, 1 - (s.t - tl) / 0.25);
-          m.position.set(x, y + 0.7, z);
-          m.scale.setScalar((1.25 + 1.5 * fl + 0.12 * Math.sin(tt * 7 + i)) * (s.poured && i >= 3 ? 1.4 : 1));
+          const fl = Math.max(0, 1 - (t - tl) / 0.25), bowl = i >= 3;
+          // (after the pour) back up into the sky
+          const up = after > 0 ? after * after * 9 + after * 2 : 0;
+          m.position.set(x, y + 1 + up, z);
+          m.scale.setScalar((2.7 + 2.6 * fl + 0.3 * Math.sin(tt * 7 + i)) * (bowl ? 1 + 0.45 * gather : 1) * (s.poured && bowl ? 1.2 : 1));
+          if (after > 0 && Math.random() < 0.8) G.FX.trail(x + U.rand(-0.15, 0.15), y + 1 + up, z + U.rand(-0.15, 0.15), SC, 0.8, 0.35, 2.6);
         }
       }
-      // each line drawn from the star before to the one that just fell (the last closes the bowl)
+      // each line drawn from the star before to the one that just fell (the last closes the bowl), and
+      // starlight running down them toward the bowl
       DIP_LINES.forEach(([a, b], j) => {
         const m = s.lines[j], tl = D.first + Math.max(a, b) * D.every;
-        if (s.t < tl) return;
-        const k = Math.min(1, (s.t - tl) / 0.18), [ax, az] = s.P[a], ex = U.lerp(ax, s.P[b][0], k), ez = U.lerp(az, s.P[b][1], k);
+        if (t < tl) return;
+        const k = Math.min(1, (t - tl) / 0.18), [ax, az] = s.P[a], ex = U.lerp(ax, s.P[b][0], k), ez = U.lerp(az, s.P[b][1], k);
         m.visible = true;
         m.position.set((ax + ex) / 2, (s.Y[a] + s.Y[b]) / 2 + 0.18, (az + ez) / 2);
         m.rotation.y = -Math.atan2(ez - az, ex - ax);
-        m.scale.set(Math.max(0.01, Math.hypot(ex - ax, ez - az)), 1, 0.55);
+        m.scale.set(Math.max(0.01, Math.hypot(ex - ax, ez - az)), 1, 0.95 * (1 + 0.45 * gather));
+        if (k < 1) G.FX.trail(ex, s.Y[b] + 0.35, ez, 0xffffff, 0.9, 0.18, 3);
+        else if (t < tp && Math.random() < 0.45 + 0.5 * gather) {
+          const u = Math.random(), bx = s.P[b][0], bz = s.P[b][1], L = Math.hypot(bx - ax, bz - az) || 1, v = 5 + 6 * gather;
+          G.FX.P.emit(U.lerp(ax, bx, u), U.lerp(s.Y[a], s.Y[b], u) + 0.3, U.lerp(az, bz, u), ((bx - ax) / L) * v, 0.2, ((bz - az) / L) * v, 0.32, 0.38, 0.03, 2.9, 2.4, 1.2, 1, 0, 0);
+        }
       });
-      if (!s.poured && s.t >= tp) { s.poured = true; dipPour(s); }
       s.sm.opacity = fade; s.lm.opacity = 0.9 * fade;
+      // the bowl draws the light in
+      if (gather > 0 && t < tp) {
+        if (!s.gathered) { s.gathered = true; if (near(s.C[0], s.C[1]) > 0.2) G.Audio.play('starGather'); }
+        const [cx, cz] = s.C, cy = hy(cx, cz), r = D.pourR * (1.15 - 0.3 * gather);
+        for (let k = 0; k < 5; k++) {
+          const a = Math.random() * TAU, sp = r / 0.28;
+          G.FX.P.emit(cx + Math.cos(a) * r, cy + U.rand(0.3, 1.6), cz + Math.sin(a) * r, -Math.cos(a) * sp, U.rand(0, 1.5), -Math.sin(a) * sp, 0.28, 0.5, 0.05, 2.9, 2.5, 1.6, 1, 0, 0);
+        }
+      }
+      if (!s.poured && t >= tp) { s.poured = true; dipPour(s); }
+      // the column and the rays it strikes
+      if (s.poured) {
+        const k = after / 0.7, on = k < 1;
+        s.col.visible = s.core.visible = s.rays.visible = on;
+        if (on) {
+          const w = D.pourR * (k < 0.15 ? 0.25 + 3.4 * k : 0.76 * (1 - 0.55 * (k - 0.15) / 0.85)), hgt = 34 * Math.min(1, k / 0.08 + 0.15);
+          s.col.scale.set(w, hgt, w); s.core.scale.set(w * 0.4, hgt, w * 0.4);
+          s.col.rotation.y += dt * 2; s.core.rotation.y -= dt * 3;
+          s.colM.opacity = (1 - k * k) * 0.75; s.coreM.opacity = (1 - k) * 0.9;
+          s.rays.rotation.y = s.spin * 0.5;
+          s.rays.scale.setScalar(D.pourR * 3.2 * (0.6 + 0.6 * U.easeOutCubic(Math.min(1, k * 1.4))));
+          s.rayM.opacity = 1 - k;
+        }
+        // stardust drifting down after it
+        if (after < 1 && Math.random() < 0.85) {
+          const a = Math.random() * TAU, r = Math.random() * D.pourR * 1.4, [cx, cz] = s.C;
+          G.FX.P.emit(cx + Math.cos(a) * r, hy(cx, cz) + U.rand(3, 7), cz + Math.sin(a) * r, U.rand(-0.4, 0.4), -U.rand(1, 2.2), U.rand(-0.4, 0.4), U.rand(0.9, 1.4), 0.32, 0.04, 2.7, 2.3, 1.4, 1, 0, 0);
+        }
+      }
     },
     end(s) { dropAll(s); },
   };
-  // a star lands: the seven ring up a scale as they fall
+  // a star strikes: the seven ring up a scale as they fall
   const DIP_NOTES = [0, 2, 4, 7, 9, 12, 14];
   function dipLand(s, i) {
     const [x, z] = s.P[i], y = s.Y[i], D = ST.dipper, R = i >= 3 ? D.bowlR : D.handleR;
     G.FX.ring(x, y + 0.25, z, 0.4, R, 0.35, SC, 3);
-    G.FX.burst(x, y + 0.6, z, { count: 24, color: SC, intensity: 3, speed: [4, 10], life: [0.25, 0.5], size: [0.45, 0.03], drag: 2.5, up: 2 });
-    G.FX.burst(x, y + 0.3, z, { count: 10, color: MW, intensity: 2.4, spread: 'ring', speed: [5, 9], life: [0.2, 0.4], size: [0.4, 0.03], drag: 3 });
+    G.FX.ring(x, y + 0.5, z, 0.2, R * 1.3, 0.25, DG, 2);
+    G.FX.burst(x, y + 0.6, z, { count: 26, color: SC, intensity: 3, speed: [4, 10], life: [0.25, 0.5], size: [0.45, 0.03], drag: 2.5, up: 2 });
+    G.FX.burst(x, y + 0.3, z, { count: 12, color: MW, intensity: 2.4, spread: 'ring', speed: [5, 9], life: [0.2, 0.4], size: [0.4, 0.03], drag: 3 });
+    // a spike of light straight up from where it struck
+    G.FX.burst(x, y + 0.2, z, { count: 16, color: 0xfff3cf, intensity: 3.2, spread: 'up', speed: [10, 18], life: [0.2, 0.35], size: [0.5, 0.03], drag: 2, jitter: 0.15 });
     G.FX.smoke(x, y + 0.3, z, 3, 0x3a3456, 1.6, 2.5);
+    G.Render.flash(x, y + 1.2, z, SC, 55, 0.3, 10);
     if (near(x, z) > 0.2) G.Audio.play('starFall', { pitch: Math.pow(2, DIP_NOTES[i] / 12) });
-    if (mine(s.owner)) G.Render.shake(0.14);
+    if (mine(s.owner)) G.Render.shake(0.14 + (i >= 3 ? 0.04 : 0));
   }
-  // the bowl pours: a column of light out of the sky into it
+  // the bowl pours: a column of light out of the sky into it, the night breaks
   function dipPour(s) {
-    const [x, z] = s.C, y = hy(x, z), D = ST.dipper;
+    const [x, z] = s.C, y = hy(x, z), D = ST.dipper, k = mine(s.owner) ? 1 : near(x, z);
     G.FX.pillar(x, z, SC, 90, 18);
-    G.FX.explosion(x, y, z, D.pourR * 0.8, 0xfff0b0, mine(s.owner) ? 0 : 0.12 * near(x, z));
+    G.FX.explosion(x, y, z, D.pourR * 0.8, 0xfff0b0, mine(s.owner) ? 0 : 0.12 * k);
     G.FX.ring(x, y + 0.3, z, 1, D.pourR, 0.5, SC, 3);
     G.FX.ring(x, y + 1.4, z, 0.5, D.pourR * 0.8, 0.45, 0xffffff, 2.6);
+    G.FX.ring(x, y + 0.2, z, D.pourR * 0.6, D.pourR * 2.1, 0.75, SG, 2.2);
     for (let i = 0; i < 70; i++) {
       const a = Math.random() * TAU, r = Math.random() * D.pourR * 0.5;
       G.FX.P.emit(x + Math.cos(a) * r, y + U.rand(4, 18), z + Math.sin(a) * r, 0, -U.rand(16, 30), 0, U.rand(0.35, 0.6), 0.6, 0.05, 2.8, 2.5, 1.5, 1, 0, 0);
     }
+    // a wheel of sparks thrown out low, and a fountain of stardust
+    G.FX.burst(x, y + 0.6, z, { count: 44, color: SC, intensity: 3, spread: 'ring', speed: [9, 18], life: [0.35, 0.7], size: [0.5, 0.03], drag: 2.6, up: 3 });
+    G.FX.burst(x, y + 0.4, z, { count: 36, color: 0xfff3cf, intensity: 3, spread: 'up', speed: [8, 16], life: [0.6, 1.1], size: [0.4, 0.03], drag: 1.2, grav: 9, jitter: D.pourR * 0.3 });
     G.Render.flash(x, y + 2, z, 0xfff0c0, 220, 0.5, 28);
+    G.Render.screenFlash(0.2 * k);
+    G.Render.aberV = Math.max(G.Render.aberV, 0.45 * k);
     G.Audio.play('starPour'); G.Audio.play('explode', { big: true });
     if (mine(s.owner)) { G.Render.shake(0.5); G.Game.hitstop(0.06); }
   }
@@ -1693,7 +1925,15 @@
     const D = ST.dipper;
     CL.addSummon('stDipper', { id: 'dip-' + key + '-' + ++stN, owner: String(key), x: +x || 0, z: +z || 0, ang: +ang || 0, dur: D.first + 6 * D.every + D.pourT + 1.1 });
     const o = ownerOf(key);
-    if (o) G.FX.burst(o.x, hy(o.x, o.z) + 2.5, o.z, { count: 30, color: SC, intensity: 2.8, spread: 'up', speed: [4, 10], life: [0.4, 0.8], size: [0.45, 0.03] });
+    if (o) {
+      // the astrologer lifts the call to the sky: a thread of light from its hand straight up
+      const y = hy(o.x, o.z);
+      G.FX.burst(o.x, y + 2.5, o.z, { count: 30, color: SC, intensity: 2.8, spread: 'up', speed: [4, 10], life: [0.4, 0.8], size: [0.45, 0.03] });
+      G.FX.burst(o.x, y + 2.2, o.z, { count: 22, color: 0xfff3cf, intensity: 3.2, spread: 'up', speed: [16, 26], life: [0.3, 0.5], size: [0.38, 0.02], drag: 0.6, jitter: 0.08 });
+      G.FX.ring(o.x, y + 0.2, o.z, 0.4, 3.2, 0.5, SC, 2.6);
+      G.Render.flash(o.x, y + 2.6, o.z, SC, 70, 0.45, 12);
+      o.stCallT = 0.9;
+    }
     G.Audio.play('starCall');
     if (mine(key)) G.Render.shake(0.15);
   };

@@ -20,6 +20,18 @@
   const SK = ['', 's1', 's2', 's3'];
   const ULT_BOSS = 0.002; // ultimate charge per point of damage on a boss (kills: game.js)
   G.HERO_PAL = PAL;
+  // how far an ultimate held on R reaches: a thin gold ring round the hero, its line slowly running
+  // round, a faint glow inside the edge (uFill: the whole circle a little, when the circle is the blow)
+  const REACH_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const REACH_FRAG = `uniform vec3 uColor; uniform float uA; uniform float uR; uniform float uT; uniform float uFill; varying vec2 vUv;
+    void main() {
+      vec2 c = vUv * 2.0 - 1.0; float d = length(c); if (d > 1.0) discard;
+      float m = 1.0 / uR;
+      float line = smoothstep(1.0 - 0.22 * m, 1.0 - 0.1 * m, d) * (1.0 - smoothstep(1.0 - 0.03 * m, 1.0, d));
+      float run = 0.55 + 0.45 * smoothstep(-0.25, 0.25, sin(atan(c.y, c.x) * uR * 2.1 - uT * 2.6));
+      float glow = smoothstep(1.0 - 2.0 * m, 1.0, d) * 0.09 + uFill;
+      gl_FragColor = vec4(uColor, (line * run + glow * (1.0 - line)) * uA);
+    }`;
 
   // ================= combat helpers =================
   const C = (G.Combat = {});
@@ -37,6 +49,42 @@
       if (k > bk) { bk = k; best = t; }
     }
     if (best) fn(best);
+  };
+  // how far along the way from (x0, z0) to (x1, z1) a thing of reach r first touches a body at (cx,
+  // cz) of radius R: 0-1, 0 if it touches already at the start, -1 if never
+  C.enter = function (x0, z0, x1, z1, cx, cz, R) {
+    const dx = x1 - x0, dz = z1 - z0, fx = x0 - cx, fz = z0 - cz, c = fx * fx + fz * fz - R * R;
+    if (c <= 0) return 0;
+    const a = dx * dx + dz * dz, b = fx * dx + fz * dz;
+    if (a < 1e-9 || b >= 0) return -1;
+    const disc = b * b - a * c;
+    if (disc < 0) return -1;
+    const k = (-b - Math.sqrt(disc)) / a;
+    return k <= 1 ? k : -1;
+  };
+  // (2026-12-12, "판정을 정확하게") the first enemy a moving thing of reach r runs into on its way from
+  // (x0, z0) to (x1, z1), leaving out `skip`: { t, k } (k: how far along, 0-1). Bolts used to look
+  // only where they were every 0.6 m, so one grazing an enemy's edge between two looks flew through,
+  // and in a crowd whichever the grid listed first took the hit, not the one in front. A boss still
+  // gives its best part the way touches (the head wins).
+  C.sweep = function (x0, z0, x1, z1, r, skip) {
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, half = Math.hypot(x1 - x0, z1 - z0) / 2;
+    let best = null, bk = 2;
+    G.Enemies.grid.query(mx, mz, half + r + 2, (e) => {
+      if (!e.alive || (skip && skip.has(e))) return;
+      const k = C.enter(x0, z0, x1, z1, e.x, e.z, r + e.r);
+      if (k >= 0 && k < bk) { bk = k; best = e; }
+    });
+    let part = null, pr = -1, pk = 2;
+    for (const t of G.Bosses.targets) {
+      if (!t.alive || (skip && skip.has(t))) continue;
+      const k = C.enter(x0, z0, x1, z1, t.x, t.z, r + t.r);
+      if (k < 0) continue;
+      const q = partRank(t);
+      if (q > pr || (q === pr && k < pk)) { pr = q; part = t; pk = k; }
+    }
+    if (part && pk < bk) { best = part; bk = pk; }
+    return best ? { t: best, k: bk } : null;
   };
   // homing, ricochet and chains lean toward weak points
   C.nearest = function (x, z, maxR, exclude) {
@@ -167,10 +215,13 @@
     }
     return best;
   };
+  // how wide a hero's body is when something hits it (its robe: what the eye takes for it)
+  HS.HURT = 0.42;
   HS.damageCircle = function (x, z, r, dmg, sx, sz) {
     let any = false;
+    const R = r + HS.HURT;
     for (const h of HS.list) {
-      if (h.alive && U.dist2(h.x, h.z, x, z) < (r + 0.45) * (r + 0.45)) any = h.takeDamage(dmg, sx == null ? x : sx, sz == null ? z : sz) || any;
+      if (h.alive && U.dist2(h.x, h.z, x, z) < R * R) any = h.takeDamage(dmg, sx == null ? x : sx, sz == null ? z : sz) || any;
     }
     return any;
   };
@@ -297,6 +348,15 @@
         this.aimLine.renderOrder = 6;
         this.aimLine.visible = false;
         scene.add(this.aimLine);
+        // the reach of an ultimate held on R (drawn through hills and pillars, like the range line)
+        this.ultRange = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: U.hdr(0xffc86a, 1.05) }, uA: { value: 0 }, uR: { value: 10 }, uT: { value: 0 }, uFill: { value: 0 } },
+          vertexShader: REACH_VERT, fragmentShader: REACH_FRAG, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+        }));
+        this.ultRange.renderOrder = 6;
+        this.ultRange.visible = false;
+        this.ultRange.frustumCulled = false;
+        scene.add(this.ultRange);
       }
       this.bladeMat = new THREE.MeshBasicMaterial({ color: U.hdr(this.energy, 2.6) });
       this.droneMat = new THREE.MeshStandardMaterial({ color: this.pal.cape, emissive: this.energy, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.35, flatShading: true });
@@ -416,6 +476,7 @@
     }
     hideBody() {
       this.group.visible = false;
+      this.ultAimEnd();
       if (this.aimLine) this.aimLine.visible = false;
       this.charging = false;
       this.firing = false;
@@ -595,6 +656,9 @@
       else {
         G.Render.screenToGround(m.nx, m.ny, this.y + 1.4, _aim);
         this.aimX = _aim.x; this.aimZ = _aim.z;
+        // a guest's ultimate just let go of: the aim stays on its spot until the host has it
+        const uh = this.ultHold;
+        if (uh) { if (performance.now() < uh.until) { this.aimX = uh.x; this.aimZ = uh.z; } else this.ultHold = null; }
         wantFire = m.left;
       }
       if (!this.leap) this.facing = U.dampAngle(this.facing, Math.atan2(this.aimZ - this.z, this.aimX - this.x), 22, dt);
@@ -619,19 +683,72 @@
         this.firing = false;
         if (this.charging) { this.charging = false; this.stopLanceSound(); }
         if (this.chan) this.endChannel(true);
+        this.ultAimEnd();
         if (this.aimLine) this.aimLine.visible = false;
         if (T) T.drop();
         return;
       }
       if (I.wasPressed('Space', 'ShiftLeft', 'ShiftRight') && this.dashCharges > 0 && this.dashT <= 0 && !this.leap) this.startDash(ix, iz);
       if (!this.leap) for (let i = 1; i <= 3; i++) this.skillInput(i, T, m, dt);
-      if (I.wasPressed('KeyR') && this.ult >= 100 && this.ultT <= 0 && performance.now() - this.ultReq > 600) {
-        this.seq.us++;
-        this.ultReq = performance.now();
-        if (this.auth) this.ultStart();
+      const ultOk = this.ult >= 100 && this.ultT <= 0 && performance.now() - this.ultReq > 600;
+      if (T) {
+        // (a phone has its own: the button dragged to a spot, touch.js)
+        this.ultAimEnd();
+        if (I.wasPressed('KeyR') && ultOk) this.castUlt();
+      } else {
+        // (2026-12-12) a desktop: R held shows how far the ultimate reaches and where it would go,
+        // letting go casts it there; a quick tap casts at once where the cursor is, as before
+        if (I.wasPressed('KeyR') && ultOk && !this.ultAim) this.ultAim = { t: 0, spot: null, fan: null };
+        if (this.ultAim) {
+          if (!ultOk) this.ultAimEnd();
+          else if (I.released.has('KeyR')) { this.ultAimEnd(); this.castUlt(); }
+          // (the key was lost without being let go: the window went away. No cast)
+          else if (!I.isDown('KeyR')) this.ultAimEnd();
+          else this.ultAimDraw(dt);
+        }
       }
       this.firing = wantFire && !this.charging && !this.chan && !this.leap;
       this.drawAimLine(T);
+    }
+    castUlt() {
+      this.seq.us++;
+      this.ultReq = performance.now();
+      if (this.auth) this.ultStart();
+      // a guest's goes off on the host, with the aim the host has of it then: it holds still a moment
+      else if (!(G.Touch && G.Touch.on)) this.ultHold = { x: this.aimX, z: this.aimZ, until: performance.now() + 350 };
+    }
+    // what an ultimate covers (ai.js: CL.ULT_AIM)
+    ultAimOf() { return (G.Classes.ULT_AIM && G.Classes.ULT_AIM[this.cls.id]) || { self: 6 }; }
+    // R held: the ring of its reach round the hero, and the spot it lands on (a place ultimate), the
+    // sweep it covers (one toward the aim) or the circle it fills (one round its caster)
+    ultAimDraw(dt) {
+      const g = this.ultAim, A = this.ultAimOf(), y = this.y;
+      g.t += dt;
+      const ang = Math.atan2(this.aimZ - this.z, this.aimX - this.x), reach = A.r || A.far || A.self || 0, rm = this.ultRange;
+      if (rm && reach > 0) {
+        const u = rm.material.uniforms;
+        rm.visible = true;
+        rm.position.set(this.x, y + 0.1, this.z);
+        rm.scale.setScalar(reach);
+        u.uR.value = reach; u.uA.value = Math.min(1, g.t / 0.1); u.uT.value += dt; u.uFill.value = A.self ? 0.06 : 0.012;
+      }
+      if (A.r) {
+        // (the very spot ultStart will pick: no further than its reach, no nearer than its least, on open ground)
+        const p = G.Classes.ultSpotOf(this, A.r, A.min || 0), py = G.World.heightAt(p.x, p.z);
+        if (!g.spot) g.spot = G.FX.telegraph({ shape: 'circle', x: p.x, z: p.z, y: py, r: A.ring || 4, hold: true, color: 0xffb347, k: 0.8 });
+        else g.spot.set(p.x, p.z, py);
+      } else if (A.dir) {
+        if (!g.fan) g.fan = G.FX.telegraph({ shape: 'fan', x: this.x, z: this.z, y, angle: ang, length: A.far || A.len, width: 0.5, arc: A.fan || A.arc, hold: true, color: 0xffb347, k: 0.7 });
+        else { g.fan.set(this.x, this.z, y); g.fan.turn(ang); }
+      }
+    }
+    ultAimEnd() {
+      const g = this.ultAim;
+      if (this.ultRange) this.ultRange.visible = false;
+      if (!g) return;
+      this.ultAim = null;
+      if (g.spot) g.spot.kill();
+      if (g.fan) g.fan.kill();
     }
     // the body follows what the controls say this frame (a player's hands or a bot's, ai.js):
     // a berserker's leap, a dash, or walking toward (ix, iz); then the ground and the dash charges
@@ -742,6 +859,16 @@
     // the range line of whatever is being charged, channelled or (on a phone) dragged
     drawAimLine(T) {
       if (!this.aimLine) return;
+      // an ultimate held on R that also runs down a strip (the berserker's wave of blood)
+      const lane = this.ultAim && this.ultAimOf().lane;
+      if (lane) {
+        this.aimLine.visible = true;
+        this.aimLine.position.set(this.x, this.y + 0.12, this.z);
+        this.aimLine.rotation.y = -Math.atan2(this.aimZ - this.z, this.aimX - this.x) - Math.PI / 2;
+        this.aimLine.scale.set(lane[1], 1, lane[0]);
+        this.aimLine.material.opacity = 0.16;
+        return;
+      }
       let i = this.charging ? this.chgSlot : this.chan;
       let ang = this.facing;
       if (!i && T) { const d = T.dragging(); if (d) { i = d.i; ang = Math.atan2(d.dir[1], d.dir[0]); } }
@@ -817,7 +944,8 @@
       this.hurtFlash = Math.max(0, this.hurtFlash - dt * 4);
       const cdk = dt * G.Classes.cdRate(this);
       for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - cdk);
-      if (this.auth && s.regen > 0 && this.hp < s.maxHp) this.hp = Math.min(s.maxHp, this.hp + s.regen * dt);
+      // (the blood mage never mends by itself: its blood comes back only the ways it drinks it)
+      if (this.auth && s.regen > 0 && this.hp < s.maxHp && !this.cls.bloodOnly) this.hp = Math.min(s.maxHp, this.hp + s.regen * dt);
       if (this === G.Player && this.hp / this.maxHp < 0.3) {
         this.heartT -= dt;
         if (this.heartT <= 0) { this.heartT = 0.9; G.Audio.play('heartbeat'); }
@@ -1019,6 +1147,8 @@
       this.stopLanceSound();
       scene.remove(this.group);
       if (this.aimLine) { scene.remove(this.aimLine); this.aimLine.geometry.dispose(); this.aimLine.material.dispose(); }
+      this.ultAimEnd();
+      if (this.ultRange) { scene.remove(this.ultRange); this.ultRange.geometry.dispose(); this.ultRange.material.dispose(); this.ultRange = null; }
       for (const b of this.blades) scene.remove(b);
       for (const d of this.drones) scene.remove(d.mesh);
       this.blades = []; this.drones = [];

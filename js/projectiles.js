@@ -124,38 +124,49 @@
       }
       const steps = Math.max(1, Math.ceil((b.speed * dt) / 0.6));
       b.dist += b.speed * dt;
+      const reach = b.hr || 0.22 * b.size;
       for (let s = 0; s < steps && !dead; s++) {
-        b.x += (b.vx * dt) / steps; b.z += (b.vz * dt) / steps;
-        if (W.hitObstacle(b.x, b.z, 0.05)) { G.FX.spark(b.x, b.y, b.z, b.color, 5, 5); dead = true; if (b.land) b.land(b); break; }
-        let hitT = null;
-        C.forEachTarget(b.x, b.z, b.hr || 0.22 * b.size, (t) => { if (!hitT && !b.hit.has(t)) hitT = t; });
-        if (!hitT) continue;
-        b.hit.add(hitT);
-        // a piercing shot can't run down the wyrm's whole body: one hit per boss
-        if (hitT.boss) for (const q of hitT.boss.targets) b.hit.add(q);
-        const kx = b.vx / b.speed, kz = b.vz / b.speed;
-        if (!b.cos) {
-          const dmg = b.dmg * (1 + Math.min(0.4, b.dist * b.grow));
-          C.damage(hitT, dmg, { kx, kz, knock: b.knock, source: b.source, procs: b.procs, by: b.by, crit: b.crit || undefined });
-          if (b.mark && hitT.alive) G.Classes.mark(hitT, b.mark, 1);
-        }
-        // shells and hellfire balls burst where they land
-        if (b.boom > 0) {
-          G.FX.explosion(b.x, b.y - 1, b.z, b.boom, b.color, 0.05);
-          if (!b.cos) C.forEachTarget(b.x, b.z, b.boom, (o) => { if (o !== hitT) C.damage(o, b.dmg * 0.6, { canCrit: false, kx, kz, knock: 5, source: 'explosion', by: b.by }); });
-        }
-        if (b.fx) b.fx(b, hitT);
-        G.FX.spark(b.x, b.y, b.z, b.color, 4, 6);
-        if (b.pierce > 0) b.pierce--;
-        else if (b.ricochet > 0) {
-          b.ricochet--;
-          const nx = C.nearest(b.x, b.z, 11, b.hit);
-          if (nx) {
-            const a = Math.atan2(nx.z - b.z, nx.x - b.x);
-            b.vx = Math.cos(a) * b.speed; b.vz = Math.sin(a) * b.speed;
-            b.life = Math.max(b.life, 0.45);
+        // the whole way it goes this step, not just where it ends up: whatever it touches on the way,
+        // nearest first (a piercing bolt may go through several in one step)
+        let fx = b.x, fz = b.z, turned = false;
+        const ex = b.x + (b.vx * dt) / steps, ez = b.z + (b.vz * dt) / steps;
+        for (let guard = 0; guard < 8 && !dead && !turned; guard++) {
+          const hit = C.sweep(fx, fz, ex, ez, reach, b.hit);
+          if (!hit) break;
+          const hitT = hit.t;
+          fx += (ex - fx) * hit.k; fz += (ez - fz) * hit.k;
+          b.x = fx; b.z = fz;
+          b.hit.add(hitT);
+          // a piercing shot can't run down the wyrm's whole body: one hit per boss
+          if (hitT.boss) for (const q of hitT.boss.targets) b.hit.add(q);
+          const kx = b.vx / b.speed, kz = b.vz / b.speed;
+          if (!b.cos) {
+            const dmg = b.dmg * (1 + Math.min(0.4, b.dist * b.grow));
+            C.damage(hitT, dmg, { kx, kz, knock: b.knock, source: b.source, procs: b.procs, by: b.by, crit: b.crit || undefined });
+            if (b.mark && hitT.alive) G.Classes.mark(hitT, b.mark, 1);
+          }
+          // shells and hellfire balls burst where they land
+          if (b.boom > 0) {
+            G.FX.explosion(b.x, b.y - 1, b.z, b.boom, b.color, 0.05);
+            if (!b.cos) C.forEachTarget(b.x, b.z, b.boom, (o) => { if (o !== hitT) C.damage(o, b.dmg * 0.6, { canCrit: false, kx, kz, knock: 5, source: 'explosion', by: b.by }); });
+          }
+          if (b.fx) b.fx(b, hitT);
+          G.FX.spark(b.x, b.y, b.z, b.color, 4, 6);
+          if (b.pierce > 0) b.pierce--;
+          else if (b.ricochet > 0) {
+            b.ricochet--;
+            const nx = C.nearest(b.x, b.z, 11, b.hit);
+            if (nx) {
+              const a = Math.atan2(nx.z - b.z, nx.x - b.x);
+              b.vx = Math.cos(a) * b.speed; b.vz = Math.sin(a) * b.speed;
+              b.life = Math.max(b.life, 0.45);
+              turned = true; // the rest of this step goes the new way, from the next one
+            } else dead = true;
           } else dead = true;
-        } else dead = true;
+        }
+        if (dead || turned) continue;
+        b.x = ex; b.z = ez;
+        if (W.hitObstacle(b.x, b.z, 0.05)) { G.FX.spark(b.x, b.y, b.z, b.color, 5, 5); dead = true; if (b.land) b.land(b); break; }
       }
       if (Math.hypot(b.x, b.z) > W.ARENA_R + 8) dead = true;
       if (dead) { PR.player[i] = PR.player[PR.player.length - 1]; PR.player.pop(); continue; }
@@ -193,20 +204,32 @@
           b.vx = Math.cos(a) * b.speed; b.vz = Math.sin(a) * b.speed;
         }
       }
+      const ox = b.x, oz = b.z;
       b.x += b.vx * dt * k; b.z += b.vz * dt * k;
       if (!dead && W.hitObstacle(b.x, b.z, b.r * 0.5)) { G.FX.spark(b.x, b.y, b.z, b.color, 4, 4); dead = true; }
       // a guardian's raised shield or dome eats it
       if (!dead && G.Classes.blockShot(b)) dead = true;
       if (!dead) {
+        // (2026-12-12) the whole way it came this frame: a fast shot (the sniper's, 34 m/s) moves more
+        // than a hero's width in a slow frame and used to slip through, or to hit from beside
+        let first = null, fk = 2;
         for (const h of HS.list) {
-          if (!h.alive) continue;
-          const rr = b.r + 0.45;
-          if (U.dist2(b.x, b.z, h.x, h.z) > rr * rr || Math.abs(b.y - (h.y + 1)) > 1.6) continue;
-          if (b.cos) {
-            if (h.dashT > 0 || h.invuln > 0) continue;
-            G.FX.spark(b.x, b.y, b.z, b.color, 8, 6); dead = true; break;
+          if (!h.alive || Math.abs(b.y - (h.y + 1)) > 1.6) continue;
+          if (b.cos && (h.dashT > 0 || h.invuln > 0)) continue;
+          const q = G.Combat.enter(ox, oz, b.x, b.z, h.x, h.z, b.r + HS.HURT);
+          if (q >= 0 && q < fk) { fk = q; first = h; }
+        }
+        if (first) {
+          const hx = ox + (b.x - ox) * fk, hz = oz + (b.z - oz) * fk;
+          if (b.cos) { G.FX.spark(hx, b.y, hz, b.color, 8, 6); dead = true; }
+          else if (first.takeDamage(b.dmg, hx, hz)) { G.FX.spark(hx, b.y, hz, b.color, 8, 6); dead = true; }
+          else {
+            // the nearest dodged it (a dash, a moment's grace): it may still find the next one along
+            for (const h of HS.list) {
+              if (h === first || !h.alive || Math.abs(b.y - (h.y + 1)) > 1.6) continue;
+              if (G.Combat.enter(ox, oz, b.x, b.z, h.x, h.z, b.r + HS.HURT) >= 0 && h.takeDamage(b.dmg, b.x, b.z)) { G.FX.spark(b.x, b.y, b.z, b.color, 8, 6); dead = true; break; }
+            }
           }
-          if (h.takeDamage(b.dmg, b.x, b.z)) { G.FX.spark(b.x, b.y, b.z, b.color, 8, 6); dead = true; break; }
         }
       }
       if (Math.hypot(b.x, b.z) > W.ARENA_R + 10) dead = true;
@@ -438,7 +461,7 @@
           for (const h of G.Heroes.list) {
             if (!h.alive) continue;
             const px = h.x - p.x, pz = h.z - p.z, proj = px * ca + pz * sa;
-            if (proj > 0 && proj < p.len && Math.abs(px * sa - pz * ca) < p.w / 2 + 0.45) h.takeDamage(p.d, p.x, p.z);
+            if (proj > 0 && proj < p.len && Math.abs(px * sa - pz * ca) < p.w / 2 + G.Heroes.HURT) h.takeDamage(p.d, p.x, p.z);
           }
         });
         return i.t >= p.du;
@@ -455,7 +478,8 @@
         G.FX.ring(p.x, y + 0.2, p.z, 0.5, p.r, 0.3, c, 2.4);
         G.Audio.play('explode');
         if (i.host) {
-          G.Heroes.damageCircle(p.x, p.z, p.r + 0.3, p.d);
+          // (the circle it marked, and a body touching it: it used to reach 0.75 m past the mark)
+          G.Heroes.damageCircle(p.x, p.z, p.r, p.d);
           if (p.br) G.World.breakAt(p.x, p.z, p.r * 0.8);
         }
         return true;
@@ -580,7 +604,7 @@
           const y = hy(s.x, s.z);
           G.FX.burst(s.x, y + 0.3, s.z, { count: 16, color: p.c, intensity: 2.6, spread: 'up', speed: [5, 12], life: [0.3, 0.6], size: [0.6, 0.05], jitter: 1 });
           G.FX.ring(s.x, y + 0.2, s.z, 0.4, p.r, 0.3, p.c, 2.2);
-          if (i.host) { G.Heroes.damageCircle(s.x, s.z, p.r + 0.2, p.d); G.World.breakAt(s.x, s.z, p.r * 0.5); }
+          if (i.host) { G.Heroes.damageCircle(s.x, s.z, p.r, p.d); G.World.breakAt(s.x, s.z, p.r * 0.5); }
         }
         if (boom) G.Audio.play('explode');
         return !left;

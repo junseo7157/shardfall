@@ -85,14 +85,18 @@
   // names for the lobby (shown as "AI 하늘")
   AI.NAMES = ['하늘', '바람', '노을', '이슬', '별빛', '가람', '나래', '서리', '보라', '한별', '누리', '미르', '단비', '여울'];
 
-  // Where each ultimate goes, for the bot and for a phone's dragged ultimate button (touch.js):
-  // r/min: how far the aimed spot may be (ultSpot), ring: how wide it hits there; dir: it goes
-  // toward the aim (len: how far); self: around its caster (that radius)
+  // Where each ultimate goes, for the bot, for a phone's dragged ultimate button (touch.js) and for
+  // R held on a desktop (hero.js): r/min: how far the aimed spot may be (ultSpot), ring: how wide it
+  // hits there; dir: it goes toward the aim (len, arc: the cone the bot counts in); self: around its
+  // caster (that radius). Only what R held draws: fan (the half sweep it really covers, if not arc),
+  // far (how far it reaches, if not len: a ring round the hero too), lane (a strip down the aim: [length, width])
   CL.ULT_AIM = {
     shard: { r: 18, min: 3, ring: 6.5 }, ranger: { r: 22, min: 6, ring: 5 }, pyro: { r: 18, min: 5, ring: 5 }, engineer: { r: 20, min: 4, ring: 6 },
     assassin: { r: 14, min: 4, ring: 5.5 }, necro: { r: 16, min: 4, ring: 7 }, gravity: { r: 18, min: 5, ring: 9 }, blademaster: { r: 8, min: 2.5, ring: 5.5 },
     alchemist: { r: 14, min: 3, ring: 6 }, astral: { r: 18, min: 5, ring: 5 }, guardian: { r: 10, min: 0, ring: 7.5 },
-    berserker: { dir: true, len: 8.5, arc: 1.4 }, gunslinger: { dir: true, len: 14, arc: 0.6 },
+    // (the berserker's cleave: 8.5 m, 1.75 either side; then the wave of blood, 18 by 4.5. The
+    // gunslinger's coins fly out 1.05 either side and each sends a shot to someone within 18 m)
+    berserker: { dir: true, len: 8.5, arc: 1.4, fan: 1.75, lane: [18, 4.5] }, gunslinger: { dir: true, len: 14, arc: 0.6, fan: 1.05, far: 18 },
     cleric: { self: 10 }, chrono: { self: 12 }, druid: { self: 9 }, bard: { self: 9 },
     volt: { self: 12 }, bloodmage: { self: 10 }, talisman: { self: 13 }, puppet: { self: 13 },
   };
@@ -598,8 +602,8 @@
       if (o === h || hpOf(o) > 0.4 || hp < 0.45) continue;
       if (count(W, o.x, o.z, 3.5) >= 2) { b.help = o; return { x: o.x, z: o.z, w: 1.6 * b.loyal }; }
     }
-    // health when hurt
-    if (hp < 0.6) {
+    // health when hurt (a life orb gives the blood mage no health)
+    if (hp < 0.6 && !h.cls.bloodOnly) {
       let best = null, bd = 196;
       for (const o of G.Pickups.orbs) if (o.kind === 'heal') { const d = U.dist2(o.x, o.z, h.x, h.z); if (d < bd) { bd = d; best = o; } }
       if (best) return { x: best.x, z: best.z, w: 2.2 * (1 - hp) };
@@ -1722,7 +1726,7 @@
   const TASTE = {
     necro: { sumpower: 1.3, sumhaste: 1.3, sumhorde: 1.4, lance: 1.3, meteor: 1.3 }, engineer: { sumpower: 1.3, sumhaste: 1.4, sumhorde: 1.3, rapid: 1.2 },
     cleric: { regen: 1.2, vitality: 1.2, barrier: 1.2, lance: 1.25 }, guardian: { armor: 1.4, vitality: 1.3, thorns: 1.5, resolve: 1.3 },
-    berserker: { berserk: 1.4, vampire: 1.3, vitality: 1.2 }, bloodmage: { vitality: 1.3, regen: 1.3, vampire: 1.3 },
+    berserker: { berserk: 1.4, vampire: 1.3, vitality: 1.2 }, bloodmage: { vitality: 1.3, armor: 1.2, resolve: 1.2 },
     ranger: { precision: 1.3, executioner: 1.3, pierce: 1.2 }, gunslinger: { precision: 1.2, executioner: 1.3, rapid: 1.2 },
     pyro: { ignite: 1.4, chain: 1.1 }, alchemist: { enlarge: 1.3, ignite: 1.1 }, astral: { lance: 1.3, meteor: 1.2, glacial: 1.15, arcane: 1.2 }, talisman: { rapid: 1.2, multishot: 1.2 },
     puppet: { lance: 1.3, vitality: 1.15, armor: 1.15, multishot: 1.15 },
