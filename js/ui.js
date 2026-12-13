@@ -12,14 +12,17 @@
   const tags = new Map();
   const cdLast = {}, cdMax = {};
   const ARM_MS = 700, COOP_PICK_S = 11;
-  const LOGO = (id) => `<svg viewBox="0 0 660 136" role="img" aria-label="SHARDFALL">
+  // the title (VITRALIS since 2026-12-13; it was SHARDFALL, a name other games already used). Its
+  // natural width in the title font is ~600 of the 632 it fills, so only the gaps widen (SHARDFALL, at
+  // 766, had its letters squeezed). Save keys, the cloud salt and the co-op hub ids still say shardfall.
+  const LOGO = (id) => `<svg viewBox="0 0 660 136" role="img" aria-label="VITRALIS">
     <defs>
       <clipPath id="${id}a"><polygon points="0,0 660,0 660,60 520,66 470,52 405,80 330,64 250,86 170,70 95,90 0,74"/></clipPath>
       <clipPath id="${id}b"><polygon points="0,74 95,90 170,70 250,86 330,64 405,80 470,52 520,66 660,60 660,136 0,136"/></clipPath>
     </defs>
     <g class="logo-word">
-      <text x="330" y="106" text-anchor="middle" textLength="632" lengthAdjust="spacingAndGlyphs" clip-path="url(#${id}a)">SHARDFALL</text>
-      <g class="low" transform="translate(4 8) rotate(1.4 330 100)"><text x="330" y="106" text-anchor="middle" textLength="632" lengthAdjust="spacingAndGlyphs" clip-path="url(#${id}b)">SHARDFALL</text></g>
+      <text x="330" y="106" text-anchor="middle" textLength="632" lengthAdjust="spacing" clip-path="url(#${id}a)">VITRALIS</text>
+      <g class="low" transform="translate(4 8) rotate(1.4 330 100)"><text x="330" y="106" text-anchor="middle" textLength="632" lengthAdjust="spacing" clip-path="url(#${id}b)">VITRALIS</text></g>
       <polyline class="crack" points="60,82 95,90 170,70 250,86 330,64 405,80 470,52 520,66 590,62"/>
     </g>
   </svg>`;
