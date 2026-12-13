@@ -1251,11 +1251,12 @@
     m.scale.set(w, L, 1);
   }
   const hmQuad = () => geo('hmQuad', () => new THREE.PlaneGeometry(1, 1));
-  // a patch w m across round (x, z) lying on the ground, hills and all (the field rises and falls by
-  // nearly a metre across the circle: laid flat at the middle's height, much of it sank out of sight)
+  // a patch w m across round (x, z) lying on the ground, hills and the altar's discs and all (the field
+  // rises and falls by nearly a metre across the circle: laid flat at the middle's height, much of it
+  // sank out of sight)
   function groundPatch(s, x, z, w, n) {
     const g = new THREE.PlaneGeometry(w, w, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, hy(x + p.getX(i), z + p.getZ(i)) + 0.07);
+    for (let i = 0; i < p.count; i++) p.setY(i, G.World.topAt(x + p.getX(i), z + p.getZ(i)) + 0.07);
     g.computeBoundingSphere();
     (s.geos || (s.geos = [])).push(g);
     return g;
@@ -1269,8 +1270,18 @@
       vec4 t = texture2D(uMap, q);
       gl_FragColor = vec4(uColor * t.rgb, t.a * uOpacity);
     }`;
-  const patchMat = (s, tex, k) => ownMat(s, new THREE.ShaderMaterial({ uniforms: { uMap: { value: hmTex(tex) }, uColor: { value: U.hdr(HC, k) }, uOpacity: { value: 0 }, uRot: { value: 0 }, uScale: { value: 1 } },
-    vertexShader: MOON_VERT, fragmentShader: PATCH_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
+  // drawn uPull m nearer the eye along its own sight line: the same pixels, but it wins the depth test
+  // against what stands a hand above it (the altar's rim between two of its points, a bump between
+  // vertices; the feet of those on it get as much of the glow)
+  const PATCH_VERT = `uniform float uPull; varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      mv.xyz *= 1.0 - uPull / max(length(mv.xyz), 1.0);
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const patchMat = (s, tex, k) => ownMat(s, new THREE.ShaderMaterial({ uniforms: { uMap: { value: hmTex(tex) }, uColor: { value: U.hdr(HC, k) }, uOpacity: { value: 0 }, uRot: { value: 0 }, uScale: { value: 1 }, uPull: { value: 0.25 } },
+    vertexShader: PATCH_VERT, fragmentShader: PATCH_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
   // how much wider than the circle (and the pool of light) the patch is: room for it to swell as it goes
   const SIG_ROOM = 1.15, POOL = 5.5, POOL_ROOM = 1.25;
   const hmGlow = (s, tex, k) => ownMat(s, new THREE.MeshBasicMaterial({ map: hmTex(tex), color: U.hdr(HC, k), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));

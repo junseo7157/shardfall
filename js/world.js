@@ -75,6 +75,15 @@
     const r = Math.hypot(x, z);
     return h + 0.42 * (1 - U.smoothstep(5.0, 5.5, r));
   };
+  // the top of what lies on the ground here: the field, or the altar's stone discs where they stand
+  // higher (buildProps: the inner disc's top is 0.42 out to r 4.1, the outer one's 0.395 out to 5.2,
+  // then its rim slopes to the field at 5.7; heightAt's ramp is for walking and runs under that rim).
+  // For things laid on the ground, such as a magic circle.
+  W.topAt = function (x, z) {
+    const h = W.heightAt(x, z), r = Math.hypot(x - W.altar.x, z - W.altar.z);
+    if (r >= 5.7) return h;
+    return Math.max(h, r <= 4.1 ? 0.42 : r <= 5.2 ? 0.395 : 0.395 - (r - 5.2) * 1.1);
+  };
 
   // ---------- geometry helpers ----------
   const tmpC = new THREE.Color(), tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
