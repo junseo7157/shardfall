@@ -9,12 +9,16 @@
 //                 sockets), holding the same sealed text.
 // Each account is one replaceable event: a newer one takes the older one's place. A password change
 // or a deleted account leaves 'gone:moved' / 'gone:deleted' under the old key, so a device still
-// signed in with it finds out.
+// signed in with it finds out. Beside it, under a tag of its own, is the sign-in record: the device
+// that signed in last (an account plays on one device at a time).
 //   G.Cloud.keys(id, pass)  -> { pk, sk, aes, d }       (hex; kept for the session, never sent)
-//   G.Cloud.load(keys)      -> { state: 'ok', data, at } | { state: 'gone', why } | { state: 'none' }
+//   G.Cloud.load(keys)      -> { state: 'ok', data, at, id } | { state: 'gone', why } | { state: 'none' }
 //                              | { state: 'off' }       ('off': no store answered)
-//   G.Cloud.store(keys, o)  -> true when at least one store took it
+//   G.Cloud.store(keys, o)  -> { at, id } when at least one store took it, else false
 //   G.Cloud.bury(keys, why) -> the same, for the 'gone:' marker
+//   G.Cloud.whoGet(keys)    -> { state: 'ok', c, at, id } | { state: 'none' } | { state: 'off' }
+//   G.Cloud.whoPut(keys, c, after) -> { at, id } | null (always later than `after`)
+//   G.Cloud.watch(keys, fn) -> Nostr only: relays push the account's new events as they land
 // ============================================================
 (() => {
   const G = window.G;
@@ -262,12 +266,21 @@
         // the relays that answered without it get it again
         const behind = answers.filter((a) => !a.got.some((x) => x && x.id === ev.id)).map((a) => a.r);
         if (behind.length) publish(ev, behind).catch(() => {});
-        return { text: ev.content, at: ev.created_at * 1000 };
+        return { text: ev.content, at: ev.created_at * 1000, id: ev.id };
       }
       return { text: '' };
     },
-    async put(k, text) { return (await publish(await event(k, text))) > 0; },
+    // (after: a time the new event must come after, in ms)
+    async put(k, text, after) {
+      if (after) lastAt.set(k.pk, Math.max(lastAt.get(k.pk) || 0, Math.floor(after / 1000)));
+      const ev = await event(k, text);
+      sent.add(ev.id);
+      if (sent.size > 64) sent.delete(sent.values().next().value);
+      return (await publish(ev)) > 0 ? { at: ev.created_at * 1000, id: ev.id } : false;
+    },
   };
+  // what this page sent itself (the relays echo it back to a listener before the send is done)
+  const sent = new Set();
 
   // ---------------- claude.ai: the artifact's db ----------------
   // data/users/<viewer>/sf-<tag>: private to whoever is viewing, the page's owner included
@@ -284,8 +297,9 @@
         const d = s.exists && s.data();
         return d && typeof d.t === 'string' ? { text: d.t, at: +d.at || 0 } : { text: '' };
       },
-      async put(k, text) {
-        try { return (await timed(ref(k).set({ t: text, at: Date.now() }).then(() => true), 8000)) === true; } catch (e) { return false; }
+      async put(k, text, after) {
+        const at = Math.max(Date.now(), (after || 0) + 1);
+        try { return (await timed(ref(k).set({ t: text, at }).then(() => true), 8000)) === true ? { at, id: '' } : false; } catch (e) { return false; }
       },
     };
   }
@@ -298,16 +312,104 @@
     if (!got) return { state: 'off' };
     if (!got.text) return { state: 'none' };
     if (got.text.startsWith('gone:')) return { state: 'gone', why: got.text.slice(5), at: got.at };
-    try { return { state: 'ok', data: await unseal(k, got.text), at: got.at }; } catch (e) { return { state: 'none', bad: true }; }
+    try { return { state: 'ok', data: await unseal(k, got.text), at: got.at, id: got.id || '' }; } catch (e) { return { state: 'none', bad: true }; }
   };
-  C.store = async (k, obj) => !!store && okKeys(k) && store.put(k, await seal(k, obj));
-  C.bury = async (k, why) => !!store && okKeys(k) && store.put(k, 'gone:' + why);
+  C.store = async (k, obj) => (!!store && okKeys(k) && (await store.put(k, await seal(k, obj)))) || false;
+  C.bury = async (k, why) => (!!store && okKeys(k) && (await store.put(k, 'gone:' + why))) || false;
   // what is at an address, without the keys to open it: 'data', 'none', 'gone:<why>' or 'off'
   // (a device asks this of the address its account was last linked to)
   C.peek = async function (k) {
     if (!store || !k || !/^[0-9a-f]{64}$/.test(k.pk) || !/^[0-9a-f]{32}$/.test(k.d)) return 'off';
     const got = await store.get(k);
     return !got ? 'off' : got.text.startsWith('gone:') ? got.text : got.text ? 'data' : 'none';
+  };
+
+  // ---------------- which device has the account ----------------
+  // The sign-in record sits beside the save under its own tag, sealed with the same key:
+  // { dev, t, k } = the device, when it signed in, what kind of device it is.
+  const whoTag = new Map();
+  async function whoKeys(k) {
+    let d = whoTag.get(k.d);
+    if (!d) { d = hex((await sha(enc.encode('shardfall/who/' + k.d))).subarray(0, 16)); whoTag.set(k.d, d); }
+    return Object.assign({}, k, { d });
+  }
+  C.whoGet = async function (k) {
+    if (!store || !okKeys(k)) return { state: 'off' };
+    const kw = await whoKeys(k), got = await store.get(kw);
+    if (!got) return { state: 'off' };
+    if (!got.text) return { state: 'none' };
+    try { return { state: 'ok', c: await unseal(kw, got.text), at: got.at, id: got.id || '' }; } catch (e) { return { state: 'none', bad: true }; }
+  };
+  C.whoPut = async function (k, c, after) {
+    if (!store || !okKeys(k)) return null;
+    const kw = await whoKeys(k);
+    return (await store.put(kw, await seal(kw, c), after)) || null;
+  };
+  // Over Nostr a device signed in also listens: a few relays push the account's events the moment
+  // they land (another device's save, a new sign-in record, a 'gone:' marker), so a device knows in
+  // a second, not at its next look. fn gets { kind: 'who', c, at, id }, { kind: 'save', at, id } or
+  // { kind: 'gone', why }. Returns { stop, wake } (wake: back from the background, reopen what died).
+  const WATCH_N = 3;
+  C.watch = function (k, fn) {
+    if (store !== nostr || !okKeys(k)) return null;
+    let on = true, kw = null;
+    const subs = new Map(), seen = new Set(), since = Math.floor(Date.now() / 1000) - 600;
+    const fill = () => {
+      if (!on || !kw) return;
+      const now = Date.now();
+      for (const r of pool) {
+        if (subs.size >= WATCH_N) break;
+        if (!subs.has(r) && !(r.back > now)) open(r);
+      }
+    };
+    // (a relay that drops the line waits longer each time before it is asked again)
+    const drop = (r, id) => {
+      if (subs.get(r) !== id) return;
+      subs.delete(r);
+      r.subs.delete(id);
+      r.fails = (r.fails || 0) + 1;
+      r.back = Date.now() + Math.min(300000, 4000 * 2 ** Math.min(6, r.fails));
+      if (on) setTimeout(fill, 1500);
+    };
+    const open = (r) => {
+      const id = 'sw' + (++subN).toString(36);
+      subs.set(r, id);
+      connect(r).then(() => {
+        if (!on || subs.get(r) !== id) return;
+        r.subs.set(id, (m) => {
+          if (m[0] === 'EVENT') take(m[2]);
+          else if (m[0] === 'EOSE') r.fails = 0;
+          else drop(r, id);
+        });
+        if (!send(r, ['REQ', id, { kinds: [KIND], authors: [k.pk], '#d': [k.d, kw.d], since }])) drop(r, id);
+      }, () => drop(r, id));
+    };
+    const take = async (ev) => {
+      if (!on || !ev || typeof ev.id !== 'string' || seen.has(ev.id) || sent.has(ev.id)) return;
+      seen.add(ev.id);
+      const who = Array.isArray(ev.tags) && ev.tags.some((t) => Array.isArray(t) && t[0] === 'd' && t[1] === kw.d);
+      if (!(await genuine(ev, who ? kw : k)) || !on) return;
+      lastAt.set(k.pk, Math.max(lastAt.get(k.pk) || 0, ev.created_at));
+      const at = ev.created_at * 1000;
+      if (who) {
+        let c;
+        try { c = await unseal(kw, ev.content); } catch (e) { return; }
+        if (on) fn({ kind: 'who', c, at, id: ev.id });
+      } else if (ev.content.startsWith('gone:')) fn({ kind: 'gone', why: ev.content.slice(5), at, id: ev.id });
+      else fn({ kind: 'save', at, id: ev.id });
+    };
+    whoKeys(k).then((x) => { kw = x; fill(); });
+    const tick = setInterval(fill, 20000);
+    return {
+      stop() {
+        on = false;
+        clearInterval(tick);
+        for (const [r, id] of subs) { r.subs.delete(id); r.idle = Date.now() + 60000; if (r.ws) send(r, ['CLOSE', id]); }
+        subs.clear();
+      },
+      wake() { for (const r of pool) if (r.back > Date.now() + 2000) r.back = Date.now(); fill(); },
+      size: () => subs.size,
+    };
   };
 
   if (window.claude && typeof window.claude.use === 'function') {
@@ -329,5 +431,5 @@
     C.where = 'Nostr';
     C.ready = Promise.resolve(true);
   }
-  C._test = { seal, unseal, nostr, query, publish, event, genuine, pool, artifactStore, use(s) { store = s; C.on = !!s; } };
+  C._test = { seal, unseal, nostr, query, publish, event, genuine, pool, artifactStore, whoKeys, use(s) { store = s; C.on = !!s; } };
 })();

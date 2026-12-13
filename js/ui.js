@@ -78,10 +78,13 @@
       clearTimeout(UI.quitT);
       UI.quitT = setTimeout(quitDisarm, 3000);
     });
-    go('btn-retry', () => G.Game.start(G.Game.mode === 'host' ? 'host' : 'solo'));
-    go('btn-go-menu', () => { if (G.Net.inRoom()) G.Game.leaveRoom(); else G.Game.toMenu(); });
-    go('btn-go-lobby', () => G.Game.backToLobby());
-    go('btn-continue', () => G.Game.continueEndless());
+    // (an account another device took over plays no further run: every way on leads out)
+    const out = () => { if (G.Net.inRoom()) G.Game.leaveRoom(); else G.Game.toMenu(); };
+    const held = () => G.Account.held();
+    go('btn-retry', () => (held() ? out() : G.Game.start(G.Game.mode === 'host' ? 'host' : 'solo')));
+    go('btn-go-menu', out);
+    go('btn-go-lobby', () => (held() ? out() : G.Game.backToLobby()));
+    go('btn-continue', () => (held() ? out() : G.Game.continueEndless()));
     go('btn-reroll', () => UI.reroll());
 
     // co-op screens
@@ -972,6 +975,7 @@
     UI.clearTags();
     UI.show('gameover');
     UI.setPlaying(false);
+    G.Account.paintHeld();
   };
 
   // ---------------- forge ----------------

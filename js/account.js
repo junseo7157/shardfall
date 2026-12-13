@@ -1,16 +1,22 @@
 // ============================================================
 // SHARDFALL - accounts: sign up, log in, or play as a guest. Each one keeps its own save (records,
 // soul shards, the forge); the settings belong to the device. An account's save also lives in the
-// cloud (cloud.js), so the same id and password carry it to any other device.
+// cloud (cloud.js), so the same id and password carry it to any other device; it plays on one
+// device at a time (the one that signed in last).
 //   localStorage   shardfall.accounts       { v: 1, users: { key: { name, salt, hash, iter, at, last,
 //                                           pk, d } } }   (pk/d: the cloud address it was last linked to)
 //                  shardfall.save           the guest's save (the save from before accounts, so
 //                                           nothing anyone had is lost)
 //                  shardfall.save.u.<key>   an account's save (key: the name in lower case, encoded)
-//                  shardfall.save.b.<key>   the save as the cloud last had it (what a merge counts from)
+//                  shardfall.save.b.<key>   the save as it was after the last sync (what this
+//                                           device's new gains are counted from)
+//                  shardfall.save.g.<key>   this device's own gains, counted up, and what they were at
+//                                           each upload ({ seq, ok, g, log })
+//                  shardfall.dev            this browser's id (sign-in record, uploads)
 //                  shardfall.session        { who, ck } the account kept logged in ('로그인 유지')
-//   sessionStorage shardfall.session        { who, ck } this tab's profile, the guest included, so a
-//                                           reload (graphics, a new build) comes back to it
+//   sessionStorage shardfall.session        { who, ck, cl } this tab's profile, the guest included, so
+//                                           a reload (graphics, a new build) comes back to it (cl: a
+//                                           sign-in not yet written to the cloud's record)
 //   (ck: the cloud keys made from the password at login; a guest has none)
 // A password is stretched with PBKDF2-SHA256 (WebCrypto, or the same sum in plain JS on a page that
 // has no crypto.subtle) and only the result is kept.
@@ -19,8 +25,9 @@
   const G = window.G, U = G.U;
   const ACC = 'shardfall.accounts', SES = 'shardfall.session', GUEST_SAVE = 'shardfall.save', ITER = 100000;
   const NAME_RE = /^[0-9A-Za-z가-힣_]{2,12}$/, PASS_MIN = 6;
-  const A = (G.Account = { cur: null, name: '', guest: false, ck: null, cs: '', csAt: 0, lost: null });
+  const A = (G.Account = { cur: null, name: '', guest: false, ck: null, cs: '', csAt: 0, lost: null, S: null });
   const cloudOn = () => !!(G.Cloud && G.Cloud.on);
+  let gd = null; // the sign-in guard of the account playing (one device at a time, below)
 
   // ---------------- storage ----------------
   const probe = (st) => { try { const k = '__sf_probe'; st.setItem(k, '1'); st.removeItem(k); return st; } catch (e) { return null; } };
@@ -36,21 +43,44 @@
   const asSave = (d) => Object.assign(G.Save.blank(), d && typeof d === 'object' && !Array.isArray(d) ? d : {});
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const ckOf = (s) => (s && G.Cloud && G.Cloud.okKeys && G.Cloud.okKeys(s.ck) ? s.ck : null);
+  const recKey = (who) => 'shardfall.save.g.' + encodeURIComponent(who);
+  // this browser, as the cloud's records know it (its sign-ins, its uploads)
+  A.dev = (() => {
+    let d = get(ls, 'shardfall.dev');
+    if (typeof d !== 'string' || !/^[0-9a-f]{16}$/.test(d)) {
+      const b = new Uint8Array(8);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(b); else for (let i = 0; i < 8; i++) b[i] = Math.random() * 256;
+      d = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+      put(ls, 'shardfall.dev', d);
+    }
+    return d;
+  })();
+  // what kind of device this is, for the word another device shows when this one takes over
+  A.kind = (() => {
+    const ua = navigator.userAgent || '';
+    if (/iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'tab';
+    return /Mobi|iPhone|iPod|Android/i.test(ua) ? 'phone' : 'pc';
+  })();
 
   // the save goes to whoever is playing (and nowhere before a profile is picked); an account's
-  // change reaches the cloud a few seconds later
+  // change reaches the cloud a few seconds later. (The save as of the last sync goes along with it,
+  // so the two on the device always belong together, even with the game open in two tabs.)
   G.Save.write = function () {
     if (!A.cur || (A.lost && A.lost.who === A.cur && A.lost.why === 'deleted')) return;
     put(ls, saveKey(A.cur), this.data);
-    if (A.ck) A.dirty();
+    if (A.ck) { if (A.S) put(ls, baseKey(A.cur), A.S); A.dirty(); }
   };
-  // the profile now playing: its save becomes G.Save.data; an account's name is its co-op name
-  function use(who, ck) {
+  // the profile now playing: its save becomes G.Save.data; an account's name is its co-op name.
+  // how: 'claim' (signed in here, or the device's kept login opened the game) or 'check' (this tab
+  // came back to its own profile, a reload); cl: the time of a sign-in not yet in the cloud's record
+  function use(who, ck, how, cl) {
+    unguard();
     G.Save.data = asSave(get(ls, saveKey(who)));
     A.cur = who;
     A.guest = who === 'guest';
     A.name = A.guest ? '게스트' : (book().users[who] || {}).name || who;
     A.ck = A.guest ? null : ck || null;
+    A.S = A.ck ? get(ls, baseKey(who)) : null;
     A.lost = null;
     A.cs = A.guest || !cloudOn() ? '' : A.ck ? 'busy' : 'link';
     if (!A.guest) {
@@ -60,12 +90,12 @@
     }
     G.Events.emit('account');
     // (after this file has loaded: the restore below runs before A.sync exists)
-    if (A.ck) setTimeout(() => { if (A.cur === who) A.sync(); }, 0);
+    if (A.ck) setTimeout(() => { if (A.cur === who && A.ck === ck) { guard(who, ck, how, cl); A.sync(); } }, 0);
   }
   // this tab always remembers; the device only for '로그인 유지' (a guest is asked again next time)
-  function session(who, keep, ck) {
+  function session(who, keep, ck, cl) {
     const rec = who ? (ck ? { who, ck } : { who }) : null;
-    put(ss, SES, rec);
+    put(ss, SES, rec && cl ? Object.assign({ cl }, rec) : rec);
     put(ls, SES, who && keep ? rec : null);
   }
   const kept = (who) => { const k = get(ls, SES); return !!k && k.who === who; };
@@ -74,12 +104,13 @@
     if (b.users[who]) { b.users[who].last = Date.now(); put(ls, ACC, b); }
   }
   // (back to the profile this tab or this device had; the cloud may not have answered yet on
-  // claude.ai, so the first sync waits for it)
+  // claude.ai, so the first sync waits for it. A reload only checks the sign-in record; opening the
+  // game with the device's kept login signs in again, so this device takes the account back.)
   (() => {
     const t = get(ss, SES), k = get(ls, SES), users = book().users;
     if (t && t.who === 'guest') use('guest');
-    else if (t && t.who && users[t.who]) use(t.who, ckOf(t));
-    else if (k && k.who && users[k.who]) { put(ss, SES, k); stampLast(k.who); use(k.who, ckOf(k)); }
+    else if (t && t.who && users[t.who]) use(t.who, ckOf(t), +t.cl > 0 ? 'claim' : 'check', +t.cl || 0);
+    else if (k && k.who && users[k.who]) { put(ss, SES, k); stampLast(k.who); use(k.who, ckOf(k), 'claim'); }
   })();
 
   // ---------------- passwords ----------------
@@ -143,42 +174,71 @@
   }
   A._derive = derive; A._pbkdf2 = (p, s, n) => pbkdf2(enc.encode(p), unhex(s), n);
 
-  // ---------------- one save from two devices ----------------
-  // Three-way: B is the save as the cloud had it when this device last agreed with it, L this
-  // device's, C the cloud's now. Counters keep C's plus what this device added since B; bests take
-  // the higher; soul shards move by what this device gained or spent; the forge keeps each level
-  // once; the run history is both lists with each run once. With no B (a device meeting the cloud for
-  // the first time) the two sides' counts add up.
+  // ---------------- one save from many devices ----------------
+  // The counters (runs, kills, play time, soul shards...) are what each device added, summed. A
+  // device counts what it gained since its last sync into its own running total g, and each upload
+  // carries its number for this device (w[dev] = n in the cloud's copy, the total it sent kept as
+  // log[n]); whoever writes next keeps w as it found it. So when this device looks again, the cloud's
+  // copy says which of its uploads it holds, and the device adds exactly what is missing: g now less
+  // g at that upload. An upload pushed out by another device's write in the same second comes back
+  // by itself, and nothing is counted twice. Bests take the higher, the forge keeps each level once,
+  // the run history is both lists with each run once.
   const num = (v) => (Number.isFinite(+v) && +v >= 0 ? +v : 0);
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-  function merge(B, L, C) {
-    B = obj(B); L = obj(L); C = obj(C);
+  const CNT = ['runs', 'totalKills', 'wins'], REC = ['time', 'bosses', 'solo', 'coop'], CLS = ['n', 'w', 'kills', 'time'], DIF = ['n', 'w'];
+  // a save's counters as one flat list
+  function tally(s) {
+    s = obj(s);
+    const o = { shards: num(s.shards) };
+    for (const k of CNT) o[k] = num(s[k]);
+    const r = obj(s.rec);
+    if (r.v === 1) {
+      for (const k of REC) o['r|' + k] = num(r[k]);
+      for (const [id, l] of Object.entries(obj(r.cls))) for (const f of CLS) o['c|' + id + '|' + f] = num(obj(l)[f]);
+      for (const [id, l] of Object.entries(obj(r.diff))) for (const f of DIF) o['d|' + id + '|' + f] = num(obj(l)[f]);
+    }
+    return o;
+  }
+  // what L has over S (shards either way: what the forge took is negative)
+  function gained(L, S) {
+    const l = tally(L), s = S ? tally(S) : {}, out = {};
+    for (const p of Object.keys(l)) {
+      const d = l[p] - (s[p] || 0);
+      if (d > 0 || (p === 'shards' && d < 0)) out[p] = d;
+    }
+    return out;
+  }
+  const plusAll = (a, b) => { const o = Object.assign({}, a); for (const p of Object.keys(b)) o[p] = (+o[p] || 0) + b[p]; return o; };
+  const minusAll = (a, b) => { const o = {}; for (const p of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = (+a[p] || 0) - (+b[p] || 0); if (d) o[p] = d; } return o; };
+  // the cloud's C and this device's L: C's counters plus `add`, the rest as above
+  function combine(C, L, add) {
+    L = obj(L); C = obj(C); add = add || {};
     const R = Object.assign({}, L, C);
-    const grow = (b, l, c) => num(c) + Math.max(0, num(l) - num(b));
+    const plus = (p, c) => Math.max(0, num(c) + (+add[p] || 0));
     const top = (l, c) => Math.max(num(l), num(c));
     const keys = (a, b) => new Set([...Object.keys(obj(a)), ...Object.keys(obj(b))]);
-    for (const k of ['runs', 'totalKills', 'wins']) R[k] = grow(B[k], L[k], C[k]);
+    for (const k of CNT) R[k] = plus(k, C[k]);
+    R.shards = plus('shards', C.shards);
     for (const k of ['best', 'bestWave']) R[k] = top(L[k], C[k]);
-    R.shards = Math.max(0, num(C.shards) + num(L.shards) - num(B.shards));
     R.forge = {};
     for (const id of keys(L.forge, C.forge)) R.forge[id] = top(obj(L.forge)[id], obj(C.forge)[id]);
-    const br = obj(B.rec), lr = obj(L.rec), cr = obj(C.rec);
+    const lr = obj(L.rec), cr = obj(C.rec);
     if (lr.v === 1 || cr.v === 1) {
       const r = { v: 1 };
-      for (const k of ['time', 'bosses', 'solo', 'coop']) r[k] = grow(br[k], lr[k], cr[k]);
+      for (const k of REC) r[k] = plus('r|' + k, cr[k]);
       r.combo = top(lr.combo, cr.combo);
-      const lines = (key, cnt, best) => {
+      const lines = (key, tag, cnt) => {
         const out = {};
         for (const id of keys(lr[key], cr[key])) {
-          const b = obj(obj(br[key])[id]), l = obj(obj(lr[key])[id]), c = obj(obj(cr[key])[id]), o = {};
-          for (const f of cnt) o[f] = grow(b[f], l[f], c[f]);
-          for (const f of best) o[f] = top(l[f], c[f]);
+          const l = obj(obj(lr[key])[id]), c = obj(obj(cr[key])[id]), o = {};
+          for (const f of cnt) o[f] = plus(tag + id + '|' + f, c[f]);
+          for (const f of ['wave', 'score']) o[f] = top(l[f], c[f]);
           out[id] = o;
         }
         return out;
       };
-      r.cls = lines('cls', ['n', 'w', 'kills', 'time'], ['wave', 'score']);
-      r.diff = lines('diff', ['n', 'w'], ['wave', 'score']);
+      r.cls = lines('cls', 'c|', CLS);
+      r.diff = lines('diff', 'd|', DIF);
       // (a run is the same run by its id; runs from before ids by what they recorded. This device's
       // copy wins a tie, so a run still going keeps writing into the entry the history holds.)
       const runs = new Map(), idOf = (h) => (h.id ? 'i' + h.id : ['o', h.at, h.c, h.d, h.m, h.wave, h.score].join('|'));
@@ -192,7 +252,22 @@
     }
     return R;
   }
-  A._merge = merge;
+  // (B the save as of the last sync: C plus what L gained since. With no B, both sides add up.)
+  const merge = (B, L, C) => combine(C, L, gained(L, B));
+  A._merge = merge; A._combine = combine; A._gained = gained;
+  // this device's own count for an account: { seq: uploads so far, ok: the last one the cloud was
+  // seen to hold, g: all it gained, log: { n: g as of upload n } }
+  function ledger(who) {
+    const r = get(ls, recKey(who));
+    if (r && r.v === 1 && Number.isFinite(r.seq) && r.g && typeof r.g === 'object' && r.log && typeof r.log === 'object') return r;
+    return { v: 1, seq: 0, ok: 0, g: {}, log: { 0: {} } };
+  }
+  // g as of upload k, or else the nearest later one (better to miss a little than count it twice)
+  function gAt(lg, k) {
+    if (lg.log[k]) return lg.log[k];
+    const n = Object.keys(lg.log).map(Number).filter((x) => x >= k).sort((a, b) => a - b)[0];
+    return n != null ? lg.log[n] : lg.g;
+  }
   // the same save whatever order its keys were written in
   const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, q) => ((o[q] = x[q]), o), {}) : x));
 
@@ -213,36 +288,79 @@
   // a change waits a few seconds, so a burst of them goes up once, and never while the fight is on
   // (a run's start waits for its end, or a pause)
   const fighting = () => ['playing', 'levelup', 'dying'].includes(G.Game.state);
+  function later(ms) {
+    clearTimeout(timer);
+    timer = setTimeout(function tick() { if (fighting()) timer = setTimeout(tick, 5000); else A.sync(); }, ms);
+  }
   A.dirty = function () {
     if (syncP) { again = true; return; }
-    clearTimeout(timer);
-    timer = setTimeout(function tick() { if (fighting()) timer = setTimeout(tick, 5000); else A.sync(); }, 4000);
+    later(4000);
   };
-  // one account against the cloud: 'ok', 'off' (no answer) or 'gone:<why>'. The account playing now
-  // merges into G.Save.data in place (a run in progress keeps writing into the same history entry);
-  // another one (a log-out's last push) only on the device.
+  // one sync at a time for an account, across this browser's tabs too
+  const locked = (who, fn) => (navigator.locks && navigator.locks.request ? navigator.locks.request('shardfall-sync:' + who, () => fn()) : fn());
+  // the uploads this device has already seen (read or written): the relays' echo of them is no news
+  const heard = new Set();
+  const hear = (id) => { if (!id) return; heard.add(id); if (heard.size > 64) heard.delete(heard.values().next().value); };
+  // one account against the cloud: { res: 'ok' | 'off' (no answer) | 'gone:<why>', wrote, w }. The
+  // account playing now merges into G.Save.data in place (a run in progress keeps writing into the
+  // same history entry); another one (a log-out's last push) only on the device.
   async function syncOne(who, ck) {
     const got = await G.Cloud.load(ck);
-    if (got.state === 'off') return 'off';
-    if (got.state === 'gone') return 'gone:' + got.why;
-    const theirs = got.state === 'ok' && obj(got.data).save ? asSave(got.data.save) : null;
+    if (got.state === 'off') return { res: 'off' };
+    if (got.state === 'gone') return { res: 'gone:' + got.why };
+    hear(got.id);
+    const doc = got.state === 'ok' ? obj(got.data) : null;
+    const theirs = doc && doc.save ? asSave(doc.save) : null;
+    const w = doc && doc.w && typeof doc.w === 'object' && !Array.isArray(doc.w) ? doc.w : null;
     const live = A.cur === who, mine = live ? G.Save.data : asSave(get(ls, saveKey(who)));
     const was = live ? canon(mine) : '';
-    const R = theirs ? merge(get(ls, baseKey(who)), mine, theirs) : clone(mine);
-    if (live) { for (const k of Object.keys(mine)) if (!(k in R)) delete mine[k]; Object.assign(mine, R); }
+    const lg = ledger(who);
+    const g = plusAll(lg.g, gained(mine, live ? A.S : get(ls, baseKey(who))));
+    let R;
+    if (!theirs) R = clone(mine);
+    else {
+      // which of this device's uploads the cloud's copy holds (a copy from before these stamps holds
+      // all of them, as far as anyone can tell)
+      let k = lg.seq;
+      if (w) {
+        const n = w[A.dev];
+        k = n == null ? lg.ok : Math.min(lg.seq, Math.max(0, Math.floor(+n) || 0));
+        if (n != null) lg.ok = k;
+      }
+      R = combine(theirs, mine, minusAll(g, gAt(lg, k)));
+      for (const n of Object.keys(lg.log)) if (+n < k - 2) delete lg.log[n];
+    }
+    if (live) { for (const key of Object.keys(mine)) if (!(key in R)) delete mine[key]; Object.assign(mine, R); }
     const now = live ? mine : R, snap = clone(now);
+    lg.g = g;
+    const send = !theirs || canon(snap) !== canon(theirs);
+    let nw = w || {};
+    if (send) { lg.seq++; lg.log[lg.seq] = clone(g); nw = Object.assign({}, nw, { [A.dev]: lg.seq }); }
+    // (the device's own books are written before anything goes out)
+    put(ls, recKey(who), lg);
     put(ls, saveKey(who), now);
+    put(ls, baseKey(who), snap);
+    if (live) A.S = snap;
     if (live && canon(snap) !== was) refresh();
     let ok = true;
-    if (!theirs || canon(snap) !== canon(theirs)) {
+    if (send) {
       const u = book().users[who];
-      ok = await G.Cloud.store(ck, { v: 1, name: (u && u.name) || who, at: Date.now(), save: snap });
+      const r = await G.Cloud.store(ck, { v: 1, name: (u && u.name) || who, at: Date.now(), save: snap, w: nw });
+      ok = !!r;
+      if (r) hear(r.id);
     }
-    // the base is what the cloud holds now
-    if (ok) put(ls, baseKey(who), snap);
-    else if (theirs) put(ls, baseKey(who), theirs);
     if (ok) link(who, ck);
-    return ok ? 'ok' : 'off';
+    return { res: ok ? 'ok' : 'off', wrote: send, w: nw };
+  }
+  // a last push on the way out, looked for again a few seconds on (and put back once or twice if
+  // another device's write pushed it out)
+  async function flush(who, ck) {
+    for (let i = 0; i < 3; i++) {
+      let out;
+      try { out = await locked(who, () => syncOne(who, ck)); } catch (e) { return; }
+      if (!out || out.res !== 'ok' || !out.wrote) return;
+      await wait(3500);
+    }
   }
   // the screens that show the save, drawn again after a merge brought something in
   function refresh() {
@@ -251,7 +369,10 @@
     else if (cur === 'records') G.UI.renderRecords();
     else if (cur === 'forge') G.UI.renderForge();
   }
-  // pull, merge, push, for the account playing now (a failure tries again in a minute)
+  // pull, merge, push, for the account playing now (a failure tries again in a minute). An upload is
+  // looked for again a few seconds on: it is there, or it goes up again (another device's write in
+  // the same second pushed it out).
+  let checks = 0, moving = null;
   A.sync = function () {
     clearTimeout(timer); timer = 0;
     if (!A.cur || A.guest || !A.ck) return Promise.resolve(false);
@@ -259,35 +380,64 @@
     const who = A.cur, ck = A.ck;
     status('busy');
     syncP = (async () => {
-      let res = 'off';
-      try { if (await cloudReady()) res = await syncOne(who, ck); } catch (e) { console.warn('cloud', e); }
+      let out = { res: 'off' };
+      try { if (await cloudReady()) out = await locked(who, () => syncOne(who, ck)); } catch (e) { console.warn('cloud', e); }
       syncP = null;
       if (A.cur !== who || A.ck !== ck) return false;
-      if (res.startsWith('gone:')) { lose(who, res.slice(5)); return false; }
+      const res = out.res;
+      // (this device's own password change leaves the old key 'moved': not news)
+      if (res.startsWith('gone:')) { if (moving !== who) lose(who, res.slice(5)); return false; }
       status(res === 'ok' ? 'ok' : 'off');
+      if (res === 'ok' && out.wrote) A.wroteAt = Date.now();
       if (again) { again = false; A.dirty(); }
       else if (res !== 'ok') timer = setTimeout(() => A.sync(), 60000);
+      else if (!out.wrote) checks = 0;
+      else if (++checks <= 4) later(4000);
       return res === 'ok';
     })();
     return syncP;
   };
-  // the cloud says this key is no more: the password was changed on another device, or the account
-  // was deleted there. This device lets go of it at the menu, never in the middle of a run or a room.
-  function lose(who, why) {
-    A.ck = null;
-    A.lost = { who, why: why === 'deleted' ? 'deleted' : 'moved' };
-    status('');
+  // The cloud says this device must let go of the account: the password was changed on another
+  // device, the account was deleted there, or another device signed in to it. It lets go at once
+  // from the menu or a lobby; in a run, once the run is over (its results still go up first: a
+  // device that was only pushed aside keeps its keys until it is out).
+  function lose(who, why, kind) {
+    if (A.cur !== who || (A.lost && A.lost.why !== 'kicked')) return;
+    why = why === 'deleted' ? 'deleted' : why === 'kicked' ? 'kicked' : 'moved';
+    unguard();
+    if (why !== 'kicked') { A.ck = null; clearTimeout(timer); timer = 0; status(''); }
+    A.lost = { who, why, kind };
+    if (G.Game.inRun() && G.Game.state !== 'gameover') G.UI.toast(lostText(A.lost, 'run'), 'warn', 6);
+    A.paintHeld();
     settleLost();
   }
   const LOST_DEL = '다른 기기에서 지운 계정입니다', LOST_MOVED = '다른 기기에서 비밀번호를 바꿨습니다. 새 비밀번호로 들어오세요';
+  const KIND = { pc: '컴퓨터', phone: '휴대폰', tab: '태블릿' };
+  const whereFrom = (k) => (KIND[k] ? (k === A.kind ? '다른 ' : '') + KIND[k] : '다른 기기');
+  // the word for it: 'run' (a run still going), 'held' (its results on screen), 'out' (logged out)
+  function lostText(L, when) {
+    const tail = when === 'run' ? '. 이번 판이 끝나면 로그아웃합니다' : '. 나가면 로그아웃합니다';
+    if (L.why === 'kicked') return whereFrom(L.kind) + (when === 'out' ? '에서 이 계정으로 들어와 로그아웃했습니다' : '에서 이 계정으로 들어왔습니다' + tail);
+    if (L.why === 'deleted') return when === 'out' ? LOST_DEL : '다른 기기에서 이 계정을 지웠습니다' + tail;
+    return when === 'out' ? LOST_MOVED : '다른 기기에서 비밀번호를 바꿨습니다' + tail;
+  }
   function settleLost() {
     const L = A.lost;
-    if (!L || A.cur !== L.who || G.Game.state !== 'menu' || (G.Net && G.Net.inRoom && G.Net.inRoom())) return;
+    if (!L || A.cur !== L.who) return;
+    const room = G.Net && G.Net.inRoom && G.Net.inRoom();
+    // a room's lobby is left (nobody is in a run there); a run, or a room's results, wait for the
+    // player to leave
+    if (room && !G.Game.inRun()) { G.Net.leaveRoom(); G.Game.toMenu(); return; }
+    if (G.Game.state !== 'menu' || room) return;
+    const ck = L.why === 'kicked' ? A.ck : null;
     if (L.why === 'deleted') drop(L.who);
     forget();
+    // (what this device still had goes up on its way out)
+    if (ck) flush(L.who, ck);
     A.toAuth('in');
-    say('auth-status', L.why === 'deleted' ? LOST_DEL : LOST_MOVED, true);
+    say('auth-status', lostText(L, 'out'), true);
   }
+  A.settle = settleLost;
   // an account and its saves off this device
   function drop(who) {
     const b = book();
@@ -295,21 +445,103 @@
     put(ls, ACC, b);
     put(ls, saveKey(who), null);
     put(ls, baseKey(who), null);
+    put(ls, recKey(who), null);
   }
   function link(key, ck) {
     const b = book(), u = b.users[key];
     if (u && (u.pk !== ck.pk || u.d !== ck.d)) { u.pk = ck.pk; u.d = ck.d; put(ls, ACC, b); }
   }
+
+  // ---------------- one device at a time ----------------
+  // Signing in writes this device into the account's sign-in record. A device that finds another
+  // device written there after it lets go (lose 'kicked'). It looks when it starts, every minute
+  // (15 s on claude.ai, where nothing is pushed to it), when it comes back to the screen, and over
+  // Nostr it also hears a new record the moment one lands. (gd: the guard, declared at the top)
+  // (Nostr: the later time, the lower id on a tie, as relays keep them; the db holds one record, so
+  // a different one there is always the newer)
+  const newer = (a, b) => (G.Cloud.kind === 'db' ? a.at !== b.at || a.id !== b.id : a.at > b.at || (a.at === b.at && String(a.id) < String(b.id)));
+  // how: 'claim' (this device signs in: it takes the record) or 'check' (a reload: the record says
+  // whether this device still has the account)
+  function guard(who, ck, how, cl) {
+    unguard();
+    if (!ck || !G.Cloud || !G.Cloud.whoGet) return;
+    const g = (gd = { who, ck, mine: null, pend: how === 'claim' ? cl || Date.now() : 0, seen: false, w: null, tick: 0, busy: null, again: false, last: 0 });
+    // (a sign-in not yet written survives a reload as one)
+    if (g.pend) session(who, kept(who), ck, g.pend);
+    guardGo(g);
+  }
+  function unguard() {
+    if (!gd) return;
+    clearInterval(gd.tick);
+    if (gd.w) gd.w.stop();
+    gd = null;
+  }
+  async function guardGo(g) {
+    if (!(await cloudReady()) || gd !== g) return;
+    if (!g.w && G.Cloud.watch) g.w = G.Cloud.watch(g.ck, (e) => heardFrom(g, e));
+    if (!g.tick) g.tick = setInterval(() => { if (document.visibilityState !== 'hidden') whoStep(g); }, G.Cloud.kind === 'db' ? 15000 : 60000);
+    whoStep(g);
+  }
+  // the record as it stands: this device's, another's (newer than this device's own: out), or
+  // nobody's yet (an account from before the record: it becomes this device's)
+  function whoStep(g) {
+    if (gd !== g) return Promise.resolve();
+    if (g.busy) { g.again = true; return g.busy; }
+    g.busy = (async () => {
+      try {
+        const cur = await G.Cloud.whoGet(g.ck);
+        if (gd !== g || cur.state === 'off') return;
+        g.last = Date.now();
+        const other = cur.state === 'ok' && obj(cur.c).dev !== A.dev ? cur : null;
+        if (!g.pend) {
+          if (cur.state === 'ok') {
+            if (other && (!g.mine || newer(cur, g.mine))) { lose(g.who, 'kicked', obj(cur.c).k); return; }
+            if (!other && (!g.mine || newer(cur, g.mine))) g.mine = { at: cur.at, id: cur.id };
+            g.seen = true;
+            return;
+          }
+          g.pend = Date.now();
+        }
+        // this device signing in: a sign-in elsewhere after it (this one was made offline) wins
+        if (other && +obj(other.c).t > g.pend) { lose(g.who, 'kicked', obj(other.c).k); return; }
+        const r = await G.Cloud.whoPut(g.ck, { dev: A.dev, t: g.pend, k: A.kind }, cur.state === 'ok' ? cur.at : 0);
+        if (gd !== g || !r) return;
+        g.mine = r; g.pend = 0; g.seen = true;
+        session(g.who, kept(g.who), g.ck);
+      } catch (e) { console.warn('cloud who', e); }
+      finally {
+        g.busy = null;
+        if (g.again && gd === g) { g.again = false; whoStep(g); }
+      }
+    })();
+    return g.busy;
+  }
+  // pushed by the relays: a sign-in record, an upload, a 'gone:' marker
+  function heardFrom(g, e) {
+    if (gd !== g) return;
+    if (e.kind === 'who') {
+      const c = obj(e.c);
+      if (c.dev === A.dev) { if (!g.mine || newer(e, g.mine)) g.mine = { at: e.at, id: e.id }; return; }
+      // (until this device's own sign-in is written, or its first look is done, a full look decides)
+      if (g.pend || !g.seen || !g.mine) { whoStep(g); return; }
+      if (newer(e, g.mine)) lose(g.who, 'kicked', c.k);
+    } else if (A.cur !== g.who || A.ck !== g.ck) return;
+    // another device's upload comes in once no fight is on
+    else if (e.kind === 'save') { if (!heard.has(e.id)) { hear(e.id); A.dirty(); } }
+    else if (e.kind === 'gone') A.sync();
+  }
+  A._guard = () => gd;
   G.Events.on('cloud', () => {
-    if (A.cur && !A.guest) { A.cs = A.ck ? 'busy' : 'link'; if (A.ck) A.sync(); A.renderCloud(); }
+    if (A.cur && !A.guest) { A.cs = A.ck ? 'busy' : 'link'; if (A.ck) { A.sync(); if (gd) guardGo(gd); } A.renderCloud(); }
     if (G.UI && G.UI.current === 'auth') { $('auth-note').textContent = noteText(); $('up-hint').hidden = !cloudOn(); }
   });
-  // back from another app or tab: what the other device did comes in; going away: what is waiting
-  // goes up now
+  // back from another app or tab: what the other device did comes in, and whether it took the
+  // account; going away: what is waiting goes up now
   document.addEventListener('visibilitychange', () => {
     if (!A.ck || !A.cur || A.guest) return;
-    if (document.visibilityState === 'hidden') { if (timer && A.cs !== 'off') A.sync(); }
-    else if (!syncP && !timer && Date.now() - A.csAt > 60000) A.sync();
+    if (document.visibilityState === 'hidden') { if (timer && A.cs !== 'off') A.sync(); return; }
+    if (!syncP && !timer && Date.now() - A.csAt > 60000) A.sync();
+    if (gd) { if (gd.w) gd.w.wake(); if (Date.now() - gd.last > 5000) whoStep(gd); }
   });
 
   // ---------------- what the screens ask for ----------------
@@ -317,12 +549,12 @@
   const OFFLINE = '서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요';
   const matches = async (u, pass) => !!u && (await derive(String(pass || ''), u.salt, u.iter || ITER)) === u.hash;
   // in as an account: this tab (and the device, with keep) remembers it, its save comes up, and
-  // with cloud keys the first sync starts
+  // with cloud keys this device takes the sign-in record and the first sync starts
   function enterAs(key, keep, ck) {
     stampLast(key);
     if (ck) link(key, ck);
     session(key, keep, ck);
-    use(key, ck);
+    use(key, ck, 'claim');
   }
   // each answers '' when it went through, or what was wrong; note(text) tells the screen what it is
   // waiting for
@@ -358,6 +590,7 @@
     if (theirs) d = merge(null, d, theirs);
     put(ls, baseKey(key), theirs);
     put(ls, saveKey(key), d);
+    put(ls, recKey(key), null);
     A.joined = !!theirs;
     enterAs(key, keep, ck);
     return '';
@@ -399,10 +632,12 @@
     b.users[key] = Object.assign(b.users[key] || { at: now }, { name: NAME_RE.test(shown) && keyOf(shown) === key ? shown : tidy(name), salt, hash, iter: ITER, last: now });
     if (!put(ls, ACC, b)) return '저장 공간이 모자라 들어오지 못했습니다';
     if (A.cur) G.Save.write();
-    // whatever this device had under the id joins what the cloud has
+    // whatever this device had under the id joins what the cloud has (its own count goes on, so an
+    // upload of it the cloud never got still comes in)
     const had = get(ls, saveKey(key));
     put(ls, saveKey(key), had ? merge(get(ls, baseKey(key)), asSave(had), theirs) : theirs);
     put(ls, baseKey(key), theirs);
+    if (!had) put(ls, recKey(key), null);
     enterAs(key, keep, ck);
     return '';
   };
@@ -412,20 +647,21 @@
     use('guest');
   };
   function forget() {
+    unguard();
     session(null);
     clearTimeout(timer); timer = 0;
     // (the sign-in form comes back with the id that just left)
     if (A.cur && !A.guest && book().users[A.cur]) A.lastName = A.name;
-    A.cur = null; A.guest = false; A.name = ''; A.ck = null; A.cs = '';
+    A.cur = null; A.guest = false; A.name = ''; A.ck = null; A.cs = ''; A.S = null;
     G.Save.data = G.Save.blank();
     G.Events.emit('account');
   }
   A.logOut = function () {
     if (A.cur) G.Save.write();
-    const who = A.cur, ck = A.ck, waiting = !!timer || !!syncP;
+    const who = A.cur, ck = A.ck, waiting = !!timer || !!syncP || Date.now() - (A.wroteAt || 0) < 15000;
     forget();
-    // (the last change still on its way goes up on its own)
-    if (who && ck && waiting) (syncP || Promise.resolve()).then(() => syncOne(who, ck)).catch(() => {});
+    // (the last change still on its way goes up on its own, and the last upload is looked for)
+    if (who && ck && waiting) flush(who, ck);
   };
   A.check = async (pass) => !A.guest && !!A.cur && matches(book().users[A.cur], pass);
   A.changePass = async function (old, neu, note) {
@@ -435,25 +671,40 @@
     if (String(neu || '').length < PASS_MIN) return `새 비밀번호는 ${PASS_MIN}자 이상입니다`;
     if (String(neu) === String(old)) return '지금과 같은 비밀번호입니다';
     let nk = null;
+    const salt = salt16(), hash = await derive(String(neu), salt, ITER);
     if (await cloudReady()) {
-      // what the cloud has comes in under the old key, all of it goes under the new one, and the old
-      // one is left saying it moved (other devices still on it find out and ask for the new one)
+      // what the cloud has comes in under the old key, all of it goes under the new one (with the
+      // uploads' stamps, so every device's count still lines up), and the old one is left saying it
+      // moved (other devices still on it find out and ask for the new one). This device doesn't
+      // listen to the old key meanwhile: its own 'moved' would send it out.
       if (note) note('서버로 옮기는 중...');
-      const ok = await G.Cloud.keys(who, String(old));
-      nk = await G.Cloud.keys(who, String(neu));
-      const res = await syncOne(who, ok);
-      if (A.cur !== who) return '계정을 찾을 수 없습니다';
-      if (res.startsWith('gone:')) { lose(who, res.slice(5)); return '이 계정은 다른 기기에서 바뀌었습니다'; }
-      if (res !== 'ok') return '서버에 연결하지 못해 바꾸지 못했습니다. 잠시 뒤 다시 하세요';
-      const snap = clone(G.Save.data);
-      if (!(await G.Cloud.store(nk, { v: 1, name: A.name, at: Date.now(), save: snap })) || !(await G.Cloud.bury(ok, 'moved'))) return '서버에 연결하지 못해 바꾸지 못했습니다. 잠시 뒤 다시 하세요';
-      put(ls, baseKey(who), snap);
+      const was = A.ck, FAIL = '서버에 연결하지 못해 바꾸지 못했습니다. 잠시 뒤 다시 하세요';
+      unguard();
+      moving = who;
+      let err = '';
+      try {
+        const ok = await G.Cloud.keys(who, String(old));
+        nk = await G.Cloud.keys(who, String(neu));
+        // (one piece, so no sync of this device's lands on the old key after its 'moved')
+        err = await locked(who, async () => {
+          const r = await syncOne(who, ok);
+          if (A.cur !== who) return '계정을 찾을 수 없습니다';
+          if (r.res !== 'ok') return r.res.startsWith('gone:') ? r.res : FAIL;
+          const snap = clone(G.Save.data);
+          if (!(await G.Cloud.store(nk, { v: 1, name: A.name, at: Date.now(), save: snap, w: r.w })) || !(await G.Cloud.bury(ok, 'moved'))) return FAIL;
+          put(ls, baseKey(who), snap);
+          if (A.cur === who) { A.S = snap; A.ck = nk; }
+          return '';
+        });
+      } finally { moving = null; }
+      if (err.startsWith('gone:')) { lose(who, err.slice(5)); return '이 계정은 다른 기기에서 바뀌었습니다'; }
+      if (err) { if (A.cur === who && A.ck === was && was) guard(who, was, 'check'); return err; }
     }
-    const salt = salt16(), hash = await derive(String(neu), salt, ITER), b = book();
+    const b = book();
     if (!b.users[who]) return '계정을 찾을 수 없습니다';
     Object.assign(b.users[who], { salt, hash, iter: ITER }, nk ? { pk: nk.pk, d: nk.d } : {});
     if (!put(ls, ACC, b)) return '저장하지 못했습니다';
-    if (nk && A.cur === who) { A.ck = nk; session(who, kept(who), nk); status('ok'); }
+    if (nk && A.cur === who) { A.ck = nk; session(who, kept(who), nk); status('ok'); guard(who, nk, 'claim'); }
     return '';
   };
   // an account signed in without its cloud keys (kept from before there was a cloud) gets them here
@@ -465,7 +716,9 @@
     const ck = await G.Cloud.keys(who, String(pass));
     if (A.cur !== who) return '';
     A.ck = ck;
+    A.S = get(ls, baseKey(who));
     session(who, kept(who), ck);
+    guard(who, ck, 'claim');
     if (note) note('서버와 맞추는 중...');
     return (await A.sync()) || A.cur !== who ? '' : OFFLINE;
   };
@@ -478,8 +731,17 @@
     A.removedNote = '';
     if (await cloudReady()) {
       if (note) note('서버에서 지우는 중...');
-      const k = await G.Cloud.keys(who, String(pass)), st = await G.Cloud.peek(k);
-      if (st === 'off' || (st === 'data' && !(await G.Cloud.bury(k, 'deleted')))) A.removedNote = '서버에 연결하지 못해 서버의 기록은 남아 있습니다';
+      // (nothing of this device's may land after the marker, and its own 'deleted' is not news)
+      unguard();
+      clearTimeout(timer); timer = 0;
+      moving = who;
+      try {
+        const k = await G.Cloud.keys(who, String(pass));
+        await locked(who, async () => {
+          const st = await G.Cloud.peek(k);
+          if (st === 'off' || (st === 'data' && !(await G.Cloud.bury(k, 'deleted')))) A.removedNote = '서버에 연결하지 못해 서버의 기록은 남아 있습니다';
+        });
+      } finally { moving = null; }
     }
     if (A.cur !== who) return '';
     drop(who);
@@ -631,6 +893,14 @@
     G.Audio.play('chest');
   }
   A.toAuth = function (t) { A.wantTab = t || null; G.UI.show('auth'); };
+  // a device letting go of its account (another device signed in, ...) plays no further run
+  A.held = () => !!A.lost && A.lost.who === A.cur;
+  // its results screen: no next run from there, and why
+  A.paintHeld = function () {
+    if (!A.held() || !G.UI || G.UI.current !== 'gameover') return;
+    for (const id of ['btn-retry', 'btn-go-lobby', 'btn-continue']) $(id).classList.add('hidden');
+    $('go-note').textContent = lostText(A.lost, 'held');
+  };
 
   A.bindUI = function () {
     const click = (id, fn) => $(id).addEventListener('click', (e) => { e.preventDefault(); if (busy) return; G.Audio.play('ui'); fn(); });

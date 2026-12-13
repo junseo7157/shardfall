@@ -286,6 +286,8 @@
     G.Render.satTarget = 1;
     G.Render.post.uSat.value = 1;
     G.Audio.music('menu');
+    // (back in the lobby with an account another device took over: out of the room and logged out)
+    if (G.Account.held()) G.Account.settle();
   };
   Gm.leaveRoom = function () {
     if (Gm.inRun()) finishRun(false, 'quit');
@@ -414,6 +416,8 @@
     const inRoster = G.Net.roster.includes(G.Net.me);
     if (ph === 'play') {
       if (!inRoster) { G.UI.show('lobby'); return; }
+      // (a player whose account another device took over leaves rather than start another run)
+      if (G.Account.held() && (newRun || Gm.state === 'gameover' || !Gm.inRun())) { Gm.leaveRoom(); return; }
       if (newRun || Gm.mode !== 'client' || !Gm.inRun()) { Gm.start('client'); return; }
       // the host chose to keep going after the final stage
       Gm.pendingResult = null;
