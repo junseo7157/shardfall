@@ -834,7 +834,7 @@
     lance: { len: 22, dmg: 30, full: 70, bleed: 6, heal: 0.15 },
     pact: { dur: 5, dmg: 1.3, leech: 0.15 },
     burst: { r: 4, t: 0.6, dmg: 60, bleed: 8, heal: 5 },
-    moon: { every: 0.5, n: 4, r: 10, dmg: 26, heal: 0.4, bleedR: 14, bleed: 14 },
+    moon: { first: 0.3, every: 0.5, n: 4, r: 10, dmg: 26, heal: 0.4, bleedR: 14, bleed: 14 },
   });
   CL.TIMERS.push('hmPactT');
   const BLEED = new Set();
@@ -931,7 +931,7 @@
           });
         } },
     ],
-    ult: { name: '혈월', icon: 'bloodmoon', desc: '붉은 달을 띄움: 6초 동안 14m 안의 모든 적이 출혈(초당 14)하고, 0.5초마다 10m 안의 가까운 적 넷에게서 피를 빨아들임(하나당 피해 26, 첫 적은 그 40%를 회복하고 다음 적부터는 절반씩). 그동안 혈기가 가득 차고 스킬에 체력을 바치지 않음' },
+    ult: { name: '혈월', icon: 'bloodcrescent', desc: '선 자리에 붉은 달을 띄움(움직여도 달은 그 자리에 머묾): 6초 동안 그 둘레 14m 안의 모든 적이 출혈(초당 14)하고, 0.5초마다 10m 안의 가까운 적 넷에게서 피를 빨아들임(하나당 피해 26, 첫 적은 그 40%를 회복하고 다음 적부터는 절반씩. 어디에 있든 혈마도사에게 돌아옴). 그동안 혈기가 가득 차고 스킬에 체력을 바치지 않음' },
     dealtK: (h) => (1 + HM.fury * (h.res || 0)) * (h.hmPactT > 0 ? HM.pact.dmg : 1),
     // the pact pierces; '피의 서약' makes cooldowns run faster while it lasts (its own aura)
     onShot: (h) => (h.hmPactT > 0 ? PACT_SHOT : null),
@@ -960,20 +960,24 @@
       h.res = Math.max(0, h.res - 1);
     },
     reset(h) { h.hmPaid = 0; h.hmEbbT = 0; h.hmPactT = 0; h.hmDraw = null; h.hmDrawN = 0; for (const t of BLEED) if (t.bleedBy === h) BLEED.delete(t); },
+    // (2026-12-13, "궁극기를 사용하면 내가 움직이는 걸 따라 오는게 아니라 가만히 그 자리에서 발동되게": the
+    // moon stays over the spot it was called at; it used to follow its caster. The blood it draws
+    // still goes to the blood mage, wherever it is)
     ultStart(h) {
+      h.hmMoonX = h.x; h.hmMoonZ = h.z;
       G.Net.vis('ultFx', 'bloodmage', R1(h.x), R1(h.z), h.key);
-      G.Net.vis('hmMoon', uid(h), R1(h.ultT), h.key);
-      h.ultTick = 0.3;
+      G.Net.vis('hmMoon', uid(h), R1(h.ultT), R1(h.x), R1(h.z), h.key);
+      h.ultTick = HM.moon.first;
     },
     ultTick(h) {
       h.ultTick = HM.moon.every;
       if (!h.alive) return;
-      const M = HM.moon, s = h.stats;
-      C.forEachTarget(h.x, h.z, M.bleedR, (t) => bleed(h, t, M.bleed, 1));
+      const M = HM.moon, s = h.stats, x = h.hmMoonX, z = h.hmMoonZ;
+      C.forEachTarget(x, z, M.bleedR, (t) => bleed(h, t, M.bleed, 1));
       // the nearest few give up their blood
       const list = [];
-      C.forEachTarget(h.x, h.z, M.r, (t) => list.push(t));
-      list.sort((a, b) => U.dist2(a.x, a.z, h.x, h.z) - U.dist2(b.x, b.z, h.x, h.z));
+      C.forEachTarget(x, z, M.r, (t) => list.push(t));
+      list.sort((a, b) => U.dist2(a.x, a.z, x, z) - U.dist2(b.x, b.z, x, z));
       const pts = [];
       let got = 0;
       for (const t of list.slice(0, M.n)) {
@@ -996,13 +1000,14 @@
     anim(h, dt, t) {
       const d = h.parts.drops;
       if (!d) return;
-      const pact = h.hmPactT > 0, r = pact ? 0.78 : 0.62, sp = pact ? 4.2 : 2;
+      // (under its blood moon the drops swing wide and fast, swollen; hmMoonT is set by the moon itself)
+      const pact = h.hmPactT > 0, moon = h.hmMoonT > 0, r = moon ? 0.98 : pact ? 0.78 : 0.62, sp = moon ? 5.6 : pact ? 4.2 : 2;
       for (let i = 0; i < 3; i++) {
         const a = t * sp + (i / 3) * TAU;
-        d[i].position.set(Math.cos(a) * r, 1.35 + Math.sin(t * 3 + i * 2) * 0.12, Math.sin(a) * r);
-        d[i].scale.setScalar(1 + (h.res || 0) * 0.045);
+        d[i].position.set(Math.cos(a) * r, 1.35 + Math.sin(t * 3 + i * 2) * (moon ? 0.32 : 0.12), Math.sin(a) * r);
+        d[i].scale.setScalar((1 + (h.res || 0) * 0.045) * (moon ? 1.35 : 1));
       }
-      if (pact && Math.random() < 0.35) G.FX.trail(h.x + U.rand(-0.5, 0.5), h.y + U.rand(0.3, 2), h.z + U.rand(-0.5, 0.5), HC, 0.4, 0.3, 2.4);
+      if ((pact || moon) && Math.random() < (moon ? 0.7 : 0.35)) G.FX.trail(h.x + U.rand(-0.5, 0.5), h.y + U.rand(0.3, 2), h.z + U.rand(-0.5, 0.5), HC, 0.4, 0.3, 2.4);
     },
     look(h) { if (Math.random() < 0.5) G.FX.P.emit(h.x + U.rand(-0.8, 0.8), h.y + U.rand(1, 2.4), h.z + U.rand(-0.8, 0.8), 0, -U.rand(0.5, 1.5), 0, 0.6, 0.3, 0.04, 2.4, 0.25, 0.3, 1, 0.5, 4); },
   });
@@ -1062,41 +1067,367 @@
       if (mine(key)) G.Render.shake(0.3);
     });
   };
-  // the blood moon over its caster, and the blood it draws
+  // ---- 혈월 ----
+  // The blood mage throws its blood at the sky and a moon comes out of it over the spot, pale; the
+  // earth's shadow crosses it and it turns to blood. The field reddens under it and a circle of thorns
+  // opens on the ground there as far as the moon reaches (14 m, where everything bleeds), the 10 m it
+  // drinks from ringed inside with the moon's eight phases, its light falling on the middle. Every draw
+  // the moon and the circle throb with a heartbeat and the blood of the nearest arcs over into the blood
+  // mage, wherever it is, and from everything bleeding under it a red mist rises toward the moon. At the
+  // end the shadow leaves the moon, it pales and goes, and the blood it held rains down.
+  // (2026-12-13, "혈마도사의 궁극기를 화려하게 개선시켜줘" and "약간 화면도 살짝 붉어지면서": the look and the
+  // sound; then "가만히 그 자리에서 발동되게": all of it stays where it was called)
+  // where the moon hangs over that spot, y m up and z m behind, and how big it is (r): seen from the
+  // spot it sits at the top of the view, its lower part showing (it hung 9 m up and 4.4 m behind its
+  // caster before: past the top edge; lower down, it veiled the very enemies being drunk from).
+  // red: how red its caster's screen goes
+  const MOON = { y: 6.3, z: -7.6, r: 3.4, red: 0.62 };
+  const ease = (k) => k * k * (3 - 2 * k);
+  // ---- its pictures: each drawn once on a canvas, and shared ----
+  const hmTexC = {};
+  // a seeded random: the runes come out the same every time
+  const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // a rune: a staff and one to three branches off it, 2s tall
+  function rune(x, rnd, s) {
+    const at = (i) => [((i % 3) - 1) * s * 0.55, (((i / 3) | 0) - 1) * s];
+    x.beginPath(); x.moveTo(0, -s); x.lineTo(0, s);
+    for (let k = 1 + ((rnd() * 3) | 0); k > 0; k--) {
+      const [ax, ay] = at([1, 4, 7][(rnd() * 3) | 0]), [bx, by] = at([0, 2, 3, 5, 6, 8][(rnd() * 6) | 0]);
+      x.moveTo(ax, ay); x.lineTo(bx, by);
+    }
+    x.stroke();
+  }
+  // a phase of the moon, r big at (cx, cy): p 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
+  function phase(x, cx, cy, r, p) {
+    x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.stroke();
+    if (!p) return;
+    const k = Math.cos(p * TAU) * r, wax = p < 0.5;
+    // the lit limb (the right one while it waxes), then back along the edge of the shadow
+    x.beginPath();
+    x.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, !wax);
+    x.ellipse(cx, cy, Math.abs(k), r, 0, Math.PI / 2, -Math.PI / 2, wax ? k > 0 : k < 0);
+    x.fill();
+  }
+  // a drop of blood, its point outward at angle a
+  function drop(x, px, py, a, s) {
+    x.save(); x.translate(px, py); x.rotate(a + Math.PI / 2);
+    x.beginPath(); x.moveTo(0, -s * 2);
+    x.bezierCurveTo(s * 0.4, -s * 1.2, s, -s * 0.4, s, s * 0.3); x.arc(0, s * 0.3, s, 0, Math.PI); x.bezierCurveTo(-s, -s * 0.4, -s * 0.4, -s * 1.2, 0, -s * 2);
+    x.fill(); x.restore();
+  }
+  function hmTex(kind) {
+    if (hmTexC[kind]) return hmTexC[kind];
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    let srgb = true;
+    if (kind === 'surface') {
+      // the moon's face in grey (the shader colours it): seas, more of them up and to the left, craters
+      // with a lit rim, a young one with its rays, grain
+      const n = 256, m = n / 2, rnd = seeded(7);
+      c.width = c.height = n; srgb = false;
+      x.fillStyle = '#d2d2d2'; x.fillRect(0, 0, n, n);
+      for (let i = 0; i < 10; i++) {
+        const px = m + (rnd() - 0.62) * n * 0.72, py = m + (rnd() - 0.58) * n * 0.72, r = n * (0.07 + rnd() * 0.13);
+        const g = x.createRadialGradient(px, py, 0, px, py, r);
+        g.addColorStop(0, 'rgba(64,64,64,0.7)'); g.addColorStop(0.65, 'rgba(64,64,64,0.42)'); g.addColorStop(1, 'rgba(64,64,64,0)');
+        x.fillStyle = g; x.fillRect(0, 0, n, n);
+      }
+      for (let i = 0; i < 52; i++) {
+        const px = rnd() * n, py = rnd() * n, r = 1.5 + rnd() * rnd() * 13;
+        x.fillStyle = 'rgba(50,50,50,0.3)'; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
+        x.strokeStyle = 'rgba(255,255,255,0.45)'; x.lineWidth = Math.max(1, r * 0.25);
+        x.beginPath(); x.arc(px, py, r, 0.3, 2.4); x.stroke();
+      }
+      const tx = m + n * 0.12, ty = m + n * 0.26;
+      x.strokeStyle = 'rgba(255,255,255,0.16)';
+      for (let i = 0; i < 14; i++) { const a = rnd() * TAU, L = n * (0.15 + rnd() * 0.3); x.lineWidth = 1 + rnd() * 2; x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx + Math.cos(a) * L, ty + Math.sin(a) * L); x.stroke(); }
+      x.fillStyle = 'rgba(255,255,255,0.8)'; x.beginPath(); x.arc(tx, ty, 3.5, 0, TAU); x.fill();
+      const im = x.getImageData(0, 0, n, n), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { const v = (rnd() - 0.5) * 22; d[i] += v; d[i + 1] += v; d[i + 2] += v; }
+      x.putImageData(im, 0, 0);
+    } else if (kind === 'corona') {
+      // the glow round the moon and its rays, long and short by turns
+      const n = 256, m = n / 2, rnd = seeded(11);
+      c.width = c.height = n;
+      const g = x.createRadialGradient(m, m, 0, m, m, m);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.2, 'rgba(255,255,255,0.55)'); g.addColorStop(0.45, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, n, n);
+      x.translate(m, m);
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * TAU + (rnd() - 0.5) * 0.1, L = m * (i % 2 ? 0.5 + rnd() * 0.2 : 0.72 + rnd() * 0.28), w = i % 2 ? 0.018 : 0.03, r0 = m * 0.22;
+        const lg = x.createLinearGradient(Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * L, Math.sin(a) * L);
+        lg.addColorStop(0, 'rgba(255,255,255,0.7)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = lg;
+        x.beginPath(); x.moveTo(Math.cos(a - w) * r0, Math.sin(a - w) * r0); x.lineTo(Math.cos(a) * L, Math.sin(a) * L); x.lineTo(Math.cos(a + w) * r0, Math.sin(a + w) * r0); x.closePath(); x.fill();
+      }
+    } else if (kind === 'runes') {
+      // a band of runes between two thin rings (round the moon, tilted)
+      const n = 512, m = n / 2, rnd = seeded(23);
+      c.width = c.height = n;
+      x.translate(m, m); x.strokeStyle = '#fff'; x.lineCap = 'round';
+      x.lineWidth = 3; x.beginPath(); x.arc(0, 0, m * 0.97, 0, TAU); x.stroke();
+      x.lineWidth = 2; x.globalAlpha = 0.8; x.beginPath(); x.arc(0, 0, m * 0.79, 0, TAU); x.stroke();
+      x.globalAlpha = 1; x.lineWidth = 3.4;
+      for (let i = 0; i < 24; i++) { x.save(); x.rotate((i / 24) * TAU); x.translate(0, -m * 0.88); rune(x, rnd, m * 0.05); x.restore(); }
+    } else if (kind === 'sigil') {
+      // the circle on the ground: a rim of thorns as far as the moon reaches, a band of runes, the ring
+      // it drinks from with the moon's eight phases on it, an eight-pointed star whose points reach for
+      // them, and a heart ringed with drops
+      const n = 1024, m = n / 2, R = m * 0.985, rr = R * (HM.moon.r / HM.moon.bleedR), rnd = seeded(5);
+      c.width = c.height = n;
+      x.translate(m, m); x.strokeStyle = x.fillStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round';
+      const ring = (r, w, a = 1) => { x.globalAlpha = a; x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, TAU); x.stroke(); };
+      const spike = (a, r0, r1, w) => { const ca = Math.cos(a), sa = Math.sin(a); x.beginPath(); x.moveTo(ca * r0 - sa * w, sa * r0 + ca * w); x.lineTo(ca * r1, sa * r1); x.lineTo(ca * r0 + sa * w, sa * r0 - ca * w); x.closePath(); x.fill(); };
+      ring(R, 7); ring(R * 0.952, 2.6, 0.85);
+      x.globalAlpha = 0.9;
+      for (let i = 0; i < 120; i++) { const big = i % 5 === 0; spike((i / 120) * TAU, R * 0.952, R * (big ? 0.89 : 0.925), big ? 6.5 : 3.6); }
+      ring(R * 0.87, 2, 0.6); ring(R * 0.79, 2, 0.6);
+      x.globalAlpha = 0.85; x.lineWidth = 3;
+      for (let i = 0; i < 40; i++) { x.save(); x.rotate((i / 40) * TAU); x.translate(0, -R * 0.83); rune(x, rnd, R * 0.024); x.restore(); }
+      ring(rr, 6); ring(rr * 0.972, 2, 0.75);
+      const pr = R * 0.036;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU - Math.PI / 2, px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+        x.globalCompositeOperation = 'destination-out'; x.globalAlpha = 1; x.beginPath(); x.arc(px, py, pr * 1.5, 0, TAU); x.fill();
+        x.globalCompositeOperation = 'source-over'; x.lineWidth = 2.6; phase(x, px, py, pr, i / 8);
+      }
+      x.globalAlpha = 0.55; x.lineWidth = 2.2; x.beginPath();
+      for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + (((k * 3) % 8) / 8) * TAU; x.lineTo(Math.cos(a) * rr * 0.9, Math.sin(a) * rr * 0.9); }
+      x.stroke();
+      ring(rr * 0.4, 3, 0.75); ring(rr * 0.33, 1.6, 0.5);
+      x.globalAlpha = 0.85;
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; drop(x, Math.cos(a) * rr * 0.47, Math.sin(a) * rr * 0.47, a, R * 0.012); }
+    } else if (kind === 'shaft') {
+      // the moonlight falling on the blood mage: narrower toward the moon, soft at its edges, streaked
+      const w = 64, hh = 128, rnd = seeded(3);
+      c.width = w; c.height = hh;
+      const im = x.createImageData(w, hh), d = im.data, st = Array.from({ length: w }, () => 0.7 + rnd() * 0.3);
+      for (let j = 0; j < hh; j++) {
+        const v = 1 - j / (hh - 1), half = 0.5 - 0.32 * v, b = Math.min(1, v / 0.14) * (0.4 + 0.6 * v);
+        for (let i = 0; i < w; i++) {
+          const u = (i + 0.5) / w - 0.5, o = (j * w + i) * 4;
+          d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.round(Math.exp(-((u / half) ** 2) * 4) * b * st[i] * 255);
+        }
+      }
+      x.putImageData(im, 0, 0);
+    } else {
+      // a soft round glow
+      const n = 128, m = n / 2;
+      c.width = c.height = n;
+      const g = x.createRadialGradient(m, m, 0, m, m, m);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, n, n);
+    }
+    const t = new THREE.CanvasTexture(c);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    // (the circle lies flat and is seen aslant: its thin lines blurred away without this)
+    if (kind === 'sigil') t.anisotropy = G.Render.renderer.capabilities.getMaxAnisotropy();
+    return (hmTexC[kind] = t);
+  }
+  // the moon's face: pale, or blood where the earth's shadow lies on it (a disc 2.57 moons across,
+  // centred at uC in moon radii), with a copper rim and a glow along the shadow's edge as it crosses.
+  // Its lowest part thins into a haze, so what is behind it on the field still shows.
+  const MOON_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const MOON_FRAG = `uniform sampler2D uMap; uniform vec2 uC; uniform float uPulse, uAlpha; varying vec2 vUv;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0; float d = length(p);
+      if (d > 1.0) discard;
+      float nz = sqrt(1.0 - d * d), alb = texture2D(uMap, vUv).r, sd = length(p - uC), inU = smoothstep(2.72, 2.42, sd);
+      vec3 pale = vec3(1.0, 0.95, 0.88) * alb * (0.45 + 0.6 * nz);
+      vec3 blood = vec3(1.0, 0.12, 0.09) * alb * (0.4 + 0.8 * nz) * (1.6 + 1.1 * uPulse) + vec3(1.0, 0.3, 0.1) * smoothstep(0.78, 1.0, d) * (0.9 + 0.8 * uPulse);
+      vec3 col = mix(pale, blood, inU) + vec3(1.0, 0.45, 0.3) * smoothstep(0.16, 0.0, abs(sd - 2.57)) * 0.6;
+      gl_FragColor = vec4(col, uAlpha * smoothstep(1.0, 0.95, d) * (0.3 + 0.7 * smoothstep(-1.0, -0.35, p.y)));
+    }`;
+  const _ax = new THREE.Vector3(), _ay = new THREE.Vector3(), _az = new THREE.Vector3(), _am = new THREE.Matrix4();
+  // a strip from a to b, w wide, turned about its length to face the camera
+  function strip(m, ax, ay, az, bx, by, bz, w) {
+    _ay.set(bx - ax, by - ay, bz - az);
+    const L = _ay.length() || 1;
+    _ay.multiplyScalar(1 / L);
+    m.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+    _az.copy(G.Render.camera.position).sub(m.position);
+    _ax.crossVectors(_ay, _az).normalize();
+    _az.crossVectors(_ax, _ay);
+    m.quaternion.setFromRotationMatrix(_am.makeBasis(_ax, _ay, _az));
+    m.scale.set(w, L, 1);
+  }
+  const hmQuad = () => geo('hmQuad', () => new THREE.PlaneGeometry(1, 1));
+  // a patch w m across round (x, z) lying on the ground, hills and all (the field rises and falls by
+  // nearly a metre across the circle: laid flat at the middle's height, much of it sank out of sight)
+  function groundPatch(s, x, z, w, n) {
+    const g = new THREE.PlaneGeometry(w, w, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, hy(x + p.getX(i), z + p.getZ(i)) + 0.07);
+    g.computeBoundingSphere();
+    (s.geos || (s.geos = [])).push(g);
+    return g;
+  }
+  // what is drawn on a patch: a picture turned by uRot and drawn uScale of the patch across (so the
+  // patch itself never moves off the ground)
+  const PATCH_FRAG = `uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity, uRot, uScale; varying vec2 vUv;
+    void main() {
+      vec2 p = (vUv - 0.5) / max(uScale, 0.001), q = vec2(cos(uRot) * p.x - sin(uRot) * p.y, sin(uRot) * p.x + cos(uRot) * p.y) + 0.5;
+      if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) discard;
+      vec4 t = texture2D(uMap, q);
+      gl_FragColor = vec4(uColor * t.rgb, t.a * uOpacity);
+    }`;
+  const patchMat = (s, tex, k) => ownMat(s, new THREE.ShaderMaterial({ uniforms: { uMap: { value: hmTex(tex) }, uColor: { value: U.hdr(HC, k) }, uOpacity: { value: 0 }, uRot: { value: 0 }, uScale: { value: 1 } },
+    vertexShader: MOON_VERT, fragmentShader: PATCH_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
+  // how much wider than the circle (and the pool of light) the patch is: room for it to swell as it goes
+  const SIG_ROOM = 1.15, POOL = 5.5, POOL_ROOM = 1.25;
+  const hmGlow = (s, tex, k) => ownMat(s, new THREE.MeshBasicMaterial({ map: hmTex(tex), color: U.hdr(HC, k), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   SUM.moon = {
     make(s) {
-      const g = (s.mesh = new THREE.Group());
-      // (high up and behind its caster, toward the top of the screen: right over it, it veiled the
-      // very enemies being shot at)
-      s.ball = addM(g, geo('hmMoon', () => new THREE.SphereGeometry(1.5, 24, 16)), ownMat(s, addMat(0xff4a5a, 1.4, 0.7)), 0, 0, 0, false);
-      s.halo = addM(g, geo('hmHalo', () => new THREE.RingGeometry(1.7, 2.5, 48)), ownMat(s, addMat(HC, 1.1, 0.28, THREE.DoubleSide)), 0, 0, 0, false);
-      g.scale.setScalar(0.01);
+      const g = (s.mesh = new THREE.Group()), q = hmQuad(), M = HM.moon;
+      // the moon facing the camera: the glow and rays behind its face, two rings of runes round it,
+      // tilted (their far halves go behind it)
+      const mg = (s.mg = new THREE.Group());
+      s.corM = hmGlow(s, 'corona', 1.7);
+      s.cor = new THREE.Mesh(q, s.corM); s.cor.position.z = -0.6; s.cor.renderOrder = 3; mg.add(s.cor);
+      s.faceM = ownMat(s, new THREE.ShaderMaterial({ uniforms: { uMap: { value: hmTex('surface') }, uC: { value: new THREE.Vector2(-4.3, 0.7) }, uPulse: { value: 0 }, uAlpha: { value: 0 } },
+        vertexShader: MOON_VERT, fragmentShader: MOON_FRAG, transparent: true }));
+      s.face = new THREE.Mesh(q, s.faceM); s.face.scale.setScalar(MOON.r * 2); s.face.renderOrder = 4; mg.add(s.face);
+      s.runeM = hmGlow(s, 'runes', 2.2);
+      s.rings = [[1.18, 0.32, 1.57, 0.5], [1.26, -0.55, 1.88, -0.34]].map(([tx, ty, r, w]) => {
+        const tg = new THREE.Group(); tg.rotation.set(tx, ty, 0); mg.add(tg);
+        const m = new THREE.Mesh(q, s.runeM); m.scale.setScalar(MOON.r * r * 2); m.renderOrder = 5; m.userData.w = w; tg.add(m);
+        return m;
+      });
+      g.add(mg);
+      // its light falling on the middle of the spot, the pool of it there, and the circle round it
+      s.shaftM = hmGlow(s, 'shaft', 1.5);
+      s.shaft = new THREE.Mesh(q, s.shaftM); s.shaft.renderOrder = 3; g.add(s.shaft);
+      s.poolM = patchMat(s, 'glow', 1.4);
+      s.pool = new THREE.Mesh(groundPatch(s, s.x, s.z, POOL * POOL_ROOM, 10), s.poolM); s.pool.position.set(s.x, 0, s.z); s.pool.renderOrder = 1; g.add(s.pool);
+      s.sigM = patchMat(s, 'sigil', 1.25);
+      s.sigil = new THREE.Mesh(groundPatch(s, s.x, s.z, (M.bleedR / 0.985) * 2 * SIG_ROOM, 56), s.sigM); s.sigil.position.set(s.x, 0, s.z); s.sigil.renderOrder = 1; g.add(s.sigil);
+      s.spin = U.rand(0, TAU); s.beat = 0; s.beats = 0; s.mistT = 0; s.jet = 0; s.set = false; s.burst = false;
       scene().add(g);
-      G.Audio.play('drain');
+      // the blood it throws up at the sky
+      const x = s.x, z = s.z, y = (s.gy = hy(x, z));
+      G.FX.burst(x, y + 1.6, z, { count: 36, color: HC, intensity: 2.8, spread: 'up', speed: [8, 18], life: [0.3, 0.6], size: [0.5, 0.04], drag: 1.2, grav: 6, jitter: 0.3 });
+      G.FX.burst(x, y + 1, z, { count: 18, color: HD, intensity: 2.2, speed: [3, 7], life: [0.4, 0.7], size: [0.45, 0.04], grav: 12, up: 3 });
+      G.FX.ring(x, y + 0.2, z, 0.6, M.bleedR, 0.7, HC, 2.6);
+      G.FX.ring(x, y + 0.5, z, 0.3, M.r, 0.45, 0xffb0b8, 2.4);
+      G.Render.flash(x, y + 2, z, HC, 90, 0.5, 18);
+      if (near(x, z) > 0.2) G.Audio.play('bloodMoon');
+      if (mine(s.owner)) G.Render.shake(0.3);
     },
-    update(s, dt, t, o) {
-      const k = grow(s, 0.6, 0.6);
-      s.mesh.scale.setScalar(Math.max(0.01, k));
-      s.mesh.position.set(o.x, o.y + 9 + Math.sin(t * 1.5) * 0.3, o.z - 4.4);
-      s.halo.lookAt(G.Render.camera.position);
-      if (Math.random() < 0.6) G.FX.P.emit(o.x + U.rand(-1.2, 1.2), o.y + 7.8, o.z - 4.4 + U.rand(-1.2, 1.2), 0, -U.rand(3, 6), 0, 1.2, 0.3, 0.05, 2.4, 0.25, 0.3, 1, 0.3, 4);
+    update(s, dt, tt, o) {
+      const M = HM.moon, t = s.t, left = s.dur - t, x = s.x, z = s.z, gy = s.gy, by = near(x, z);
+      o.hmMoonT = left;
+      // the moon over the spot
+      const mx = x, my = gy + MOON.y + Math.sin(tt * 1.4) * 0.25, mz = z + MOON.z;
+      // its first 0.24 s: the blood thrown up, a jet from the caster's hand to where the moon comes
+      if (t < 0.24) {
+        const to = Math.min(1, t / 0.2), hx = o.x, hyy = o.y + 1.7, hz = o.z;
+        let k = s.jet;
+        for (; k <= to; k += 0.04) {
+          const px = U.lerp(hx, mx, k), py = U.lerp(hyy, my, k), pz = U.lerp(hz, mz, k);
+          G.FX.trail(px, py, pz, HC, 0.8, 0.35, 2.6);
+          G.FX.trail(px, py, pz, 0xffc0c8, 0.32, 0.2, 3);
+          if (Math.random() < 0.4) G.FX.P.emit(px, py, pz, U.rand(-1, 1), U.rand(-1, 0.5), U.rand(-1, 1), 0.6, 0.26, 0.03, 2.4, 0.25, 0.3, 1, 0.4, 9);
+        }
+        s.jet = k;
+      }
+      // the moon: out of the blood from 0.12 s, the shadow over it from 0.25 to 0.8 s; in its last 0.7 s
+      // the shadow leaves it, and in the last 0.3 it goes
+      const grown = U.easeOutBack(U.clamp((t - 0.12) / 0.45, 0, 1)), fade = U.clamp(left / 0.3, 0, 1);
+      const cover = ease(U.clamp((t - 0.25) / 0.55, 0, 1)), uncover = ease(U.clamp((0.7 - left) / 0.55, 0, 1)), lit = cover * (1 - uncover);
+      s.beat = Math.max(0, s.beat - dt * 2.6);
+      // its heartbeat, as it draws (first at 0.3 s, then every 0.5 s: the host draws on the same beat)
+      const nb = t >= M.first ? Math.floor((t - M.first) / M.every) + 1 : 0;
+      if (nb > s.beats && left > 0.1) {
+        s.beats = nb; s.beat = 1;
+        G.FX.ring(x, gy + 0.2, z, 0.8, M.r, 0.5, HC, 2.4);
+        if (by > 0.25) G.Audio.play('moonBeat', { k: by });
+      }
+      const pulse = s.beat;
+      s.spin += dt;
+      s.mg.position.set(mx, my, mz);
+      s.mg.quaternion.copy(G.Render.camera.quaternion);
+      s.mg.scale.setScalar(Math.max(0.01, grown * (1 + 0.06 * pulse) * (0.8 + 0.2 * fade)));
+      s.faceM.uniforms.uC.value.set(uncover > 0 ? 4.3 * uncover : -4.3 * (1 - cover), uncover > 0 ? -0.7 * uncover : 0.7 * (1 - cover));
+      s.faceM.uniforms.uPulse.value = pulse * lit;
+      s.faceM.uniforms.uAlpha.value = U.clamp((t - 0.12) / 0.15, 0, 1) * fade;
+      s.cor.scale.setScalar(MOON.r * 4.4 * (1 + 0.14 * pulse));
+      s.cor.rotation.z = s.spin * 0.25;
+      s.corM.opacity = (0.2 + 0.5 * lit + 0.25 * pulse * lit) * fade * Math.min(1, t / 0.3);
+      for (const r of s.rings) r.rotation.z = s.spin * r.userData.w;
+      s.runeM.opacity = (0.12 + 0.6 * lit + 0.25 * pulse * lit) * fade;
+      // drops falling from its lower edge
+      if (lit > 0.5 && Math.random() < 0.5) G.FX.P.emit(mx + U.rand(-1.2, 1.2), my - MOON.r * 0.85, mz + U.rand(-0.3, 0.3), 0, -U.rand(1, 2.5), 0, 1.3, 0.3, 0.05, 2.4, 0.25, 0.3, 1, 0.3, 5);
+      // its light on the middle of the spot
+      strip(s.shaft, x, gy + 0.1, z, mx, my - MOON.r * 0.6, mz, 4.2);
+      s.shaftM.opacity = 0.3 * lit * (0.8 + 0.4 * pulse) * fade;
+      const pu = s.poolM.uniforms;
+      pu.uScale.value = (1 + 0.1 * pulse) / POOL_ROOM;
+      pu.uOpacity.value = 0.5 * lit * (0.75 + 0.5 * pulse) * fade;
+      // the circle: opens with the moon, turns, throbs, and goes as the moon pales
+      const open = U.easeOutBack(Math.min(1, t / 0.5)), sf = U.clamp(left / 0.55, 0, 1), su = s.sigM.uniforms;
+      su.uRot.value = s.spin * 0.12;
+      su.uScale.value = Math.max(0.01, (open * (1 + 0.08 * (1 - sf))) / SIG_ROOM);
+      su.uOpacity.value = (0.34 + 0.34 * pulse) * Math.min(1, t / 0.25) * sf;
+      // enemies under it look as if bleeding, and a red mist rises from them toward the moon
       s.markT = (s.markT || 0) - dt;
-      if (s.markT <= 0) { s.markT = 0.5; markBleed(o.x, o.z, HM.moon.bleedR, 1); }
+      if (s.markT <= 0) { s.markT = 0.5; markBleed(x, z, M.bleedR, 1); }
+      s.mistT -= dt;
+      if (s.mistT <= 0 && lit > 0.3) {
+        s.mistT = 0.18;
+        let n = 0;
+        const R2 = M.bleedR * M.bleedR;
+        for (const e of G.Enemies.list) {
+          if (!e.alive || U.dist2(e.x, e.z, x, z) > R2) continue;
+          const ex = e.x + U.rand(-0.3, 0.3), ey = e.y + U.rand(0.6, 1.4), ez = e.z + U.rand(-0.3, 0.3);
+          const vx = mx - ex, vy = my - ey, vz = mz - ez, L = Math.hypot(vx, vy, vz) || 1, v = U.rand(2.5, 4.5);
+          G.FX.P.emit(ex, ey, ez, (vx / L) * v, (vy / L) * v, (vz / L) * v, U.rand(0.7, 1.1), 0.34, 0.04, 2.1, 0.26, 0.3, 0.7, 0.5, -0.6);
+          if (++n >= 18) break;
+        }
+      }
+      // the field reddens under it (by how near it is: its caster's screen most, others' less)
+      G.Render.blood(MOON.red * by * (mine(s.owner) ? 1 : 0.7) * ease(U.clamp((t - 0.1) / 0.6, 0, 1)) * U.clamp((left - 0.1) / 0.6, 0, 1));
+      // as it goes: the chord sinks, the blood it held rains down, and what is left of it bursts
+      if (left < 0.75) {
+        if (!s.set) { s.set = true; if (by > 0.25) G.Audio.play('moonSet'); }
+        for (let i = 0; i < 3; i++) {
+          const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * M.r * 1.2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+          G.FX.P.emit(px, gy + U.rand(7, 10), pz, 0, -U.rand(5, 9), 0, 1.1, 0.3, 0.06, 2.4, 0.25, 0.3, 1, 0, 14);
+        }
+        if (left < 0.28 && !s.burst) { s.burst = true; G.FX.burst(mx, my, mz, { count: 40, color: HC, intensity: 2.6, speed: [2, 7], life: [0.5, 1], size: [0.55, 0.05], grav: 6, drag: 1.5 }); }
+      }
     },
-    end(s) { dropAll(s); },
+    end(s) { const o = ownerOf(s.owner); if (o) o.hmMoonT = 0; if (s.geos) for (const gm of s.geos) gm.dispose(); s.geos = null; dropAll(s); },
   };
-  V.hmMoon = (id, dur, key) => { CL.addSummon('moon', { id: String(id), owner: String(key), x: 0, z: 0, dur: U.clamp(+dur || 6, 1, 10) }); };
+  V.hmMoon =(id, dur, x, z, key) => { CL.addSummon('moon', { id: String(id), owner: String(key), x: +x || 0, z: +z || 0, dur: U.clamp(+dur || 6, 1, 10) }); };
+  // a draw: the blood of each one the moon drinks from (pts: [x, z, ...]) bursts out of it and arcs over
+  // into the blood mage, bowed up and to one side, quickening as it goes
   V.hmDrain = (pts, key) => {
     const h = ownerOf(key);
     if (!h || !Array.isArray(pts)) return;
     const p = pts.slice(0, 16).map((v) => +v || 0);
-    for (let i = 0; i + 1 < p.length; i += 2) {
-      const x = p[i], z = p[i + 1], y = hy(x, z) + 1.1, d = Math.hypot(h.x - x, h.z - z) || 1;
-      G.FX.lightning(x, y, z, h.x, h.y + 1.4, h.z, HC, 0.18, 0.2, 0.5);
-      G.FX.burst(x, y, z, { count: 6, color: HC, intensity: 2.6, speed: [2, 6], life: [0.2, 0.4], size: [0.3, 0.03], dir: { x: (h.x - x) / d, y: 0.2, z: (h.z - z) / d }, cone: 0.3 });
-    }
-    if (near(h.x, h.z) > 0.4) G.Audio.play('drain');
+    for (let i = 0; i + 1 < p.length; i += 2) bloodArc(h, p[i], p[i + 1], i / 2);
+    if (p.length >= 2 && near(h.x, h.z) > 0.3) G.Audio.play('bloodSip', { k: near(h.x, h.z) });
   };
+  function bloodArc(h, x, z, i) {
+    const y = hy(x, z) + 1.1, side = (i % 2 ? 1 : -1) * U.rand(0.8, 2), lift = U.rand(1.8, 3), T = 0.3 + i * 0.035;
+    G.FX.burst(x, y, z, { count: 12, color: HC, intensity: 2.6, speed: [2, 5.5], life: [0.25, 0.5], size: [0.4, 0.03], grav: 10, up: 2.5 });
+    G.FX.burst(x, y, z, { count: 5, color: 0xffd0d4, intensity: 3, speed: [1, 3], life: [0.1, 0.22], size: [0.32, 0.02] });
+    let q = 0, done = false;
+    G.FX.emitter(T + 0.03, (e) => {
+      const k = Math.min(1, e.t / T), to = k * k, hx = h.x, hz = h.z, hyy = h.y + 1.35;
+      const dx = hx - x, dz = hz - z, d = Math.hypot(dx, dz) || 1;
+      const mx = (x + hx) / 2 - (dz / d) * side, mz = (z + hz) / 2 + (dx / d) * side, my = Math.max(y, hyy) + lift;
+      for (; q <= to; q += 0.04) {
+        const a = 1 - q, bx = a * a * x + 2 * a * q * mx + q * q * hx, by = a * a * y + 2 * a * q * my + q * q * hyy, bz = a * a * z + 2 * a * q * mz + q * q * hz;
+        G.FX.trail(bx, by, bz, HC, 0.62, 0.34, 2.3);
+        G.FX.trail(bx, by, bz, 0xffb4bc, 0.24, 0.18, 3);
+        if (Math.random() < 0.25) G.FX.P.emit(bx, by, bz, U.rand(-0.5, 0.5), 0, U.rand(-0.5, 0.5), 0.55, 0.22, 0.03, 2.3, 0.24, 0.3, 1, 0.4, 9);
+      }
+      if (k >= 1 && !done) {
+        done = true;
+        G.FX.burst(hx, hyy, hz, { count: 7, color: 0xff6070, intensity: 2.8, speed: [1.5, 3.5], life: [0.15, 0.3], size: [0.35, 0.03] });
+        if (i === 0) G.FX.ring(hx, h.y + 0.25, hz, 0.3, 1.6, 0.3, HC, 2.6);
+      }
+    });
+  }
 
   // ======================================================================
   // 19. astrologer: calls the constellations down (the archer, the lion, the swan) and the Big Dipper

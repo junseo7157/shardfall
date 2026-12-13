@@ -10,7 +10,8 @@
     flame: 0.12, whirl: 0.2, swing: 0.06, swingHeavy: 0.08, gun: 0.03, turret: 0.08, cannon: 0.1, beamHeal: 0.3, beamHurt: 0.25, cut: 0.05, tick: 0.06, rivet: 0.04, knife: 0.04, bow: 0.05, fireball: 0.05, hawk: 0.3, snap: 0.1,
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
-    paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5, starStreak: 0.05, starGather: 0.3 };
+    paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5, starStreak: 0.05, starGather: 0.3,
+    bloodMoon: 0.5, moonBeat: 0.3, bloodSip: 0.2, moonSet: 0.5 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -265,6 +266,31 @@
     blood(t) { noise(t, 0.003, 0.18, 0.15, 'lowpass', 1200, 300, 1.2); tone('sine', 180, 70, t, 0.003, 0.16, 0.12); },
     drain(t) { noise(t, 0.05, 0.35, 0.1, 'bandpass', 3000, 500, 2); tone('sawtooth', 900, 220, t, 0.04, 0.3, 0.03, sfxBus, { f: 1400 }); },
     pulse(t) { tone('sine', 85, 40, t, 0.004, 0.25, 0.4); tone('sine', 80, 38, t + 0.2, 0.004, 0.25, 0.3); noise(t, 0.003, 0.2, 0.1, 'lowpass', 500, 120); },
+    // the blood moon rising: a deep toll with a bell over it, a dark chord (A minor and its sixth)
+    // swelling under it, and wind
+    bloodMoon(t) {
+      tone('sine', 49, 45, t, 0.01, 2.4, 0.34);
+      [79, 86, 91].forEach((m, i) => tone('sine', mtof(m) * (1 + i * 0.002), mtof(m), t, 0.004, 2 - i * 0.45, 0.034 - i * 0.008));
+      [45, 52, 57, 60, 65].forEach((m, i) => tone('sawtooth', mtof(m), mtof(m) * 0.997, t + 0.1 + i * 0.05, 0.7, 1.5, 0.026, sfxBus, { f: 820 }));
+      noise(t, 0.5, 1.3, 0.07, 'bandpass', 180, 1500, 0.9);
+    },
+    // its heartbeat, every draw (k: how near)
+    moonBeat(t, o) {
+      const k = o.k || 1;
+      tone('sine', 64, 36, t, 0.004, 0.17, 0.36 * k); tone('triangle', 118, 62, t, 0.003, 0.11, 0.09 * k); noise(t, 0.002, 0.08, 0.08 * k, 'lowpass', 320, 90);
+      tone('sine', 58, 34, t + 0.16, 0.004, 0.22, 0.27 * k); tone('triangle', 106, 58, t + 0.16, 0.003, 0.13, 0.07 * k); noise(t + 0.16, 0.002, 0.09, 0.06 * k, 'lowpass', 280, 80);
+    },
+    // the blood it draws rushing over
+    bloodSip(t, o) {
+      const k = o.k || 1;
+      noise(t, 0.05, 0.28, 0.07 * k, 'bandpass', 1700, 420, 2.2);
+      tone('sine', 300, 140, t + 0.05, 0.02, 0.24, 0.05 * k);
+    },
+    // and setting: the chord sinks away
+    moonSet(t) {
+      [65, 60, 57, 52, 45].forEach((m, i) => tone('sawtooth', mtof(m), mtof(m - 7), t + i * 0.05, 0.1, 1.1, 0.022, sfxBus, { f: 700 }));
+      noise(t, 0.08, 0.9, 0.05, 'bandpass', 1400, 220, 0.9);
+    },
     // ---- the astrologer's constellations ----
     // the next one rising: a soft fifth (its pitch says which); the archer's string and the star it
     // looses; star shards pinging home; the lion's spring and its roar under a starry chord; the swan's

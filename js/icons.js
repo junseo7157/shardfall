@@ -1,7 +1,8 @@
 // ============================================================
 // SHARDFALL - icons: stained-glass style SVG icon set (32x32 grid)
 // part roles: a = main glass, b = pale glass, k = lead fill, w = light glint,
-//             l = lead line, G = leaded line in main glass, g = leaded line in pale glass
+//             l = lead line, G = leaded line in main glass, g = leaded line in pale glass,
+//             R = blood glass (always red: the blood moon is red in a gold slot too)
 // colours come from CSS variables --ia / --ib / --ik so one icon works on every rarity
 // ============================================================
 (() => {
@@ -141,6 +142,12 @@
     bloodlance: [['G', 'M3.5 28.5 19 13'], ['a', 'M29.5 2.5 27 13.5l-3.2-1.6-2.6 3.6-4.7-4.7 3.6-2.6L18.5 5z'], ['b', 'M8 20.5c-1.2 1.8-2 3-2 4a2 2 0 0 0 4 0c0-1-.8-2.2-2-4z'], ['w', 'M27 5.5 24.2 10.6l.7 1.3z']],
     pact: [['a', 'M16 3.5c5 7.5 9 11.5 9 16.5a9 9 0 0 1-18 0c0-5 4-9 9-16.5z'], ['l', 'M8.5 25 23 10.5'], ['b', 'M22 8l3.5-3.5 2 2L24 10z'], ['w', 'M11.2 18.5c0-2.4 1-4.4 2.4-6.2-.3 2.4-.2 4.4.5 6.2z']],
     hemorrhage: [['a', 'M16 6c2.5 4 6.5 6.5 6.5 11a6.5 6.5 0 0 1-13 0c0-4.5 4-7 6.5-11z'], ['b', C(5, 12, 2) + C(27, 12, 2) + C(7, 24.5, 1.7) + C(25, 24.5, 1.7) + C(16, 2.5, 1.5)], ['l', 'M3 29.5h26'], ['w', 'M13 17c0-1.8.7-3.2 1.7-4.4-.2 1.7-.1 3.1.4 4.4z']],
+    // the blood mage's 혈월 (its ultimate): a crescent of blood glass, blood running off it and a drop
+    // falling (2026-12-13, "궁극기 아이콘을 좀 더 어울리게": in the gold ultimate slot the round moon read
+    // as an amber biscuit with dots)
+    bloodcrescent: [['R', 'M10.3 20.5c.5 2.2.7 3.6.5 5.1a1.75 1.75 0 1 0 3.4.2c-.3-1.6-.1-3 .4-5z'], ['R', 'M18.6 21.6c.4 1.5.5 2.6.3 3.6a1.45 1.45 0 1 0 2.8.1c-.2-1.1 0-2.2.4-3.7z'],
+      ['R', 'M18.47 3.31A10 10 0 1 1 6.67 16.59A9 9 0 0 0 18.47 3.31z'], ['w', 'M21.6 9.2c1.7 1.6 2.6 3.7 2.7 6-.9-2-2.1-3.6-3.6-4.9z'],
+      ['R', 'M16 26.4c-1 1.4-1.6 2.3-1.6 3.1a1.6 1.6 0 0 0 3.2 0c0-.8-.6-1.7-1.6-3.1z']],
     bloodmoon: [['a', C(16, 13, 10)], ['b', 'M9 20c1 3.5 1 6-.5 7.5a1.6 1.6 0 1 0 3 0c-1-1.5-1-3.5-.5-6zM20 22.5c.8 2.5.8 4.5-.3 5.8a1.4 1.4 0 1 0 2.6 0c-.8-1.2-.8-2.9-.4-4.8z'], ['k', C(12, 10, 1.8) + C(19.5, 15, 1.3) + C(18, 8.5, 1)], ['w', 'M9 9.5c1-2.5 3-4.2 5.4-4.9-1.8 1.3-3.1 2.9-3.9 4.9z']],
     // the astrologer: a four-pointed sparkle, a star set over the ground, a spiral nebula, a constellation
     sparkle: [['a', 'M16 2 18.8 13.2 30 16 18.8 18.8 16 30 13.2 18.8 2 16 13.2 13.2z'], ['b', 'M25.5 2.5l.9 3.1 3.1.9-3.1.9-.9 3.1-.9-3.1-3.1-.9 3.1-.9z'], ['w', 'M16 6.5 17 13.5l-2 .3z']],
@@ -214,6 +221,7 @@
       case 'k': return `<path d="${d}"${t} fill="var(--ik)"/>`;
       case 'w': return `<path d="${d}"${t} fill="#fff" fill-opacity=".55"/>`;
       case 'l': return `<path d="${d}"${t} fill="none" stroke="var(--ik)" stroke-width="2.1" ${lj}/>`;
+      case 'R': return `<path d="${d}"${t} fill="#d42b41" stroke="var(--ik)" stroke-width="${SW}" ${lj}/>`;
       default: {
         const c = role === 'G' ? 'var(--ia)' : 'var(--ib)';
         return `<path d="${d}"${t} fill="none" stroke="var(--ik)" stroke-width="5.2" ${lj}/><path d="${d}"${t} fill="none" stroke="${c}" stroke-width="2.4" ${lj}/>`;
