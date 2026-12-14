@@ -423,7 +423,7 @@
       // a character may answer the hit itself (the blademaster's parry), or lose something to it
       if (G.Classes.onTaken(this, amount, sx, sz)) return true;
       const s = this.stats;
-      let dmg = amount * (30 / (30 + s.armor)) * G.Game.diffDamage() * G.Classes.takenMult(this, sx, sz, amount);
+      let dmg = amount * (30 / (30 + s.armor)) * G.Game.diffDamage() * G.Classes.takenMult(this, sx, sz, amount) * (this === G.Player && G.Admin ? G.Admin.foeDmg() : 1);
       // '결의': the lower the health, the harder to hurt
       if (s.resolve > 0 && this.hp < s.maxHp * 0.5) dmg *= Math.max(0.3, 1 - s.resolve);
       dmg = G.Classes.absorb(this, dmg);

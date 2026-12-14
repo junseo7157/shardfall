@@ -296,7 +296,7 @@
       // on a puppeteer's strings (classes4.js): held, thrown or dancing, and where it is drawn then
       this.pp = null; this.ppDraw = false; this.ppX = 0; this.ppY = 0; this.ppZ = 0; this.ppDanceUntil = 0; this.ppSettle = -1;
       this.mass = T.mass * (this.elite ? 2 : 1);
-      this.alive = true; this.spawnT = o.instant ? 0.15 : 0.75; this.spawnMax = 0.75;
+      this.alive = true; this.spawnT = o.instant ? 0.15 : 0.75; this.spawnMax = 0.75; this.admDummy = false;
       this.vx = 0; this.vz = 0; this.kvx = 0; this.kvz = 0;
       const th = G.Heroes.nearest(x, z);
       this.facing = th ? Math.atan2(th.z - z, th.x - x) : 0;
@@ -882,7 +882,9 @@
     ffT -= dt;
     if (ffT <= 0) { const hs = G.Heroes.alive(); if (hs.length) { ffT = 0.2; ffBuild(hs); } }
     E.rebuildGrid();
-    for (let i = 0; i < E.list.length; i++) { const e = E.list[i]; if (e.alive) updateEnemy(e, dt, t); }
+    // (the admin's bench: everything held still, or just its training dummies)
+    const held = !!(G.Admin && G.Admin.freeze());
+    for (let i = 0; i < E.list.length; i++) { const e = E.list[i]; if (e.alive && !(held || e.admDummy)) updateEnemy(e, dt, t); }
     separate();
     let j = 0;
     for (let i = 0; i < E.list.length; i++) { const e = E.list[i]; if (e.alive) E.list[j++] = e; else pool.push(e); }

@@ -9,7 +9,7 @@
 <!-- (asked for as print-only so it can't hold up the first paint; the page turns it on, and the text
      takes the fonts on when they arrive) -->
 <link id="font-css" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=79348e64">
+<link rel="stylesheet" href="css/style.css?v=f4904ad9">
 <script type="importmap">
 {
   "imports": {
@@ -354,27 +354,16 @@
     <div class="panel adm">
       <div class="panel-head"><h2>관리자</h2><span id="adm-state" class="muted small"></span></div>
       <div class="adm-cols">
-        <div>
-          <div id="adm-toggles"></div>
-          <div class="set-row"><span class="set-l">공격력</span><div id="adm-dmg" class="seg adm-seg"></div></div>
-          <div class="set-row"><span class="set-l">게임 속도</span><div id="adm-speed" class="seg adm-seg"></div></div>
-          <div class="set-row"><span class="set-l">스테이지</span>
-            <div class="adm-line"><input id="adm-stage" type="number" min="1" max="60" step="1"><button type="button" class="btn small" id="adm-stage-go">이동</button>
-              <span id="adm-boss" class="adm-line"><button type="button" class="btn small ghost" data-w="5">보스 1</button><button type="button" class="btn small ghost" data-w="10">보스 2</button><button type="button" class="btn small ghost" data-w="15">보스 3</button></span></div>
-          </div>
-          <div class="set-row adm-foe-row"><span class="set-l">적 소환</span>
-            <div class="adm-line"><select id="adm-foe"></select>
-              <div id="adm-foe-n" class="seg adm-seg"><button type="button" class="seg-b" data-v="1">1</button><button type="button" class="seg-b" data-v="5">5</button><button type="button" class="seg-b" data-v="20">20</button></div>
-              <label class="adm-chk"><input type="checkbox" id="adm-foe-elite">엘리트</label><button type="button" class="btn small" id="adm-foe-go">소환</button></div>
-          </div>
-          <div id="adm-acts" class="adm-acts"></div>
-        </div>
+        <div id="adm-body"></div>
         <div class="adm-deck">
-          <div class="adm-deck-head"><span class="set-l">카드 넣기<small>누를 때마다 한 단계</small></span><input id="adm-card-q" type="text" maxlength="12" placeholder="이름 찾기" autocomplete="off" spellcheck="false"></div>
-          <div id="adm-cards" class="adm-cards"></div>
+          <section class="adm-sec"><h3>카드</h3>
+            <div class="adm-deck-head"><span class="set-l">누를 때마다 한 단계</span><input id="adm-card-q" type="text" maxlength="12" placeholder="이름 찾기" autocomplete="off" spellcheck="false"></div>
+            <div id="adm-deck-acts" class="adm-acts three"><button type="button" class="btn small" data-a="ownMax">전용 카드 최대</button><button type="button" class="btn small" data-a="allMax">모든 카드 최대</button><button type="button" class="btn small ghost" data-a="cards0">카드 비우기</button></div>
+            <div id="adm-cards" class="adm-cards"></div>
+          </section>
         </div>
       </div>
-      <p class="muted small adm-foot">혼자 하기에서만 씁니다. 하나라도 쓴 판은 기록하지 않고, 그 판의 영혼 파편도 받지 않습니다.</p>
+      <p class="muted small adm-foot">혼자 하기에서만 씁니다. 하나라도 쓴 판은 기록하지 않고, 그 판의 영혼 파편도 받지 않습니다. 싸우는 중에 <kbd>F3</kbd> 커서 자리로 이동, <kbd>F4</kbd> 적 모두 처치.</p>
       <button class="btn ghost" id="btn-admin-back">돌아가기</button>
     </div>
   </div>
@@ -433,12 +422,12 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '74';
+const BUILD = DEV ? String(Date.now()) : '75';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"9dc90877","render":"ff9280d1","world":"a93b905a","fx":"e9f95304","audio":"90dae2c7","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"da49664c","classes":"b43bba96","classes2":"d1706956","classes3":"7153e501","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"528077cb","bosses":"801ba3a0","pickups":"2085a81a","net":"358feca4","ai":"e13b70e0","ui":"2a52c15d","touch":"d3606631","admin":"ed7d2ea2","game":"bef89b5c"};
+const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"9dc90877","render":"ff9280d1","world":"a93b905a","fx":"e9f95304","audio":"90dae2c7","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"a5dacc5c","classes":"b43bba96","classes2":"d1706956","classes3":"7153e501","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"44250e1d","bosses":"801ba3a0","pickups":"2085a81a","net":"358feca4","ai":"e13b70e0","ui":"2a52c15d","touch":"d3606631","admin":"59760a24","game":"6f9ca991"};
 const files = ['core', 'cloud', 'account', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'admin', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each

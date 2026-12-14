@@ -744,7 +744,7 @@
       director(dt);
       G.Heroes.update(dt, t);
       G.Enemies.update(dt, t);
-      G.Bosses.update(dt * G.Classes.bossK()); // a time stop slows the boss to a crawl
+      G.Bosses.update(dt * G.Classes.bossK() * (G.Admin && G.Admin.freeze() ? 0 : 1)); // a time stop slows the boss to a crawl
       G.Proj.update(dt);
       G.Pickups.update(dt);
       Gm.comboT -= dt;
