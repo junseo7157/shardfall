@@ -1264,7 +1264,7 @@
 
   // ---------- 10. gunslinger: six shots, then reload ----------
   def({
-    id: 'gunslinger', tier: 2, name: '총잡이', role: '여섯 발로 승부하는 무법자', emblem: 'gun', css: '#e8c07a', energy: 0xffc46a, ultDur: 1.6, orb: false, ammo: 6,
+    id: 'gunslinger', tier: 2, name: '총잡이', role: '여섯 발로 승부하는 무법자', emblem: 'gun', css: '#e8c07a', energy: 0xffc46a, ultDur: 1.75, orb: false, ammo: 6,
     trait: { name: '마지막 한 발', desc: '탄창의 마지막 한 발은 피해 2배에 반드시 치명타이고, 적 하나를 더 꿰뚫습니다. 재장전이 끝나면 1.5초 동안 이동 속도 +20%.' },
     basic: { name: '리볼버', icon: 'gun', desc: '여섯 발을 다 쏘면 재장전(약 1.1초). 남은 탄은 저절로 채워지지 않음', spread: 0.05, sfx: 'gun' },
     stats(s) { s.maxHp = 100; s.speed *= 1.05; s.dmg = 25; s.fireRate = 4.9; s.projSpeed = 64; s.projLife = 0.5; s.projSize = 0.8; s.crit += 0.08; },
@@ -1305,7 +1305,7 @@
           stun(first, 1.5);
         } },
     ],
-    ult: { name: '동전 도탄', icon: 'coin', desc: '금화 여섯 닢을 공중에 튕겨 올린 뒤 하나씩 쏘아 맞힘: 동전에 맞은 총알이 적에게 튕겨 나가고, 적과 적 사이를 세 번 더 튕겨 다님. 모든 탄이 반드시 치명타이고 튕길수록 30%씩 강해짐' },
+    ult: { name: '황혼의 결투', icon: 'coin', desc: '금화를 튕겨 올리는 동안 앞쪽 18m 안의 적에게 조준점을 최대 12개 겁니다(강한 적부터, 한 적에 4개, 보스는 3개까지). 금화가 땅에 닿는 순간 조준한 수만큼 몰아 쏘며 모두 반드시 치명타. 쓰러뜨린 탄은 가까운 적에게 튕기고, 마지막 한 발은 피해 2배로 일직선을 꿰뚫음. 쏘고 나면 탄창이 가득 참' },
     canFire: (h) => !(h.reloadT > 0),
     // ('마지막 두 발': the round before the last is a big one too; '폭발 탄두': the last one bursts)
     onShot(h) {
@@ -1343,30 +1343,39 @@
       if (reloading) { if (!(h.reloadT > 0)) h.reloadT = reloadTime(h); }
       else h.reloadT = 0;
     },
+    // 황혼의 결투: the marks are chosen once, at the start, and every machine is told whom (gsDuel);
+    // the shots land here as the coin hits the ground
     ultStart(h) {
-      const a0 = R2(Math.atan2(h.aimZ - h.z, h.aimX - h.x)), x0 = R1(h.x), z0 = R1(h.z);
-      G.Net.vis('ultFx', 'gunslinger', x0, z0, h.key);
-      G.Net.vis('gsCoins', x0, z0, a0, h.key);
-      const s = h.stats, shots = new Map();
-      for (let i = 0; i < 6; i++) {
-        G.Enemies.later(COIN_T0 + i * COIN_STEP, () => {
+      const a0 = Math.atan2(h.aimZ - h.z, h.aimX - h.x), x0 = h.x, z0 = h.z, s = h.stats;
+      const list = duelMarks(h, a0), refs = [];
+      for (const t of list) refs.push(t.isBoss ? 1 : 0, t.isBoss ? Math.max(0, G.Bosses.targets.indexOf(t)) : t.id);
+      G.Net.vis('ultFx', 'gunslinger', R1(x0), R1(z0), h.key);
+      G.Net.vis('gsDuel', R1(x0), R1(z0), R2(a0), h.key, refs);
+      const n = list.length || DU.air, two = cv(h, 'gsLast2');
+      for (let i = 0; i < n; i++) {
+        G.Enemies.later(DU.fire + i * DU.shot, () => {
           if (!h.alive) return;
-          const c = coinAt(x0, z0, a0, i), pts = [R1(h.x), R1(h.z), R1(c[0]), R1(c[1])], hit = new Set();
-          // the coin sends it to whoever has been shot least so far, then on to the nearest fresh one
-          let cur = null, bk = 1e9;
-          C.forEachTarget(c[0], c[1], 18, (t) => {
-            const k = (shots.get(t.boss || t) || 0) * 400 + U.dist2(c[0], c[1], t.x, t.z);
-            if (k < bk) { bk = k; cur = t; }
-          });
-          for (let n = 0; cur && n < 4; n++) {
-            hit.add(cur);
-            if (cur.boss) for (const q of cur.boss.targets) hit.add(q);
-            shots.set(cur.boss || cur, (shots.get(cur.boss || cur) || 0) + 1);
-            pts.push(R1(cur.x), R1(cur.z));
-            C.damage(cur, s.dmg * s.dmgMult * 1.7 * (1 + 0.3 * n), { crit: true, source: 'ult', by: h, kx: cur.x - c[0], kz: cur.z - c[1], knock: 5 });
-            cur = C.nearest(cur.x, cur.z, 9, hit);
+          const last = i === n - 1;
+          // a mark on someone who fell meanwhile goes to whoever is nearest them
+          let t = list[i] || null;
+          if (t && !t.alive) t = t.isBoss ? null : C.nearest(t.x, t.z, DU.ricoR);
+          const ang = t ? Math.atan2(t.z - h.z, t.x - h.x) : airAng(a0, i, n);
+          const dmg = s.dmg * s.dmgMult * DU.k * (last || (two && i === n - 2) ? 2 : 1);
+          const o = { crit: true, source: 'ult', by: h, kx: Math.cos(ang), kz: Math.sin(ang), knock: last ? 9 : 4 };
+          if (t) {
+            const was = t.alive;
+            C.damage(t, dmg, o);
+            // a round that drops its man flies on to the next nearest
+            if (was && !t.alive && !t.isBoss) {
+              const nx = C.nearest(t.x, t.z, DU.ricoR, new Set([t]));
+              if (nx) { C.damage(nx, dmg * DU.rico, Object.assign({}, o, { knock: 3 })); G.Net.vis('gsBounce', R1(t.x), R1(t.z), R1(nx.x), R1(nx.z)); }
+            }
           }
-          G.Net.vis('gsRico', pts);
+          if (!last) return;
+          // the last round goes straight through everything down its line
+          const own = t && (t.boss || t);
+          C.line(h.x, h.z, ang, DU.pierce, DU.pierceW, (e) => { if (e !== t && (e.boss || e) !== own) C.damage(e, dmg, o); });
+          if (t && cv(h, 'gsBoom')) C.explodeAt(t.x, t.z, 3.5, dmg * 0.6, 0xffc46a, 0.1, h);
         });
       }
     },
@@ -1396,20 +1405,54 @@
     },
     look(h) { if (Math.random() < 0.3) G.FX.trail(h.x + U.rand(-0.6, 0.6), h.y + U.rand(0.6, 2), h.z + U.rand(-0.6, 0.6), 0xffc46a, 0.4, 0.4, 2); },
   });
-  // ('빠른 장전' takes 15% off a level)
-  const reloadTime = (h) => U.clamp(1.1 * (5.2 / h.stats.fireRate), 0.45, 1.3) * (1 - 0.15 * cv(h, 'gsReload'));
+  // ('빠른 장전' takes 40% off; since BUILD 76 it is one rare card, from three commons of 15%)
+  const reloadTime = (h) => U.clamp(1.1 * (5.2 / h.stats.fireRate), 0.45, 1.3) * (cv(h, 'gsReload') ? 0.6 : 1);
   // (the big rounds also pierce one more: without cards the gun was the slowest of all to clear a
   // crowd, 27.8 s; piercing three or two made it the fastest with a few cards, 9.8 / 9.9 s)
   const GS_LAST = { dmgK: 2, crit: true, color: 0xffffff, pierce: 1 }, GS_LAST_BOOM = { dmgK: 2, crit: true, color: 0xffe0a0, boom: 3.5, pierce: 1 };
   const GS_BIG2 = { dmgK: 2, crit: true, color: 0xfff0d0, pierce: 1 };
   cards('gunslinger', [
-    UPD('gsReload', '빠른 장전', 'roll', 'common', 3, (l) => `재장전 시간 <b>-${15 * l}%</b>`, addStat('gsReload', 1)),
+    UPD('gsReload', '빠른 장전', 'roll', 'rare', 1, () => '재장전 시간 <b>-40%</b>', addStat('gsReload', 1)),
     UPD('gsLast2', '마지막 두 발', 'gun', 'epic', 1, () => '탄창의 끝에서 두 번째 탄도 <b>마지막 한 발</b>처럼 피해 2배에 반드시 치명타', addStat('gsLast2', 1)),
     UPD('gsBoom', '폭발 탄두', 'burst', 'legendary', 1, () => '마지막 한 발이 맞은 자리에서 <b>폭발</b>: 3.5m 안의 적에게 그 탄 피해의 60%', addStat('gsBoom', 1)),
   ]);
-  // the six coins hang in a fan in front of the gunslinger, where every machine can find them
-  const COIN_T0 = 0.55, COIN_STEP = 0.13;
-  const coinAt = (x, z, a0, i) => { const b = a0 + (i - 2.5) * 0.42, r = 2.2 + (i % 2) * 0.5; return [x + Math.cos(b) * r, z + Math.sin(b) * r]; };
+  // 황혼의 결투 (BUILD 76, from 동전 도탄): the coin goes up, marks snap on one by one, the coin lands and
+  // the gun fans them all. lock0/lockStep: when each mark snaps on (shot order); fire/shot: the coin
+  // lands and the rounds go out; marks: at most, cap: per enemy (a boss counts as one), r/arc: reach
+  // and half the cone toward the aim (anyone within reach if the cone is empty); k: × the gun's damage
+  // per round (always critical), the last ×2 and through everything down a pierce × pierceW line;
+  // rico: a round that kills flies on to the nearest within ricoR for that much; air: rounds fired at
+  // nothing when nobody is there
+  // (k 2.8, a boss 3 marks: at k 4.4 and 4 it scored ST 1251 / AoE 5227 / boss 1383 against the coins'
+  // 581 / 3027 / 508)
+  const DU = { lock0: 0.16, lockStep: 0.055, fire: 1.05, shot: 0.034, marks: 12, cap: 4, capBoss: 3, r: 18, arc: 1.05, k: 2.8, rico: 0.6, ricoR: 8, pierce: 20, pierceW: 1.6, air: 6 };
+  CL.DU = DU;
+  const airAng = (a0, i, n) => a0 + (n > 1 ? (i / (n - 1) - 0.5) * DU.arc * 1.2 : 0);
+  // whom: everyone within reach in front, the strong first (boss, elite), then the nearest the aim;
+  // one mark each round and round until twelve, at most four on one. The rounds then sweep across
+  // from one side to the other, and the strongest takes the last
+  function duelMarks(h, a0) {
+    const units = [], seen = new Set();
+    const take = (cone) => C.forEachTarget(h.x, h.z, DU.r, (t) => {
+      const u = t.boss || t;
+      if (seen.has(u) || (t.spawnT > 0)) return;
+      if (cone && Math.abs(U.angleDiff(a0, Math.atan2(t.z - h.z, t.x - h.x))) > DU.arc) return;
+      seen.add(u); units.push(t);
+    });
+    take(true);
+    if (!units.length) take(false);
+    if (!units.length) return [];
+    const rank = (t) => (t.isBoss ? 3 : t.elite ? 2 : 1);
+    units.sort((a, b) => rank(b) - rank(a) || U.dist2(a.x, a.z, h.aimX, h.aimZ) - U.dist2(b.x, b.z, h.aimX, h.aimZ));
+    const list = [];
+    for (let pass = 0; pass < DU.cap && list.length < DU.marks; pass++) for (const t of units) { if (list.length >= DU.marks) break; if (pass < (t.isBoss ? DU.capBoss : DU.cap)) list.push(t); }
+    const top = units[0], rest = list.slice();
+    rest.splice(rest.lastIndexOf(top), 1);
+    const side = (t) => U.angleDiff(a0, Math.atan2(t.z - h.z, t.x - h.x));
+    rest.sort((a, b) => side(a) - side(b));
+    rest.push(top);
+    return rest;
+  }
   function fanShots(h, x, z, ang, n, cos) {
     const s = h.stats;
     for (let k = 0; k < n; k++) {
@@ -3258,55 +3301,192 @@
     if (near(x, z) > 0.4) G.Audio.play('crit');
   };
 
-  // ---- gunslinger: the coins ----
-  SUM.coins = {
+  // ---- gunslinger: 황혼의 결투 ----
+  // The sun goes low (G.Render.dusk: amber, long shadow, film bars), a gold coin spins up off the thumb,
+  // and red marks snap onto the chosen one by one, a diamond under each for every round it will take.
+  // The coin rings on the ground and the gun fans them all in a sweep: a tracer, a muzzle flash and a
+  // spent case for each, every mark flaring as its rounds land; the last round goes through everything
+  // down its line in a white streak, and the smoke drifts off the barrel.
+  let duelTx = null;
+  function duelMaps() {
+    if (duelTx) return duelTx;
+    const mk = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); draw(x); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+    duelTx = {
+      // the mark: a ring broken at the four quarters, ticks reaching in, a small diamond at the heart
+      ret: mk((x) => {
+        x.translate(128, 128);
+        x.strokeStyle = '#fff'; x.lineCap = 'round';
+        x.lineWidth = 9;
+        for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(0, 0, 92, i * Math.PI / 2 + 0.22, (i + 1) * Math.PI / 2 - 0.22); x.stroke(); }
+        x.lineWidth = 7;
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; x.beginPath(); x.moveTo(Math.cos(a) * 120, Math.sin(a) * 120); x.lineTo(Math.cos(a) * 66, Math.sin(a) * 66); x.stroke(); }
+        x.fillStyle = '#fff';
+        x.beginPath(); x.moveTo(0, -14); x.lineTo(14, 0); x.lineTo(0, 14); x.lineTo(-14, 0); x.closePath(); x.fill();
+      }),
+      // the coin's glint: a soft four-pointed star
+      glint: mk((x) => {
+        const g = x.createRadialGradient(128, 128, 0, 128, 128, 60);
+        g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,230,170,0.6)'); g.addColorStop(1, 'rgba(255,200,100,0)');
+        x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+        x.fillStyle = '#fff';
+        for (const [w, h] of [[118, 5], [5, 118]]) { const l = x.createLinearGradient(128 - w, 128 - h, 128 + w, 128 + h); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(0.5, 'rgba(255,255,255,1)'); l.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = l; x.fillRect(128 - w, 128 - h, w * 2, h * 2); }
+      }),
+    };
+    return duelTx;
+  }
+  const RET_COL = 0xff4a32;
+  SUM.gsDuel = {
     make(s) {
-      const g = (s.mesh = new THREE.Group());
-      const gold = mat('cnGold', () => std(0xffd25a, { metalness: 0.9, roughness: 0.2, emissive: 0x6a4a00 }));
-      s.cs = [];
-      for (let i = 0; i < 6; i++) {
-        const c = addM(g, geo('cnCoin', () => new THREE.CylinderGeometry(0.28, 0.28, 0.05, 14).rotateX(Math.PI / 2)), gold, s.x, 0, s.z, false);
-        const [cx, cz] = coinAt(s.x, s.z, s.a0, i);
-        s.cs.push({ m: c, x: cx, z: cz, gone: false, spin: U.rand(10, 16) });
-      }
+      const g = (s.mesh = new THREE.Group()), M = duelMaps(), pl = geo('duPlane', () => new THREE.PlaneGeometry(1, 1));
       s.y = hy(s.x, s.z);
+      s.k = mine(s.owner) ? 1 : 0.5 * near(s.x, s.z);
+      s.n = s.shots.length || DU.air;
+      s.fired = 0; s.locked = 0; s.landed = false;
+      // the coin: off the thumb, up, and down a step and a half ahead
+      const gold = mat('duGold', () => std(0xffcf55, { metalness: 0.95, roughness: 0.18, emissive: 0x7a5200, flatShading: false }));
+      s.coin = addM(g, geo('duCoin', () => new THREE.CylinderGeometry(0.42, 0.42, 0.07, 28)), gold, s.x, s.y + 1.6, s.z, false);
+      s.c0 = [s.x + Math.cos(s.a0) * 0.5, s.y + 1.7, s.z + Math.sin(s.a0) * 0.5];
+      s.c1 = [s.x + Math.cos(s.a0) * 1.7, s.z + Math.sin(s.a0) * 1.7];
+      s.c1y = hy(s.c1[0], s.c1[1]) + 0.05;
+      s.glintM = ownMat(s, new THREE.MeshBasicMaterial({ map: M.glint, color: U.hdr(0xfff0c8, 2.6), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+      s.glint = new THREE.Mesh(pl, s.glintM);
+      s.glint.renderOrder = 9; s.glint.frustumCulled = false;
+      g.add(s.glint);
+      // one mark per one marked, with a diamond for every round it will take
+      s.rets = new Map();
+      s.shots.forEach((sh, i) => {
+        const key = sh.k + ':' + sh.v;
+        let r = s.rets.get(key);
+        if (!r) {
+          const m = ownMat(s, new THREE.MeshBasicMaterial({ map: M.ret, color: U.hdr(RET_COL, 2.4), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+          const me = new THREE.Mesh(pl, m);
+          me.renderOrder = 10; me.frustumCulled = false; me.visible = false;
+          g.add(me);
+          r = { sh, m, me, idx: [], pips: [], x: s.x + Math.cos(s.a0) * 8, z: s.z + Math.sin(s.a0) * 8, y: s.y + 1.2, out: -1 };
+          s.rets.set(key, r);
+        }
+        const pm = ownMat(s, new THREE.MeshBasicMaterial({ color: U.hdr(0xffc65a, 2.6), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+        const pip = new THREE.Mesh(geo('duPip', () => new THREE.PlaneGeometry(0.15, 0.15).rotateZ(Math.PI / 4)), pm);
+        pip.renderOrder = 11;
+        r.me.add(pip);
+        r.idx.push(i); r.pips.push(pip);
+        sh.r = r;
+      });
+      for (const r of s.rets.values()) r.pips.forEach((p, j) => p.position.set((j - (r.pips.length - 1) / 2) * 0.2, -0.66, 0));
       scene().add(g);
       G.Audio.play('coinFlip');
+      if (s.k > 0.3) G.Audio.play('duelWind');
     },
-    update(s, dt, t) {
-      const k = Math.min(1, s.t / 0.45), u = U.easeOutCubic(k);
-      for (let i = 0; i < 6; i++) {
-        const c = s.cs[i];
-        if (c.gone) continue;
-        const y = s.y + 1.3 + 1.7 * u + Math.sin(k * Math.PI) * 0.8 + (k >= 1 ? Math.sin(t * 6 + i) * 0.08 : 0);
-        c.m.position.set(U.lerp(s.x, c.x, u), y, U.lerp(s.z, c.z, u));
-        c.m.rotation.y += dt * c.spin;
-        if (Math.random() < 0.15) G.FX.trail(c.m.position.x, y, c.m.position.z, 0xffe08a, 0.4, 0.3, 2.6);
-        if (s.t >= COIN_T0 + i * COIN_STEP) {
-          c.gone = true; c.m.visible = false;
-          G.FX.burst(c.x, y, c.z, { count: 12, color: 0xffe08a, intensity: 3, speed: [3, 8], life: [0.1, 0.3], size: [0.35, 0.02] });
-          G.Audio.play('clink');
+    // where a mark's one is now (it keeps the last place it was seen)
+    seek(s, r) {
+      const sh = r.sh, t = sh.k === 1 ? G.Bosses.targets[sh.v] : G.Enemies.byId(sh.v);
+      if (t && t.alive) { r.x = t.x; r.z = t.z; r.y = (t.y != null ? t.y : hy(t.x, t.z)) + (t.h ? t.h * 0.55 : 1.1); }
+    },
+    update(s, dt, tt, o) {
+      const t = s.t, cam = G.Render.camera, end = DU.fire + s.n * DU.shot;
+      if (t < end + 0.35) G.Render.dusk((t < 0.12 ? t / 0.12 : 1) * 0.9 * s.k);
+      // the coin
+      if (!s.landed) {
+        const u = Math.min(1, t / DU.fire), x = U.lerp(s.c0[0], s.c1[0], u), z = U.lerp(s.c0[2], s.c1[1], u);
+        const y = U.lerp(s.c0[1], s.c1y, u) + 5.2 * 4 * u * (1 - u);
+        s.coin.position.set(x, y, z);
+        s.coin.rotation.x += dt * 24; s.coin.rotation.z = 0.3;
+        s.glint.position.set(x, y, z);
+        s.glint.quaternion.copy(cam.quaternion);
+        s.glint.scale.setScalar(0.8 + 2.2 * Math.abs(Math.sin(s.coin.rotation.x)));
+        if (Math.random() < 0.5) G.FX.trail(x, y, z, 0xffd27a, 0.3, 0.35, 2.6);
+        if (u >= 1) {
+          s.landed = true; s.landT = t;
+          s.coin.rotation.set(0, 0, 0); s.coin.position.y = s.c1y + 0.04;
+          G.FX.ring(x, s.c1y + 0.08, z, 0.2, 2.4, 0.35, 0xffd27a, 2.6);
+          G.FX.burst(x, s.c1y + 0.2, z, { count: 18, color: 0xffe08a, intensity: 3, speed: [3, 8], life: [0.15, 0.35], size: [0.3, 0.02] });
+          G.Audio.play('coinLand');
         }
+      } else {
+        // lying there, it catches the light once more and goes
+        const k = t - s.landT;
+        s.glint.position.set(s.coin.position.x, s.coin.position.y + 0.2, s.coin.position.z);
+        s.glint.quaternion.copy(cam.quaternion);
+        s.glint.scale.setScalar(Math.max(0.01, 1.4 * (1 - k / 0.5)));
+        if (k > 0.7) s.coin.visible = false;
+      }
+      // the marks snap on in the order the rounds will go
+      while (s.locked < s.shots.length && t >= DU.lock0 + s.locked * DU.lockStep) {
+        const i = s.locked++, r = s.shots[i].r, j = r.idx.indexOf(i);
+        if (j === 0) { r.at = t; r.me.visible = true; }
+        r.pips[j].material.opacity = 1;
+        if (s.k > 0.3) G.Audio.play('lockOn', { pitch: 1 + i * 0.045 });
+      }
+      for (const r of s.rets.values()) {
+        if (!r.me.visible) continue;
+        this.seek(s, r);
+        const e = Math.min(1, (t - r.at) / 0.14), ue = U.easeOutCubic(e);
+        let sc = U.lerp(3.4, 1, ue) * 1.5, op = e, ang = (1 - ue) * 1.4 + (e >= 1 ? Math.sin(t * 3) * 0.06 : 0);
+        if (r.out >= 0) {
+          const q = Math.min(1, (t - r.out) / 0.28);
+          sc *= 1 + q * 0.9; op = 1 - q;
+          r.m.color.copy(U.hdr(0xffffff, 3.2 * (1 - q) + 0.5));
+          if (q >= 1) { r.me.visible = false; continue; }
+        } else if (e >= 1) sc *= 1 + Math.sin(t * 9 + r.idx[0]) * 0.04;
+        r.me.position.set(r.x, r.y, r.z);
+        r.me.quaternion.copy(cam.quaternion);
+        r.me.rotateZ(ang);
+        r.me.scale.setScalar(sc);
+        r.m.opacity = op;
+      }
+      // the rounds
+      while (s.fired < s.n && t >= DU.fire + s.fired * DU.shot) this.shot(s, s.fired++, o);
+      // smoke off the barrel when it is done
+      if (s.fired >= s.n && t < end + 0.6 && o && Math.random() < 0.25) {
+        const a = s.lastAng || s.a0;
+        G.FX.smoke(o.x + Math.cos(a) * 0.9, hy(o.x, o.z) + 1.4, o.z + Math.sin(a) * 0.9, 1, 0x8a7c6a, 0.9, 0.8);
       }
     },
-    end(s) { dropMesh(s); },
+    shot(s, i, o) {
+      const last = i === s.n - 1, sh = s.shots[i], x = o ? o.x : s.x, z = o ? o.z : s.z, gy = hy(x, z) + 1.35;
+      let tx, ty, tz;
+      if (sh) { this.seek(s, sh.r); tx = sh.r.x; ty = sh.r.y; tz = sh.r.z; }
+      else { const a = airAng(s.a0, i, s.n); tx = x + Math.cos(a) * 14; tz = z + Math.sin(a) * 14; ty = hy(tx, tz) + 1.3; }
+      const ang = Math.atan2(tz - z, tx - x), cx = Math.cos(ang), cz = Math.sin(ang), mx = x + cx * 0.8, mz = z + cz * 0.8;
+      s.lastAng = ang;
+      G.FX.lightning(mx, gy, mz, tx, ty, tz, 0xfff4dc, last ? 0.4 : 0.24, last ? 0.24 : 0.17, 0);
+      G.FX.lightning(mx, gy, mz, tx, ty, tz, 0xffa83a, last ? 1 : 0.6, 0.12, 0);
+      G.FX.burst(mx, gy, mz, { count: last ? 22 : 9, color: 0xffd27a, intensity: 3, speed: [5, 13], life: [0.05, 0.13], size: [0.42, 0.02], dir: { x: cx, y: 0, z: cz }, cone: 0.45 });
+      G.FX.burst(tx, ty, tz, { count: last ? 26 : 12, color: 0xfff0d0, intensity: 3.2, speed: [3, 10], life: [0.1, 0.3], size: [0.4, 0.02] });
+      // a spent case off to the side
+      const sd = (i % 2 ? 1 : -1) * U.rand(1.5, 3);
+      G.FX.P.emit(x - cz * 0.3, gy, z + cx * 0.3, -cz * sd, U.rand(3, 5), cx * sd, 0.75, 0.13, 0.11, 1, 0.78, 0.32, 1, 0.4, 16);
+      G.Render.flash(mx, gy, mz, 0xffb860, last ? 60 : 14, last ? 0.18 : 0.06, 9);
+      G.Audio.play('duelShot', { pitch: 1 + (i % 4) * 0.03 });
+      if (s.k >= 1) G.Render.shake(last ? 0.5 : 0.12);
+      if (sh && sh.r.idx[sh.r.idx.length - 1] === i) sh.r.out = s.t;
+      if (!last) return;
+      // the last one: a white streak down the whole line it goes through
+      G.FX.beam(mx, gy - 0.1, mz, ang, DU.pierce, 0.7, 0xffffff, 0.3);
+      G.FX.beam(mx, gy - 0.15, mz, ang, DU.pierce, 2.2, 0xffb04a, 0.42);
+      G.FX.ring(x, hy(x, z) + 0.3, z, 0.6, 5, 0.4, 0xffc46a, 2.6);
+      G.FX.smoke(mx, gy, mz, 8, 0x8a7a66, 1.5, 1.6);
+      G.Render.screenFlash(0.22 * s.k);
+      G.Audio.play('bigShot');
+      if (s.k >= 1) G.Game.hitstop(0.07);
+    },
+    end(s) { dropAll(s); },
   };
-  V.gsCoins = (x, z, a0, key) => { CL.addSummon('coins', { id: 'coins-' + key, owner: String(key), x: +x || 0, z: +z || 0, a0: +a0 || 0, dur: COIN_T0 + 6 * COIN_STEP + 0.3 }); };
-  V.gsRico = (pts) => {
-    if (!Array.isArray(pts) || pts.length < 4) return;
-    const p = pts.slice(0, 16).map((v) => +v || 0), gy = hy(p[0], p[1]), cy = hy(p[2], p[3]) + 3;
-    G.FX.lightning(p[0], gy + 1.35, p[1], p[2], cy, p[3], 0xfff0c0, 0.1, 0.22, 0);
-    G.Audio.play('gun');
-    let px = p[2], py = cy, pz = p[3];
-    for (let i = 4; i + 1 < p.length; i += 2) {
-      const x0 = px, y0 = py, z0 = pz, x = p[i], z = p[i + 1], y = hy(x, z) + 1.2, n = (i - 4) / 2;
-      later(n * 0.05, () => {
-        G.FX.lightning(x0, y0, z0, x, y, z, n ? 0xffd27a : 0xffffff, 0.12, 0.25, 0);
-        G.FX.burst(x, y, z, { count: 10 + n * 3, color: 0xffe0a0, intensity: 3, speed: [3, 9], life: [0.1, 0.25], size: [0.4, 0.02] });
-        if (near(x, z) > 0.3) G.Audio.play('ricochet');
-      });
-      px = x; py = y; pz = z;
-    }
+  V.gsDuel = (x, z, a0, key, refs) => {
+    const shots = [];
+    if (Array.isArray(refs)) for (let i = 0; i + 1 < refs.length && shots.length < DU.marks; i += 2) shots.push({ k: refs[i] === 1 ? 1 : 0, v: +refs[i + 1] || 0 });
+    const n = shots.length || DU.air;
+    CL.addSummon('gsDuel', { id: 'duel-' + key, owner: String(key), x: +x || 0, z: +z || 0, a0: +a0 || 0, shots, dur: DU.fire + n * DU.shot + 0.9 });
+    // the gun is full again once it is done (on the machine that plays this gunslinger)
+    const h = ownerOf(key);
+    if (h && h.drive === 'input') later(DU.fire + n * DU.shot, () => { if (h.alive) { h.ammo = 6; h.reloadT = 0; } });
+  };
+  // a round that dropped its man, on to the next
+  V.gsBounce = (x0, z0, x1, z1) => {
+    const y0 = hy(x0, z0) + 1.1, y1 = hy(x1, z1) + 1.1;
+    G.FX.lightning(x0, y0, z0, x1, y1, z1, 0xffd27a, 0.14, 0.22, 0.15);
+    G.FX.burst(x1, y1, z1, { count: 10, color: 0xffe0a0, intensity: 3, speed: [3, 8], life: [0.1, 0.25], size: [0.35, 0.02] });
+    if (near(x1, z1) > 0.3) G.Audio.play('ricochet');
   };
 
   // ---- every ultimate's opening ----

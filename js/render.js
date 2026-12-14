@@ -74,11 +74,11 @@
   const FINAL_SHADER = {
     uniforms: {
       tDiffuse: { value: null }, uHurt: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1 },
-      uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 }, uNight: { value: 0 }, uBlood: { value: 0 }, uInk: { value: 0 },
+      uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 }, uNight: { value: 0 }, uBlood: { value: 0 }, uInk: { value: 0 }, uDusk: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight, uBlood, uInk;
+      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight, uBlood, uInk, uDusk;
       varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
@@ -118,6 +118,18 @@
           float ray = step(0.88, hash(vec2(seg, fr))) * smoothstep(0.24, 0.62, d) * smoothstep(0.45, 0.15, abs(fract((an + 3.1416) * 30.0) - 0.5) * 2.0 - 0.25);
           col = mix(col, vec3(1.0, 0.96, 0.88), ray * uInk * 0.75);
           col *= mix(1.0, 0.55, uInk * smoothstep(0.45, 1.0, d));
+        }
+        // the gunslinger's duel at dusk: a low sun turns the field to amber and long shadow, its glare
+        // burns down from the top of the screen, the corners go dark, and black bars close in like a film
+        if (uDusk > 0.001) {
+          float l4 = dot(col, vec3(0.299, 0.587, 0.114)), lit4 = smoothstep(0.6, 0.98, l4);
+          vec3 dc = mix(col * vec3(1.16, 0.8, 0.5) + vec3(0.04, 0.01, 0.0), vec3(l4 * 1.3, l4 * 0.74, l4 * 0.36), 0.4);
+          col = mix(col, mix(dc, col, lit4 * 0.6), uDusk);
+          col += vec3(1.0, 0.48, 0.14) * uDusk * 0.24 * smoothstep(0.5, 1.0, vUv.y) * (1.0 - smoothstep(0.05, 0.75, abs(c.x)));
+          col *= mix(1.0, 0.45, uDusk * smoothstep(0.4, 0.95, d));
+          float bar = 0.5 - 0.105 * smoothstep(0.0, 1.0, uDusk), ay = abs(c.y);
+          col += vec3(1.0, 0.62, 0.22) * 0.55 * uDusk * (1.0 - smoothstep(0.0, 0.004, abs(ay - bar)));
+          col = mix(col, vec3(0.0), step(bar, ay));
         }
         float vig = smoothstep(0.95, 0.3, d * uVig);
         col *= mix(0.6, 1.0, vig);
@@ -465,6 +477,9 @@
   // the blademaster's held moment, the same way (it comes in at once and lets go fast)
   R.inkWant = 0;
   R.ink = function (k) { R.inkWant = Math.max(R.inkWant, k); };
+  // the gunslinger's dusk and its film bars, the same way
+  R.duskWant = 0;
+  R.dusk = function (k) { R.duskWant = Math.max(R.duskWant, k); };
 
   R.update = function (dt, realDt) {
     for (const f of R.flashes) {
@@ -490,6 +505,9 @@
     const iv = R.post.uInk.value, iw = R.inkWant;
     R.post.uInk.value = iw < 0.002 && iv < 0.004 ? 0 : U.damp(iv, iw, iw > iv ? 22 : 5, realDt);
     R.inkWant = 0;
+    const dv = R.post.uDusk.value, dw = R.duskWant;
+    R.post.uDusk.value = dw < 0.002 && dv < 0.004 ? 0 : U.damp(dv, dw, dw > dv ? 9 : 3.2, realDt);
+    R.duskWant = 0;
     R.post.uTime.value += realDt;
     R.skyUniforms.uTime.value += realDt;
     R.cloudUniforms.uTime.value += realDt;

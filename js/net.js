@@ -14,7 +14,7 @@
   // copy can't read them. sf45: hits are judged along a shot's whole way, and the blood mage's
   // cards and life orbs changed: both sides must play by the same rules. sf46: the blood moon stays
   // where it was called, and says where in its event)
-  const PROTO = 'sf46', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
+  const PROTO = 'sf47', TAU = Math.PI * 2, MAX_PLAYERS = 4, EV_MAX = 44, BYTE_CAP = 3900;
   // The host's event log holds what its presence can carry: the platform's 4 KB presence takes 44. A
   // peer-to-peer link sends each event once whatever the log's length, so there it holds 256 (room
   // for a link that falls a few messages behind to catch up on every one).
@@ -317,7 +317,7 @@
   // ---------------- events (host → clients) ----------------
   const CRIT = new Set(['banner', 'toast', 'bossBar', 'meteor', 'ultStart', 'phoenix', 'heroDie', 'chestOpen', 'warp', 'clearShots', 'bigSlam', 'bossFinal', 'lance', 'nova', 'slam', 'obBreak', 'obGrow',
     'ultFx', 'sumEnd', 'cdReset', 'gdDome', 'enTitan', 'chStop', 'chHaste', 'gsYank', 'zoneFx',
-    'shCrystal', 'gdFort', 'rgEagle', 'rgTalon', 'pyPhoenix', 'clAngel', 'bzWind', 'bzCleave', 'enOrbital', 'asStar', 'gsCoins', 'gsRico',
+    'shCrystal', 'gdFort', 'rgEagle', 'rgTalon', 'pyPhoenix', 'clAngel', 'bzWind', 'bzCleave', 'enOrbital', 'asStar', 'gsDuel',
     'nkGate', 'nkSkel', 'nkMove', 'gvHole', 'drTree', 'bmTriple', 'bmParry', 'bdSym', 'bdBell', 'enMark', 'nkAct',
     // (the class cards: a song change carries '앙코르', the auto-built turrets and second hawks are summons)
     'bdSong', 'enTurret', 'rgHawk',

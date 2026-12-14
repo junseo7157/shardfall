@@ -95,8 +95,8 @@
     assassin: { r: 14, min: 4, ring: 5.5 }, necro: { r: 16, min: 4, ring: 7 }, gravity: { r: 18, min: 5, ring: 9 }, blademaster: { r: 8, min: 2.5, ring: 5.5 },
     alchemist: { r: 14, min: 3, ring: 6 }, astral: { r: 18, min: 5, ring: 5 }, guardian: { r: 10, min: 0, ring: 7.5 },
     // (the berserker's cleave: 8.5 m, 1.75 either side; then the wave of blood, 18 by 4.5. The
-    // gunslinger's coins fly out 1.05 either side and each sends a shot to someone within 18 m)
-    berserker: { dir: true, len: 8.5, arc: 1.4, fan: 1.75, lane: [18, 4.5] }, gunslinger: { dir: true, len: 14, arc: 0.6, fan: 1.05, far: 18 },
+    // gunslinger's duel marks whoever is within 18 m, 1.05 either side of the aim)
+    berserker: { dir: true, len: 8.5, arc: 1.4, fan: 1.75, lane: [18, 4.5] }, gunslinger: { dir: true, len: 18, arc: 1.05, fan: 1.05, far: 18 },
     cleric: { self: 10 }, chrono: { self: 12 }, druid: { self: 9 }, bard: { self: 9 },
     volt: { self: 12 }, bloodmage: { self: 10 }, talisman: { self: 13 }, puppet: { self: 13 },
   };

@@ -11,7 +11,8 @@
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
     paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5, starStreak: 0.05, starGather: 0.3,
-    bloodMoon: 0.5, moonBeat: 0.3, bloodSip: 0.2, moonSet: 0.5, swordHush: 0.5, sheathe: 0.4, swordAir: 0.05 };
+    bloodMoon: 0.5, moonBeat: 0.3, bloodSip: 0.2, moonSet: 0.5, swordHush: 0.5, sheathe: 0.4, swordAir: 0.05,
+    lockOn: 0.03, duelShot: 0.02, coinLand: 0.3, bigShot: 0.3, duelWind: 1 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -312,6 +313,29 @@
       [mtof(96), mtof(103) * 1.004, mtof(108) * 0.997].forEach((f, i) => tone('sine', f, f, t + 0.004, 0.002, 1.1 - i * 0.3, 0.05 - i * 0.012));
       tone('sine', 72, 34, t + 0.01, 0.004, 0.5, 0.4);
       noise(t + 0.015, 0.01, 0.7, 0.16, 'lowpass', 2600, 90, 0.7);
+    },
+    // ---- the gunslinger's duel at dusk ----
+    // a dry wind with a low whistle as the coin goes up; a mark snapping onto someone (it climbs mark by
+    // mark); the coin ringing on the ground; each shot of the fanned volley (a crack and a thump); and
+    // the last one, with its echo coming back off the hills
+    duelWind(t) { noise(t, 0.3, 0.9, 0.08, 'bandpass', 380, 950, 0.8); tone('sine', mtof(76), mtof(74), t + 0.05, 0.25, 0.8, 0.018); },
+    lockOn(t, o) {
+      const p = o.pitch || 1;
+      tone('square', 1800 * p, 1500 * p, t, 0.001, 0.02, 0.035, sfxBus, { f: 4000 });
+      tone('sine', 2600 * p, 2600 * p, t + 0.012, 0.002, 0.09, 0.03);
+    },
+    coinLand(t) { tone('triangle', 2500, 2420, t, 0.001, 0.4, 0.07); tone('sine', 3720, 3680, t, 0.001, 0.6, 0.035); tone('triangle', 2460, 2380, t + 0.11, 0.001, 0.22, 0.04); tone('triangle', 2440, 2400, t + 0.19, 0.001, 0.14, 0.025); },
+    duelShot(t, o) {
+      const p = (o.pitch || 1) * U.rand(0.95, 1.05);
+      noise(t, 0.001, 0.07, 0.32, 'lowpass', 4200 * p, 700, 0.7);
+      tone('square', 190 * p, 55, t, 0.001, 0.09, 0.14, sfxBus, { f: 1400 });
+      noise(t, 0.001, 0.025, 0.14, 'highpass', 6000, 5000);
+    },
+    bigShot(t) {
+      noise(t, 0.001, 0.14, 0.55, 'lowpass', 6500, 450, 0.7);
+      tone('sine', 110, 30, t, 0.002, 0.7, 0.55);
+      tone('square', 240, 60, t, 0.001, 0.15, 0.2, sfxBus, { f: 1600 });
+      [0.2, 0.42, 0.68].forEach((d, i) => noise(t + d, 0.012, 0.4, 0.13 / (i + 1), 'lowpass', 1800 - i * 450, 260, 0.7));
     },
     // ---- the astrologer's constellations ----
     // the next one rising: a soft fifth (its pitch says which); the archer's string and the star it
