@@ -1542,19 +1542,184 @@
       if (h === G.Player) { G.UI.toast('받아넘김: 발도 준비 완료', 'gold', 1.4); G.Render.shake(0.25); G.Game.hitstop(0.06); }
     }
   };
+  // ---- 삼연 일섬: how it looks (every machine; the damage is the host's, in ultStart) ----
+  // 2026-12-14 "검성 궁극기를 좀 더 화려하게" (damage and timing untouched): three blades of light drawn
+  // across the air, a gold afterimage of the blademaster left along each, the world held in ink while
+  // they run (G.Render.ink), a glint swelling where they cross, and when the blade goes home every cut
+  // bursts at once and the colour floods back
+  const BMX = { draw: 0.07, ghosts: 3, ghostLife: 0.42, ink: 0.85, roll: 0.42 };
+  // a blade of light: a long thin lens, pointed at both ends and bowed a little, drawn on from its start
+  // (uHead), a white core in a gold edge (uHot: the burst at the sheath)
+  const SLASH_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const SLASH_FRAG = `uniform vec3 uCore, uEdge; uniform float uHead, uAlpha, uHot; varying vec2 vUv;
+    void main() {
+      if (vUv.x > uHead) discard;
+      float v = abs(vUv.y * 2.0 - 1.0), core = smoothstep(0.6, 0.0, v);
+      float tip = smoothstep(0.1, 0.0, uHead - vUv.x) * (1.0 - step(0.999, uHead));
+      vec3 col = mix(uEdge, uCore, core) * (1.0 + uHot * 1.4 + tip * 2.2);
+      gl_FragColor = vec4(col, smoothstep(1.0, 0.2, v) * uAlpha);
+    }`;
+  const lensGeo = () => geo('bmLens', () => {
+    const N = 40, pos = [], uv = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, hw = 0.5 * Math.pow(Math.sin(Math.PI * u), 0.7), bow = 0.22 * Math.sin(Math.PI * u);
+      pos.push(u, 0, bow - hw, u, 0, bow + hw); uv.push(u, 0, u, 1);
+      if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  });
+  // the glint where the cuts cross: a four-pointed flare (drawn once)
+  let glintTex = null;
+  function glintMap() {
+    if (glintTex) return glintTex;
+    const S = 256, cv2 = document.createElement('canvas');
+    cv2.width = cv2.height = S;
+    const x = cv2.getContext('2d'), m = S / 2;
+    const rg = x.createRadialGradient(m, m, 0, m, m, m);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.08, 'rgba(255,246,220,0.85)'); rg.addColorStop(0.3, 'rgba(255,200,120,0.18)'); rg.addColorStop(1, 'rgba(255,170,80,0)');
+    x.fillStyle = rg; x.fillRect(0, 0, S, S);
+    x.globalCompositeOperation = 'lighter';
+    for (const [w, l, a] of [[5, m, 0], [5, m, Math.PI / 2], [2.5, m * 0.55, Math.PI / 4], [2.5, m * 0.55, -Math.PI / 4]]) {
+      x.save(); x.translate(m, m); x.rotate(a);
+      const lg = x.createLinearGradient(-l, 0, l, 0);
+      lg.addColorStop(0, 'rgba(255,220,160,0)'); lg.addColorStop(0.5, 'rgba(255,255,255,1)'); lg.addColorStop(1, 'rgba(255,220,160,0)');
+      x.fillStyle = lg;
+      x.beginPath(); x.moveTo(-l, 0); x.lineTo(0, -w); x.lineTo(l, 0); x.lineTo(0, w); x.closePath(); x.fill();
+      x.restore();
+    }
+    glintTex = new THREE.CanvasTexture(cv2);
+    glintTex.colorSpace = THREE.SRGBColorSpace;
+    return glintTex;
+  }
+  // a gold afterimage of the blademaster: its own figure, blade and all, leaning into the cut. Lit at
+  // its rims only (a plain glow piled its parts into a blob of light)
+  const GHOST_VERT = `varying vec3 vN, vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+  const GHOST_FRAG = `uniform vec3 uColor; uniform float opacity; varying vec3 vN, vV;
+    void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = (0.12 + 0.88 * pow(f, 2.2)) * opacity; gl_FragColor = vec4(uColor, a); }`;
+  function ghostOf(s, h) {
+    const g = new THREE.Group(), b = h.body.clone(true), m = ownMat(s, new THREE.ShaderMaterial({ uniforms: { uColor: { value: U.hdr(0xffc070, 2.6) }, opacity: { value: 0 } },
+      vertexShader: GHOST_VERT, fragmentShader: GHOST_FRAG, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const lights = [];
+    b.traverse((o) => { if (o.isLight) lights.push(o); else if (o.isMesh) { o.material = m; o.castShadow = false; } });
+    for (const l of lights) l.parent.remove(l);
+    b.visible = true; b.position.set(0, 0, 0); b.rotation.set(0.38, 0, 0); b.scale.set(0.96, 1, 1.3);
+    g.add(b); g.visible = false; g.userData.m = m;
+    return g;
+  }
+  SUM.bmStar = {
+    make(s) {
+      const g = (s.mesh = new THREE.Group()), p = s.p, h = ownerOf(s.owner);
+      s.cx = (p[4] + p[6]) / 2; s.cz = (p[5] + p[7]) / 2; s.gy = hy(s.cx, s.cz);
+      s.cuts = [];
+      for (let i = 0; i < 3; i++) {
+        const ax = p[i * 4], az = p[i * 4 + 1], bx = p[i * 4 + 2], bz = p[i * 4 + 3], a = Math.atan2(bz - az, bx - ax), len = Math.max(0.5, U.dist(ax, az, bx, bz));
+        const big = i === 2, piv = new THREE.Group();
+        piv.position.set(ax, hy(ax, az) + 1.1, az); piv.rotation.y = -a;
+        const mt = ownMat(s, new THREE.ShaderMaterial({ uniforms: { uCore: { value: U.hdr(0xffffff, big ? 3.4 : 2.8) }, uEdge: { value: U.hdr(big ? 0xffd27a : 0xffb060, 2.2) }, uHead: { value: 0 }, uAlpha: { value: 0 }, uHot: { value: 0 } },
+          vertexShader: SLASH_VERT, fragmentShader: SLASH_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+        const me = new THREE.Mesh(lensGeo(), mt);
+        me.rotation.x = (i % 2 ? -1 : 1) * BMX.roll; me.scale.set(len, 1, 0.01); me.renderOrder = 7; me.frustumCulled = false;
+        piv.add(me); g.add(piv);
+        const ghosts = [];
+        if (h && h.body) for (let k = 0; k < BMX.ghosts; k++) {
+          const gh = ghostOf(s, h), u = (k + 0.7) / (BMX.ghosts + 0.4), gx = U.lerp(ax, bx, u), gz = U.lerp(az, bz, u);
+          gh.position.set(gx, hy(gx, gz), gz); face(gh, a);
+          g.add(gh); ghosts.push({ g: gh, at: BM.T0 + i * BM.STEP + (BMX.draw * k) / BMX.ghosts });
+        }
+        s.cuts.push({ ax, az, bx, bz, a, len, big, mt, me, ghosts, at: BM.T0 + i * BM.STEP, drawn: false });
+      }
+      s.glintM = ownMat(s, new THREE.MeshBasicMaterial({ map: glintMap(), color: U.hdr(0xfff0d8, 2.4), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      s.glint = new THREE.Mesh(geo('bmGlint', () => new THREE.PlaneGeometry(1, 1)), s.glintM);
+      s.glint.position.set(s.cx, s.gy + 1.2, s.cz); s.glint.renderOrder = 8; s.glint.frustumCulled = false;
+      g.add(s.glint);
+      scene().add(g);
+      s.k = mine(s.owner) ? 1 : 0.5 * near(s.cx, s.cz);
+      // the draw: the blademaster is gone in a puff of gold
+      const o = h || { x: p[0], z: p[1] }, oy = hy(o.x, o.z);
+      G.FX.burst(o.x, oy + 1, o.z, { count: 22, color: 0xffd8a0, intensity: 3, speed: [3, 9], life: [0.15, 0.35], size: [0.45, 0.02], drag: 4 });
+      G.FX.ring(o.x, oy + 0.2, o.z, 0.3, 2.4, 0.25, 0xffe0b0, 3);
+    },
+    update(s, dt) {
+      const t = s.t, SH = BM.SHEATH, after = t - SH;
+      // the held moment (it lets go at the sheath)
+      if (t < SH) G.Render.ink(BMX.ink * s.k);
+      for (const c of s.cuts) {
+        const ct = t - c.at, u = c.mt.uniforms;
+        if (ct < 0) continue;
+        if (!c.drawn) {
+          c.drawn = true;
+          G.Audio.play('swordAir', { pitch: c.big ? 0.85 : 1 + 0.08 * s.cuts.indexOf(c) });
+          for (let k = 0; k <= 8; k++) { const q = k / 8; G.FX.trail(U.lerp(c.ax, c.bx, q), hy(c.ax, c.az) + 1.1, U.lerp(c.az, c.bz, q), 0xffb060, 0.9, 0.35, 2.4); }
+          later(BMX.draw, () => G.FX.burst(c.bx, hy(c.bx, c.bz) + 1.1, c.bz, { count: 16, color: 0xfff0d0, intensity: 3, speed: [4, 11], life: [0.12, 0.28], size: [0.42, 0.02] }));
+        }
+        u.uHead.value = Math.min(1, ct / BMX.draw);
+        // a broad stroke as it is drawn, then a hairline of light hanging in the air until the sheath
+        const w0 = c.big ? 1.8 : 1.35, w1 = c.big ? 0.34 : 0.26;
+        let w = U.lerp(w0, w1, U.clamp((ct - BMX.draw) / 0.18, 0, 1)), al = 0.95 + 0.05 * Math.sin(t * 60 + c.at * 9);
+        if (after > 0) { w = w1 + (2.6 - w1) * Math.min(1, after / 0.07); al = Math.max(0, 1 - after / 0.34); u.uHot.value = Math.max(0, 1 - after / 0.3); }
+        else u.uHot.value = 0.25 * U.clamp((t - 0.45) / (SH - 0.45), 0, 1);
+        c.me.scale.z = Math.max(0.01, w); u.uAlpha.value = al;
+        for (const gh of c.ghosts) {
+          const gt = t - gh.at;
+          gh.g.visible = gt >= 0 && gt < BMX.ghostLife;
+          if (gh.g.visible) gh.g.userData.m.uniforms.opacity.value = 0.9 * Math.pow(1 - gt / BMX.ghostLife, 1.3);
+        }
+      }
+      // where the three cross: a glint that swells while the moment holds, and goes off at the sheath
+      const cam = G.Render.camera;
+      s.glint.quaternion.copy(cam.quaternion);
+      s.glint.rotateZ(t * 0.8);
+      let gs = 0, ga = 0;
+      if (t >= s.cuts[2].at && after < 0) { const k = (t - s.cuts[2].at) / (SH - s.cuts[2].at); gs = 1.2 + 2.2 * k + 0.25 * Math.sin(t * 40); ga = 0.5 + 0.5 * k; }
+      else if (after >= 0) { gs = 3.4 + 5.5 * Math.min(1, after / 0.1); ga = 0.85 * Math.max(0, 1 - after / 0.22); }
+      s.glint.scale.setScalar(Math.max(0.01, gs)); s.glintM.opacity = ga;
+      // the air stands still: motes hanging where they are until the sheath
+      if (after < 0 && t > 0.1) for (let k = 0; k < 3; k++) {
+        const r = Math.sqrt(Math.random()) * 7, an = Math.random() * TAU, x = s.cx + Math.cos(an) * r, z = s.cz + Math.sin(an) * r;
+        G.FX.P.emit(x, hy(x, z) + U.rand(0.3, 2.6), z, 0, 0, 0, Math.min(0.7, SH - t + 0.02), 0.13, 0.13, 2.4, 2.2, 1.8, 0.8, 0, 0);
+      }
+      if (!s.hush && t >= SH - 0.44) { s.hush = true; G.Audio.play('swordHush'); }
+      if (!s.burst && after >= 0) { s.burst = true; this.burst(s); }
+    },
+    // the blade goes home: every cut bursts along its length, a white wave runs out, gold falls
+    burst(s) {
+      const x = s.cx, z = s.cz, y = s.gy;
+      for (const c of s.cuts) {
+        const px = -Math.sin(c.a), pz = Math.cos(c.a), cy = hy(c.ax, c.az) + 1.1;
+        for (let k = 0; k <= 7; k++) {
+          const q = k / 7, bx = U.lerp(c.ax, c.bx, q), bz = U.lerp(c.az, c.bz, q);
+          for (const sd of [1, -1]) G.FX.burst(bx, cy, bz, { count: 4, color: k % 2 ? 0xfff0d0 : 0xffc070, intensity: 3.2, speed: [6, 14], life: [0.18, 0.4], size: [0.42, 0.02], dir: { x: px * sd, y: 0.25, z: pz * sd }, cone: 0.35, drag: 3 });
+        }
+      }
+      for (let k = 0; k < 46; k++) {
+        const r = Math.sqrt(Math.random()) * 5.5, an = Math.random() * TAU;
+        G.FX.P.emit(x + Math.cos(an) * r, y + U.rand(1.2, 3.4), z + Math.sin(an) * r, U.rand(-0.6, 0.6), U.rand(0.2, 1), U.rand(-0.6, 0.6), U.rand(1.1, 1.9), 0.26, 0.04, 3, 2.2, 1, 0.95, 1.6, 1.3);
+      }
+      G.FX.ring(x, y + 0.3, z, 0.5, 8.5, 0.45, 0xffffff, 3);
+      later(0.07, () => G.FX.ring(x, y + 0.2, z, 0.4, 5.8, 0.4, 0xffc070, 3));
+      // a streak of light across the screen through the crossing
+      const cam = G.Render.camera, rx = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), ra = Math.atan2(rx.z, rx.x), L = 30;
+      G.FX.beam(x - Math.cos(ra) * L / 2, y + 1.3, z - Math.sin(ra) * L / 2, ra, L, 0.1, 0xffffff, 0.26);
+      G.FX.beam(x - Math.cos(ra) * L * 0.35, y + 1.3, z - Math.sin(ra) * L * 0.35, ra, L * 0.7, 0.7, 0xffc070, 0.16);
+      G.Render.screenFlash(0.2 * s.k);
+    },
+    end(s) { dropAll(s); },
+  };
   V.bmTriple = (pts, key) => {
     if (!Array.isArray(pts) || pts.length < 12) return;
     const p = pts.slice(0, 12).map((v) => +v || 0), h = ownerOf(key);
     if (h) h.hideT = BM.T0 + 3 * BM.STEP + 0.05;
     G.Audio.play('iai');
+    if (h) CL.addSummon('bmStar', { owner: String(key), p, x: p[0], z: p[1], dur: BM.SHEATH + 0.6 });
     for (let i = 0; i < 3; i++) {
       later(BM.T0 + i * BM.STEP, () => {
-        const ax = p[i * 4], az = p[i * 4 + 1], bx = p[i * 4 + 2], bz = p[i * 4 + 3], a = Math.atan2(bz - az, bx - ax), len = Math.max(0.5, U.dist(ax, az, bx, bz)), y = hy(ax, az) + 1.1;
+        const ax = p[i * 4], az = p[i * 4 + 1], bx = p[i * 4 + 2], bz = p[i * 4 + 3], a = Math.atan2(bz - az, bx - ax), y = hy(ax, az) + 1.1;
         // the flicker round the rim from the last cut's end to this one's start
         if (i > 0) for (let k = 0; k < 5; k++) { const q = k / 5; G.FX.trail(U.lerp(p[i * 4 - 2], ax, q), y, U.lerp(p[i * 4 - 1], az, q), 0xffe0b0, 0.5, 0.2, 1.6); }
-        G.FX.beam(ax, y, az, a, len, i === 2 ? 1.1 : 0.75, i === 2 ? 0xffffff : 0xffd8a0, BM.SHEATH - BM.T0 - i * BM.STEP + 0.1);
-        for (let k = 0; k < 8; k++) { const q = k / 8; G.FX.trail(U.lerp(ax, bx, q), y, U.lerp(az, bz, q), 0xffb060, 0.9, 0.35, 2.4); }
-        G.FX.burst(bx, y, bz, { count: 14, color: 0xfff0d0, intensity: 3, speed: [4, 10], life: [0.12, 0.25], size: [0.4, 0.02] });
         G.Audio.play('unsheathe');
         // its own player's copy is carried along the cuts
         if (h && h.drive === 'input' && h.alive) { h.x = bx; h.z = bz; h.vx = h.vz = 0; h.facing = a; }
@@ -1566,25 +1731,31 @@
       if (h && h.drive === 'input' && h.alive) { h.x = x; h.z = z; h.vx = h.vz = 0; }
       for (let k = 0; k < 6; k++) { const f = k / 6; G.FX.trail(U.lerp(p[10], x, f), y + 1.1, U.lerp(p[11], z, f), 0xffe0b0, 0.5, 0.2, 1.6); }
       G.FX.ring(x, y + 0.4, z, 0.3, 3, 0.3, 0xffe0b0, 3);
-      G.Render.flash(x, y + 1.5, z, 0xffffff, 100, 0.3, 18);
-      G.Audio.play('clink'); G.Audio.play('iai');
-      if (mine(key)) { G.Render.shake(0.45); G.Game.hitstop(0.08); }
+      G.Render.flash(x, y + 1.5, z, 0xffffff, 160, 0.4, 22);
+      G.Audio.play('sheathe');
+      if (mine(key)) { G.Render.shake(0.55); G.Game.hitstop(0.09); }
     });
   };
+  // each enemy the cuts caught, cut open as the blade goes home
   V.bmSever = (x, z) => {
     const y = hy(x, z) + 1.2;
-    G.FX.burst(x, y, z, { count: 14, color: 0xffffff, intensity: 3, speed: [4, 9], life: [0.12, 0.28], size: [0.45, 0.02] });
-    G.FX.beam(x - 1.2, y, z - 1.2, Math.PI / 4, 2.4, 0.3, 0xffe0b0, 0.25);
+    G.FX.burst(x, y, z, { count: 16, color: 0xffffff, intensity: 3.2, speed: [4, 10], life: [0.12, 0.3], size: [0.45, 0.02] });
+    G.FX.beam(x - 1.3, y, z - 1.3, Math.PI / 4, 2.6, 0.32, 0xffe0b0, 0.28);
+    G.FX.ring(x, y - 1, z, 0.2, 1.5, 0.28, 0xffd890, 2.6);
   };
-  // the finishing blow at the crossing: a big white X cut through one enemy
+  // the finishing blow at the crossing: a big white X cut through one enemy, and a column of light
   V.bmFinal = (x, z) => {
-    const y = hy(x, z) + 1.2, L = 4.2;
-    for (const a of [Math.PI / 4, -Math.PI / 4]) G.FX.beam(x - Math.cos(a) * L / 2, y, z - Math.sin(a) * L / 2, a, L, 0.9, 0xffffff, 0.35);
-    G.FX.burst(x, y, z, { count: 36, color: 0xfff0d0, intensity: 3.2, speed: [6, 14], life: [0.2, 0.45], size: [0.55, 0.03] });
-    G.FX.ring(x, y - 0.9, z, 0.3, 3.2, 0.35, 0xffe0b0, 3);
-    G.Render.flash(x, y + 0.5, z, 0xffffff, 140, 0.35, 22);
+    const y = hy(x, z) + 1.2, L = 5;
+    for (const a of [Math.PI / 4, -Math.PI / 4]) {
+      G.FX.beam(x - Math.cos(a) * L / 2, y, z - Math.sin(a) * L / 2, a, L, 1, 0xffffff, 0.4);
+      G.FX.beam(x - Math.cos(a) * L * 0.6, y - 0.02, z - Math.sin(a) * L * 0.6, a, L * 1.2, 2.2, 0xffb060, 0.22);
+    }
+    G.FX.burst(x, y, z, { count: 44, color: 0xfff0d0, intensity: 3.4, speed: [6, 16], life: [0.2, 0.5], size: [0.55, 0.03] });
+    G.FX.pillar(x, z, 0xffe8c0, 30, 8);
+    G.FX.ring(x, y - 0.9, z, 0.3, 3.6, 0.38, 0xffe0b0, 3);
+    G.Render.flash(x, y + 0.5, z, 0xffffff, 180, 0.4, 24);
     G.Audio.play('iai'); G.Audio.play('crit');
-    if (near(x, z) > 0.4) G.Render.shake(0.35);
+    if (near(x, z) > 0.4) G.Render.shake(0.4);
   };
 
   // ======================================================================

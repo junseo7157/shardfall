@@ -11,7 +11,7 @@
     shardShot: 0.08, ricochet: 0.04, smite: 0.08, boneHit: 0.06, soul: 0.08, note: 0.06, gravPull: 0.15, vine: 0.1, windSlash: 0.06, bell: 0.2, parry: 0.1,
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
     paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5, starStreak: 0.05, starGather: 0.3,
-    bloodMoon: 0.5, moonBeat: 0.3, bloodSip: 0.2, moonSet: 0.5 };
+    bloodMoon: 0.5, moonBeat: 0.3, bloodSip: 0.2, moonSet: 0.5, swordHush: 0.5, sheathe: 0.4, swordAir: 0.05 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -290,6 +290,28 @@
     moonSet(t) {
       [65, 60, 57, 52, 45].forEach((m, i) => tone('sawtooth', mtof(m), mtof(m - 7), t + i * 0.05, 0.1, 1.1, 0.022, sfxBus, { f: 700 }));
       noise(t, 0.08, 0.9, 0.05, 'bandpass', 1400, 220, 0.9);
+    },
+    // ---- the blademaster's 삼연 일섬 ----
+    // each cut tearing the air: a bright hiss that drops, with a thin steel ring in it
+    swordAir(t, o) {
+      const p = (o.pitch || 1) * U.rand(0.96, 1.04);
+      noise(t, 0.003, 0.16, 0.2, 'bandpass', 7400 * p, 1500 * p, 1.6);
+      tone('triangle', 2900 * p, 1700 * p, t, 0.002, 0.12, 0.035);
+      tone('sine', 140 * p, 60, t, 0.002, 0.1, 0.12);
+    },
+    // the held breath before the blade goes home: a hush that draws in (rising air, a high fifth)
+    swordHush(t) {
+      noise(t, 0.38, 0.06, 0.09, 'bandpass', 500, 5200, 1.1);
+      tone('sine', mtof(88), mtof(88), t + 0.1, 0.28, 0.08, 0.025);
+      tone('sine', mtof(95), mtof(95), t + 0.16, 0.22, 0.08, 0.02);
+    },
+    // the blade home in its scabbard: the hard click, the guard's ring, and the air let go
+    sheathe(t) {
+      noise(t, 0.001, 0.03, 0.3, 'highpass', 5200, 4000, 1);
+      tone('square', 2100, 1900, t, 0.001, 0.025, 0.05, sfxBus, { f: 5000 });
+      [mtof(96), mtof(103) * 1.004, mtof(108) * 0.997].forEach((f, i) => tone('sine', f, f, t + 0.004, 0.002, 1.1 - i * 0.3, 0.05 - i * 0.012));
+      tone('sine', 72, 34, t + 0.01, 0.004, 0.5, 0.4);
+      noise(t + 0.015, 0.01, 0.7, 0.16, 'lowpass', 2600, 90, 0.7);
     },
     // ---- the astrologer's constellations ----
     // the next one rising: a soft fifth (its pitch says which); the archer's string and the star it

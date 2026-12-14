@@ -74,11 +74,11 @@
   const FINAL_SHADER = {
     uniforms: {
       tDiffuse: { value: null }, uHurt: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1 },
-      uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 }, uNight: { value: 0 }, uBlood: { value: 0 },
+      uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 }, uNight: { value: 0 }, uBlood: { value: 0 }, uInk: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight, uBlood;
+      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight, uBlood, uInk;
       varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
@@ -107,6 +107,17 @@
           vec3 rc = mix(col * vec3(1.1, 0.74, 0.76), vec3(l2 * 1.2, l2 * 0.4, l2 * 0.42), 0.3);
           col = mix(col, mix(rc, col, lit2), uBlood);
           col = mix(col, col * vec3(0.5, 0.12, 0.14), uBlood * smoothstep(0.32, 0.95, d) * 0.7);
+        }
+        // the blademaster's 삼연 일섬: the moment holds its breath. The world goes to ink on old paper
+        // (hard contrast), what shines (the cuts) keeps its gold, and speed lines rush in from the edges
+        if (uInk > 0.001) {
+          float l3 = dot(col, vec3(0.299, 0.587, 0.114)), lit3 = smoothstep(0.62, 0.95, l3);
+          vec3 ink = mix(vec3(0.03, 0.026, 0.035), vec3(0.62, 0.55, 0.46), smoothstep(0.08, 0.75, l3));
+          col = mix(col, mix(ink, col, lit3), uInk);
+          float an = atan(c.y, c.x), fr = floor(uTime * 24.0), seg = floor((an + 3.1416) * 30.0);
+          float ray = step(0.88, hash(vec2(seg, fr))) * smoothstep(0.24, 0.62, d) * smoothstep(0.45, 0.15, abs(fract((an + 3.1416) * 30.0) - 0.5) * 2.0 - 0.25);
+          col = mix(col, vec3(1.0, 0.96, 0.88), ray * uInk * 0.75);
+          col *= mix(1.0, 0.55, uInk * smoothstep(0.45, 1.0, d));
         }
         float vig = smoothstep(0.95, 0.3, d * uVig);
         col *= mix(0.6, 1.0, vig);
@@ -451,6 +462,9 @@
   // the blood moon's red, the same way (asked for every frame while the moon is up)
   R.bloodWant = 0;
   R.blood = function (k) { R.bloodWant = Math.max(R.bloodWant, k); };
+  // the blademaster's held moment, the same way (it comes in at once and lets go fast)
+  R.inkWant = 0;
+  R.ink = function (k) { R.inkWant = Math.max(R.inkWant, k); };
 
   R.update = function (dt, realDt) {
     for (const f of R.flashes) {
@@ -473,6 +487,9 @@
     const bv = R.post.uBlood.value, bw = R.bloodWant;
     R.post.uBlood.value = bw < 0.002 && bv < 0.004 ? 0 : U.damp(bv, bw, bw > bv ? 5 : 2.4, realDt);
     R.bloodWant = 0;
+    const iv = R.post.uInk.value, iw = R.inkWant;
+    R.post.uInk.value = iw < 0.002 && iv < 0.004 ? 0 : U.damp(iv, iw, iw > iv ? 22 : 5, realDt);
+    R.inkWant = 0;
     R.post.uTime.value += realDt;
     R.skyUniforms.uTime.value += realDt;
     R.cloudUniforms.uTime.value += realDt;
