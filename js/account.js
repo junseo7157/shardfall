@@ -174,6 +174,40 @@
   }
   A._derive = derive; A._pbkdf2 = (p, s, n) => pbkdf2(enc.encode(p), unhex(s), n);
 
+  // ---------------- the admin ----------------
+  // The id 'admin' is the game's own test account: making it, or bringing it to a new device, takes
+  // the admin code once. The code itself is nowhere in the game, only the hash of its key; the key
+  // (adm) is kept with the account on the device that was given the code.
+  const ADMIN_ID = 'admin', ADMIN_SALT = '76697472616c69732f61646d696e2f31';
+  const ADMIN_H = '097722414eddfafd2116b8036586439c1f49546cc2789ce593cda94d8b60e347';
+  let admSeen = '';
+  const admOk = (p) => {
+    if (typeof p !== 'string' || !/^[0-9a-f]{64}$/.test(p)) return false;
+    if (p === admSeen) return true;
+    if (hex(sha256(unhex(p))) !== ADMIN_H) return false;
+    admSeen = p;
+    return true;
+  };
+  const admKey = async (code) => {
+    const c = String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (!c) return null;
+    const p = await derive(c, ADMIN_SALT, ITER);
+    return admOk(p) ? p : null;
+  };
+  A.ADMIN_ID = ADMIN_ID;
+  // does this id need the code here (the admin id on a device that hasn't been given it)?
+  A.needsCode = (name, up) => keyOf(name) === ADMIN_ID && (up || !admOk((book().users[ADMIN_ID] || {}).adm));
+  // (asked when wanted: the profile restored at load comes in before this part of the file runs)
+  let admMemo = null;
+  Object.defineProperty(A, 'admin', {
+    get() {
+      if (A.guest || A.cur !== ADMIN_ID) return false;
+      if (admMemo && admMemo.at > Date.now() - 2000) return admMemo.v;
+      admMemo = { at: Date.now(), v: admOk((book().users[ADMIN_ID] || {}).adm) };
+      return admMemo.v;
+    },
+  });
+
   // ---------------- one save from many devices ----------------
   // The counters (runs, kills, play time, soul shards...) are what each device added, summed. A
   // device counts what it gained since its last sync into its own running total g, and each upload
@@ -558,7 +592,7 @@
   }
   // each answers '' when it went through, or what was wrong; note(text) tells the screen what it is
   // waiting for
-  A.signUp = async function (name, pass, pass2, carry, keep, note) {
+  A.signUp = async function (name, pass, pass2, carry, keep, note, code) {
     if (!ls) return NO_STORE;
     name = tidy(name);
     const key = keyOf(name);
@@ -569,6 +603,12 @@
     if (String(pass || '').length < PASS_MIN) return `비밀번호는 ${PASS_MIN}자 이상입니다`;
     if (pass !== pass2) return '비밀번호가 서로 다릅니다';
     pass = String(pass);
+    let adm = null;
+    if (key === ADMIN_ID) {
+      if (!String(code || '').trim()) return '관리자 코드를 입력하세요';
+      adm = await admKey(code);
+      if (!adm) return '관리자 코드가 맞지 않습니다';
+    }
     // the same id and password may already be an account made on another device: then it is that one
     let ck = null, theirs = null;
     if (await cloudReady()) {
@@ -581,7 +621,7 @@
     const b = book();
     if (b.users[key]) return '이미 있는 아이디입니다';
     const now = Date.now();
-    b.users[key] = { name, salt, hash, iter: ITER, at: now, last: now };
+    b.users[key] = adm ? { name, salt, hash, iter: ITER, at: now, last: now, adm } : { name, salt, hash, iter: ITER, at: now, last: now };
     if (!put(ls, ACC, b)) return '저장 공간이 모자라 가입하지 못했습니다';
     if (A.cur) G.Save.write();
     // the guest's records move into the new account, and the guest starts over
@@ -595,12 +635,20 @@
     enterAs(key, keep, ck);
     return '';
   };
-  A.logIn = async function (name, pass, keep, note) {
+  A.logIn = async function (name, pass, keep, note, code) {
     if (!ls) return NO_STORE;
     const key = keyOf(name);
     if (!key) return '아이디를 입력하세요';
     if (!pass) return '비밀번호를 입력하세요';
     pass = String(pass);
+    // (the admin id on a device that hasn't had the code: the code first, kept with the account once in)
+    let adm = null;
+    if (A.needsCode(key)) {
+      if (!String(code || '').trim()) return '관리자 코드를 입력하세요';
+      adm = await admKey(code);
+      if (!adm) return '관리자 코드가 맞지 않습니다';
+    }
+    const keepAdm = () => { if (!adm) return; const b = book(); if (b.users[key]) { b.users[key].adm = adm; put(ls, ACC, b); } };
     const u = book().users[key];
     if (u && (await matches(u, pass))) {
       let ck = null;
@@ -614,6 +662,7 @@
         if (got.state === 'gone') return LOST_MOVED;
       }
       if (A.cur) G.Save.write();
+      keepAdm();
       enterAs(key, keep, ck);
       return '';
     }
@@ -638,6 +687,7 @@
     put(ls, saveKey(key), had ? merge(get(ls, baseKey(key)), asSave(had), theirs) : theirs);
     put(ls, baseKey(key), theirs);
     if (!had) put(ls, recKey(key), null);
+    keepAdm();
     enterAs(key, keep, ck);
     return '';
   };
@@ -759,7 +809,11 @@
   let tab = 'in', busy = false, formMode = '', delArm = 0;
   const say = (id, msg, err) => { const el = $(id); el.textContent = msg || ''; el.classList.toggle('err', !!err); };
   // a password never stays on screen once it has done its job
-  const wipe = () => { for (const id of ['in-pass', 'up-pass', 'up-pass2', 'acc-f1', 'acc-f2']) { const el = $(id); el.value = ''; if (el.type === 'text') el.type = 'password'; } document.querySelectorAll('.af-eye').forEach((b) => { b.textContent = '보기'; b.setAttribute('aria-pressed', 'false'); }); };
+  const codeRows = () => {
+    $('in-code-row').hidden = !A.needsCode($('in-name').value);
+    $('up-code-row').hidden = !A.needsCode($('up-name').value, true);
+  };
+  const wipe = () => { for (const id of ['in-pass', 'up-pass', 'up-pass2', 'in-code', 'up-code', 'acc-f1', 'acc-f2']) { const el = $(id); el.value = ''; if (el.type === 'text') el.type = 'password'; } document.querySelectorAll('.af-eye').forEach((b) => { b.textContent = '보기'; b.setAttribute('aria-pressed', 'false'); }); };
   const busyRun = async (statusId, fn) => {
     if (busy) return null;
     busy = true;
@@ -801,6 +855,7 @@
     const code = G.Net && G.Net.pendingCode;
     $('auth-room').textContent = code ? `들어가면 방 ${code}에 참가합니다` : '';
     $('auth-room').hidden = !code;
+    codeRows();
     $('auth-forms').classList.toggle('hidden', !ls);
     $('auth-note').textContent = noteText();
     $('up-hint').hidden = !cloudOn();
@@ -815,7 +870,8 @@
     const el = $('menu-who');
     if (!el) return;
     el.classList.toggle('hidden', !A.cur);
-    $('menu-who-tag').textContent = A.guest ? '게스트' : '계정';
+    $('menu-who-tag').textContent = A.guest ? '게스트' : A.admin ? '관리자' : '계정';
+    el.classList.toggle('admin', A.admin);
     $('menu-who-name').textContent = A.guest ? '' : A.name;
     $('btn-who').textContent = A.guest ? '로그인 / 가입' : '로그아웃';
     A.renderCloud();
@@ -921,18 +977,21 @@
       G.Audio.play('ui');
       $('in-name').value = b.dataset.n;
       $('in-pass').value = '';
+      codeRows();
       $('in-pass').focus();
     });
+    $('in-name').addEventListener('input', codeRows);
+    $('up-name').addEventListener('input', codeRows);
     $('auth-in').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const err = await busyRun('auth-status', (note) => A.logIn($('in-name').value, $('in-pass').value, $('in-keep').checked, note));
+      const err = await busyRun('auth-status', (note) => A.logIn($('in-name').value, $('in-pass').value, $('in-keep').checked, note, $('in-code').value));
       if (err === '') enter();
       else if (err) G.Audio.play('deny');
     });
     $('auth-up').addEventListener('submit', async (e) => {
       e.preventDefault();
       const carry = !$('up-carry-row').hidden && $('up-carry').checked;
-      const err = await busyRun('auth-status', (note) => A.signUp($('up-name').value, $('up-pass').value, $('up-pass2').value, carry, $('up-keep').checked, note));
+      const err = await busyRun('auth-status', (note) => A.signUp($('up-name').value, $('up-pass').value, $('up-pass2').value, carry, $('up-keep').checked, note, $('up-code').value));
       if (err === '') {
         $('up-name').value = '';
         enter();

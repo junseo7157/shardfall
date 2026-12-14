@@ -200,6 +200,8 @@
     hitstopT = 0; slowT = 0; dyingT = 0; resultT = 0; ws = 'none'; isBoss = false;
     banked = 0; bankedKills = 0; wonOnce = false;
     runRec = null; recBank = { kills: 0, time: 0, bosses: 0 };
+    // (a run with the admin's cheats on is played but never written down)
+    Gm.cheat = mode === 'solo' && !!G.Admin && G.Admin.armed();
     G.Render.satTarget = 1;
     G.Render.post.uSat.value = 1;
     G.Render.cam.targetZoom = 1;
@@ -314,6 +316,7 @@
   // how: 'win', 'lose', 'quit' (gave up or left) or 'ended' (the host closed the room or stopped)
   function finishRun(victory, how) {
     const d = G.Save.data;
+    if (Gm.cheat) { Gm.newBest = false; Gm.clsBest = ''; if (victory) wonOnce = true; return 0; }
     const firstWin = victory && !wonOnce;
     if (firstWin) { wonOnce = true; d.wins++; }
     const total = Gm.shardsEarned() + (wonOnce ? Math.round(150 * D().rw) : 0);
@@ -371,7 +374,7 @@
     G.UI.setPlaying(false);
     G.UI.showGameOver({
       victory, score: Gm.score, wave: Gm.wave, level: Gm.team.lv, time: Gm.time, stats: Gm.stats, shards, newBest: Gm.newBest, diff: D(),
-      canContinue: victory && Gm.mode !== 'client', coop: Gm.mode !== 'solo', host: Gm.mode === 'host', cls: G.Player.cls, clsBest: Gm.clsBest,
+      canContinue: victory && Gm.mode !== 'client', coop: Gm.mode !== 'solo', host: Gm.mode === 'host', cls: G.Player.cls, clsBest: Gm.clsBest, cheat: !!Gm.cheat,
     });
   }
   function enterDying() {
@@ -578,7 +581,7 @@
     } else if (ws === 'spawn') {
       spawnT -= dt;
       const pc = Gm.players(), cap = Math.min(95 + 10 * (pc - 1), Math.round((26 + n * 6) * (1 + 0.4 * (pc - 1))));
-      if (spawnT <= 0 && spawned < budget && G.Enemies.count() < cap) {
+      if (spawnT <= 0 && spawned < budget && G.Enemies.count() < cap && !(G.Admin && G.Admin.hold())) {
         spawnGroup();
         spawnT = isBoss ? U.rand(2.5, 4) : Math.max(0.35, 1.25 - n * 0.06) * U.rand(0.7, 1.3) / Math.sqrt(Gm.players());
       }
@@ -605,7 +608,7 @@
     G.Pickups.collectAll();
     G.Net.vis('clearShots');
     G.World.setAltarActive(true);
-    G.Save.data.bestWave = Math.max(G.Save.data.bestWave, n);
+    if (!Gm.cheat) G.Save.data.bestWave = Math.max(G.Save.data.bestWave, n);
     // co-op: the stage is cleared, so whoever fell in it gets back up (by the altar, in time to heal);
     // a lost run stays lost (the world keeps moving behind the results screen)
     if (Gm.mode === 'host' && Gm.state === 'playing') {
@@ -633,6 +636,12 @@
     return U.clamp((spawned - G.Enemies.count()) / budget, 0, 1);
   };
   Gm.isBossWave = () => isBoss;
+  // the admin's bench: a level's card ('L'), a chest's ('R' rare, 'E' epic)
+  Gm._grant = function (k) {
+    const T = Gm.team;
+    if (k === 'L') { T.lv++; T.xp = 0; T.xpNext = xpFor(T.lv); }
+    T.pq += k;
+  };
   // test helper: jump to a stage
   Gm._jump = function (n) {
     G.Enemies.clear(); G.Bosses.clear(); G.Proj.clear();
@@ -748,6 +757,7 @@
         }
       }
     }
+    if (G.Admin && Gm.mode === 'solo') G.Admin.tick(dt);
     G.Vis.update(dt);
     G.World.update(dt, t, P.x, P.z);
     G.FX.update(dt, realDt);
@@ -791,6 +801,7 @@
     let dt = realDt;
     if (hitstopT > 0) { hitstopT -= realDt; dt *= 0.06; }
     else if (slowT > 0) { slowT -= realDt; dt *= slowScale; }
+    if (G.Admin && Gm.mode === 'solo') dt *= G.Admin.timeK();
     t += dt;
     const I = G.Input;
     try {
@@ -826,7 +837,7 @@
         G.World.update(realDt, t, 0, -99);
         G.FX.update(realDt, realDt);
       } else if (st === 'paused') {
-        if (I.wasPressed('Escape', 'KeyP')) { if (G.UI.current === 'settings') G.UI.show('pause'); else Gm.resume(); }
+        if (I.wasPressed('Escape', 'KeyP')) { if (G.UI.current === 'settings' || G.UI.current === 'admin') G.UI.show('pause'); else Gm.resume(); }
       } else if (st === 'gameover') {
         if (mp) { if (Gm.mode === 'client') updateClient(dt, realDt); else updateWorld(dt, realDt); }
         else {

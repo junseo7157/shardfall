@@ -9,7 +9,7 @@
 <!-- (asked for as print-only so it can't hold up the first paint; the page turns it on, and the text
      takes the fonts on when they arrive) -->
 <link id="font-css" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700;800;900&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=f53b7c0a">
+<link rel="stylesheet" href="css/style.css?v=79348e64">
 <script type="importmap">
 {
   "imports": {
@@ -117,6 +117,7 @@
           <form id="auth-in" class="auth-form" novalidate>
             <label class="af"><span>아이디</span><input id="in-name" type="text" name="username" maxlength="12" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
             <label class="af"><span>비밀번호</span><input id="in-pass" type="password" name="password" maxlength="64" autocomplete="current-password"><button type="button" class="af-eye" aria-pressed="false" tabindex="-1">보기</button></label>
+            <label class="af" id="in-code-row" hidden><span>관리자 코드 <em>이 기기에서 처음 한 번</em></span><input id="in-code" type="password" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
             <div id="auth-recent" class="auth-recent" hidden></div>
             <label class="af-check"><input type="checkbox" id="in-keep" checked><span>로그인 유지</span></label>
             <button class="btn primary af-go" type="submit">로그인</button>
@@ -125,6 +126,7 @@
             <label class="af"><span>아이디 <em>한글, 영문, 숫자 2~12자</em></span><input id="up-name" type="text" name="username" maxlength="12" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
             <label class="af"><span>비밀번호 <em>6자 이상</em></span><input id="up-pass" type="password" name="new-password" maxlength="64" autocomplete="new-password"><button type="button" class="af-eye" aria-pressed="false" tabindex="-1">보기</button></label>
             <label class="af"><span>비밀번호 확인</span><input id="up-pass2" type="password" maxlength="64" autocomplete="new-password"></label>
+            <label class="af" id="up-code-row" hidden><span>관리자 코드</span><input id="up-code" type="password" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
             <p id="up-hint" class="af-hint" hidden>비밀번호를 잊으면 기록을 되찾을 수 없습니다. 다른 곳에서 쓰는 비밀번호는 피하세요.</p>
             <label class="af-check" id="up-carry-row" hidden><input type="checkbox" id="up-carry"><span>게스트 기록 가져오기<em id="up-carry-what"></em></span></label>
             <label class="af-check"><input type="checkbox" id="up-keep" checked><span>로그인 유지</span></label>
@@ -342,8 +344,38 @@
       <div class="col-buttons">
         <button class="btn primary" id="btn-resume">계속하기</button>
         <button class="btn" id="btn-pause-settings">설정</button>
+        <button class="btn adm-btn hidden" id="btn-pause-admin">관리자 <kbd>F2</kbd></button>
         <button class="btn danger" id="btn-quit">포기하고 메뉴로</button>
       </div>
+    </div>
+  </div>
+
+  <div id="screen-admin" class="screen dim">
+    <div class="panel adm">
+      <div class="panel-head"><h2>관리자</h2><span id="adm-state" class="muted small"></span></div>
+      <div class="adm-cols">
+        <div>
+          <div id="adm-toggles"></div>
+          <div class="set-row"><span class="set-l">공격력</span><div id="adm-dmg" class="seg adm-seg"></div></div>
+          <div class="set-row"><span class="set-l">게임 속도</span><div id="adm-speed" class="seg adm-seg"></div></div>
+          <div class="set-row"><span class="set-l">스테이지</span>
+            <div class="adm-line"><input id="adm-stage" type="number" min="1" max="60" step="1"><button type="button" class="btn small" id="adm-stage-go">이동</button>
+              <span id="adm-boss" class="adm-line"><button type="button" class="btn small ghost" data-w="5">보스 1</button><button type="button" class="btn small ghost" data-w="10">보스 2</button><button type="button" class="btn small ghost" data-w="15">보스 3</button></span></div>
+          </div>
+          <div class="set-row adm-foe-row"><span class="set-l">적 소환</span>
+            <div class="adm-line"><select id="adm-foe"></select>
+              <div id="adm-foe-n" class="seg adm-seg"><button type="button" class="seg-b" data-v="1">1</button><button type="button" class="seg-b" data-v="5">5</button><button type="button" class="seg-b" data-v="20">20</button></div>
+              <label class="adm-chk"><input type="checkbox" id="adm-foe-elite">엘리트</label><button type="button" class="btn small" id="adm-foe-go">소환</button></div>
+          </div>
+          <div id="adm-acts" class="adm-acts"></div>
+        </div>
+        <div class="adm-deck">
+          <div class="adm-deck-head"><span class="set-l">카드 넣기<small>누를 때마다 한 단계</small></span><input id="adm-card-q" type="text" maxlength="12" placeholder="이름 찾기" autocomplete="off" spellcheck="false"></div>
+          <div id="adm-cards" class="adm-cards"></div>
+        </div>
+      </div>
+      <p class="muted small adm-foot">혼자 하기에서만 씁니다. 하나라도 쓴 판은 기록하지 않고, 그 판의 영혼 파편도 받지 않습니다.</p>
+      <button class="btn ghost" id="btn-admin-back">돌아가기</button>
     </div>
   </div>
 
@@ -401,13 +433,13 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '73';
+const BUILD = DEV ? String(Date.now()) : '74';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"33225d8d","render":"ff9280d1","world":"a93b905a","fx":"e9f95304","audio":"90dae2c7","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"b580cb5c","classes":"b43bba96","classes2":"d1706956","classes3":"7153e501","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"528077cb","bosses":"801ba3a0","pickups":"2085a81a","net":"358feca4","ai":"e13b70e0","ui":"aef3dea4","touch":"d3606631","game":"61290e18"};
-const files = ['core', 'cloud', 'account', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'game'];
+const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"9dc90877","render":"ff9280d1","world":"a93b905a","fx":"e9f95304","audio":"90dae2c7","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"da49664c","classes":"b43bba96","classes2":"d1706956","classes3":"7153e501","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"528077cb","bosses":"801ba3a0","pickups":"2085a81a","net":"358feca4","ai":"e13b70e0","ui":"2a52c15d","touch":"d3606631","admin":"ed7d2ea2","game":"bef89b5c"};
+const files = ['core', 'cloud', 'account', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'admin', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each
 // waiting for the one before); they still run in order, once the engine is in.

@@ -71,6 +71,7 @@
     go('btn-settings-back', () => UI.show(UI.settingsBack || 'menu'));
     go('btn-resume', () => G.Game.resume());
     go('btn-pause-settings', () => { UI.settingsBack = 'pause'; UI.show('settings'); });
+    go('btn-pause-admin', () => G.Admin.open());
     // giving up throws the run away, so the first press only asks (a second within 3 s goes)
     go('btn-quit', () => {
       if (performance.now() < UI.quitArm) { quitDisarm(); G.Game.quit(); return; }
@@ -228,7 +229,9 @@
       quitDisarm();
       $('pause-note').textContent = mp ? '같이 하기 중에는 게임이 멈추지 않습니다' : '';
       $('screen-pause').classList.toggle('coop', mp);
+      $('btn-pause-admin').classList.toggle('hidden', mp || !G.Admin || !G.Admin.is());
     }
+    if (name === 'admin') G.Admin.render();
   };
   UI.hud = function (on) { E.hud.classList.toggle('hidden', !on); };
   // the skill bar wears the current character's skills (hover a slot for its name)
@@ -974,7 +977,7 @@
     $('btn-retry').textContent = o.coop ? '같은 사람들과 다시 하기' : '다시 도전';
     $('btn-go-lobby').classList.toggle('hidden', !(o.coop && o.host));
     $('btn-go-menu').textContent = o.coop ? '방 나가기' : '메인 메뉴';
-    $('go-note').textContent = o.coop && !o.host ? '방장이 다시 시작하면 바로 이어집니다' : '';
+    $('go-note').textContent = o.cheat ? '관리자 기능을 쓴 판이라 기록하지 않았습니다' : o.coop && !o.host ? '방장이 다시 시작하면 바로 이어집니다' : '';
     UI.clearTags();
     UI.show('gameover');
     UI.setPlaying(false);

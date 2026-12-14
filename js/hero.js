@@ -419,6 +419,7 @@
     }
     takeDamage(amount, sx, sz) {
       if (!this.auth || !this.alive || this.invuln > 0 || this.dashT > 0 || this.leap || (this.ultT > 0 && this.stats.avatar) || G.Classes.immune(this)) return false;
+      if (this === G.Player && G.Admin && G.Admin.god()) return false;
       // a character may answer the hit itself (the blademaster's parry), or lose something to it
       if (G.Classes.onTaken(this, amount, sx, sz)) return true;
       const s = this.stats;
