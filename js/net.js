@@ -33,7 +33,7 @@
   const validDiff = (k) => (DIFF_KEYS.includes(k) ? k : 'normal');
   // the game served from this computer, and the public copy friends open
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const PUBLIC_URL = 'https://junseo7157.github.io/shardfall/';
+  const PUBLIC_URL = 'https://junseo7157.github.io/vitralis/';
 
   // ---------------- setup ----------------
   N.init = function () {

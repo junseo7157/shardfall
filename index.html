@@ -18,22 +18,89 @@
   }
 }
 </script>
-<!-- the 3D engine and every part of it the game uses, all fetched at once from the start (they used
-     to come in three rounds, each found only once the one before had arrived) -->
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/ShaderPass.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/MaskPass.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/Pass.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/CopyShader.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/LuminosityHighPassShader.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/OutputShader.js">
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js">
+<script>
+// PC only (since BUILD 77): the game is played with a keyboard and a mouse, so a phone or a tablet is
+// shown the notice at the top of the page and nothing else is fetched. Read as G.Mobile is (js/core.js):
+// a laptop with a touchscreen is still a computer.
+window.HANDHELD = (() => {
+  const n = navigator, ua = n.userAgent || '', pts = n.maxTouchPoints || 0;
+  if (n.userAgentData && n.userAgentData.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|Opera Mini|IEMobile|webOS|BlackBerry/i.test(ua)) return true;
+  if (/Macintosh/.test(ua) && pts > 1) return true; // an iPad asking for the desktop site
+  try { return pts > 0 && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; }
+})();
+if (window.HANDHELD) document.documentElement.classList.add('handheld');
+// the 3D engine and every part of it the game uses, all fetched at once from the start (they used to
+// come in three rounds, each found only once the one before had arrived)
+else for (const p of ['build/three.module.min.js', 'examples/jsm/postprocessing/EffectComposer.js', 'examples/jsm/postprocessing/RenderPass.js',
+  'examples/jsm/postprocessing/UnrealBloomPass.js', 'examples/jsm/postprocessing/ShaderPass.js', 'examples/jsm/postprocessing/OutputPass.js',
+  'examples/jsm/postprocessing/MaskPass.js', 'examples/jsm/postprocessing/Pass.js', 'examples/jsm/shaders/CopyShader.js',
+  'examples/jsm/shaders/LuminosityHighPassShader.js', 'examples/jsm/shaders/OutputShader.js', 'examples/jsm/utils/BufferGeometryUtils.js']) {
+  const l = document.createElement('link');
+  l.rel = 'modulepreload'; l.href = 'https://cdn.jsdelivr.net/npm/three@0.170.0/' + p;
+  document.head.appendChild(l);
+}
+</script>
+<style>
+/* the PC-only notice: all a phone or a tablet sees */
+#pc-only { display: none; }
+html.handheld body > :not(#pc-only) { display: none !important; }
+html.handheld body { background: #0d0b09; }
+html.handheld #pc-only { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow-y: auto; padding: 28px 22px;
+  background: #0d0b09; color: var(--paper); font-family: var(--font-ui); text-align: center; }
+.pc-box { width: min(380px, 100%); }
+.pc-logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pc-box .logo-sub { margin: 2px 0 0; font-size: 19px; }
+.pc-rule { position: relative; width: 70%; height: 1px; margin: 26px auto 24px; background: linear-gradient(90deg, transparent, var(--amber-d), transparent); }
+.pc-rule::after { content: ''; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; background: var(--amber); transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 4px #0d0b09; }
+.pc-tag { display: inline-block; padding: 7px 16px 6px; border: 1px solid var(--amber-d); color: var(--amber-l); font: 800 17px/1 var(--font-title); letter-spacing: 3px; }
+.pc-box p { margin: 16px 0 22px; color: var(--muted); font-size: 15px; line-height: 1.75; }
+.pc-url { display: flex; border: 1px solid var(--lead); background: #0b0907; }
+.pc-url span { flex: 1; min-width: 0; padding: 11px 12px; color: var(--paper); font-size: 13px; text-align: left; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.pc-url button { flex: none; padding: 0 14px; border: 0; border-left: 1px solid var(--lead); background: var(--amber-d); color: var(--paper); font: 700 14px var(--font-ui); cursor: pointer; }
+</style>
 </head>
 <body>
+<!-- ================= PC ONLY: what a phone or a tablet sees (see the head) ================= -->
+<div id="pc-only">
+  <div class="pc-box">
+    <div class="pc-logo"><svg viewBox="0 0 660 136" role="img" aria-label="VITRALIS">
+      <defs>
+        <clipPath id="pca"><polygon points="0,0 660,0 660,60 520,66 470,52 405,80 330,64 250,86 170,70 95,90 0,74"/></clipPath>
+        <clipPath id="pcb"><polygon points="0,74 95,90 170,70 250,86 330,64 405,80 470,52 520,66 660,60 660,136 0,136"/></clipPath>
+      </defs>
+      <g class="logo-word">
+        <text x="330" y="106" text-anchor="middle" textLength="632" lengthAdjust="spacing" clip-path="url(#pca)">VITRALIS</text>
+        <g class="low" transform="translate(4 8) rotate(1.4 330 100)"><text x="330" y="106" text-anchor="middle" textLength="632" lengthAdjust="spacing" clip-path="url(#pcb)">VITRALIS</text></g>
+        <polyline class="crack" points="60,82 95,90 170,70 250,86 330,64 405,80 470,52 520,66 590,62"/>
+      </g>
+    </svg></div>
+    <div class="logo-sub">파편의 아레나</div>
+    <div class="pc-rule"></div>
+    <div class="pc-tag">PC 전용</div>
+    <p>키보드와 마우스로 하는 게임입니다.<br>컴퓨터 브라우저로 접속하십시오.</p>
+    <div class="pc-url"><span id="pc-url"></span><button type="button" id="pc-copy">주소 복사</button></div>
+  </div>
+</div>
+<script>
+if (window.HANDHELD) (() => {
+  // the address to open on a computer: this page's on the friend link (an invite keeps its room), the
+  // friend link anywhere else
+  const PUBLIC = 'https://junseo7157.github.io/vitralis/';
+  const url = /\.github\.io$/.test(location.hostname) ? location.origin + location.pathname + location.hash : PUBLIC;
+  const span = document.getElementById('pc-url'), btn = document.getElementById('pc-copy');
+  span.textContent = url;
+  btn.onclick = () => {
+    const done = () => { btn.textContent = '복사됨'; };
+    const pick = () => {
+      const r = document.createRange(), s = getSelection();
+      r.selectNodeContents(span); s.removeAllRanges(); s.addRange(r);
+      try { if (document.execCommand('copy')) done(); } catch (e) { /* left selected: the phone's own menu copies it */ }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, pick); else pick();
+  };
+})();
+</script>
 <canvas id="gl"></canvas>
 <div id="lowhp-overlay"></div>
 <div id="tags-layer"></div>
@@ -404,6 +471,8 @@
 <script type="module">
 const fontCss = document.getElementById('font-css');
 if (fontCss) fontCss.media = 'all';
+// a phone or a tablet stops here: it has the PC-only notice instead, and fetches nothing more
+if (window.HANDHELD) await new Promise(() => {});
 const setStatus = (t) => { const el = document.getElementById('loading-text'); if (el) el.textContent = t; };
 const setProgress = (p) => { const el = document.getElementById('loading-fill'); if (el) el.style.width = Math.round(p * 100) + '%'; };
 const showError = (msg) => {
@@ -422,12 +491,12 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '76';
+const BUILD = DEV ? String(Date.now()) : '77';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"9dc90877","render":"0f2184b1","world":"a93b905a","fx":"e9f95304","audio":"9eb0d46e","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"a5dacc5c","classes":"cab191a4","classes2":"d1706956","classes3":"7153e501","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"44250e1d","bosses":"801ba3a0","pickups":"2085a81a","net":"1a7182c4","ai":"6871b536","ui":"2a52c15d","touch":"d3606631","admin":"59760a24","game":"6f9ca991"};
+const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"9dc90877","render":"0f2184b1","world":"a93b905a","fx":"e9f95304","audio":"9eb0d46e","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"a5dacc5c","classes":"cab191a4","classes2":"d1706956","classes3":"7153e501","classes4":"ceda4669","projectiles":"eaefc8b0","enemies":"44250e1d","bosses":"801ba3a0","pickups":"2085a81a","net":"1985701d","ai":"6871b536","ui":"2a52c15d","touch":"d3606631","admin":"59760a24","game":"6f9ca991"};
 const files = ['core', 'cloud', 'account', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'admin', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each
