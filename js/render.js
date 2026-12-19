@@ -75,12 +75,17 @@
     uniforms: {
       tDiffuse: { value: null }, uHurt: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1 },
       uAber: { value: 0 }, uVig: { value: 1 }, uFlash: { value: 0 }, uGrade: { value: 0 }, uNight: { value: 0 }, uBlood: { value: 0 }, uInk: { value: 0 }, uDusk: { value: 0 },
+      uFrost: { value: 0 }, uGale: { value: 0 }, uHoly: { value: 0 }, uStage: { value: 0 }, uCurt: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight, uBlood, uInk, uDusk;
+      uniform sampler2D tDiffuse; uniform float uHurt, uTime, uSat, uAber, uVig, uFlash, uGrade, uNight, uBlood, uInk, uDusk, uFrost, uGale, uHoly, uStage, uCurt;
       varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
       void main() {
         vec2 c = vUv - 0.5;
         float d = length(c);
@@ -89,6 +94,12 @@
         col.r = texture2D(tDiffuse, vUv + off).r;
         col.g = texture2D(tDiffuse, vUv).g;
         col.b = texture2D(tDiffuse, vUv - off).b;
+        // the falconer's stoop: the field rushes at the eye (smeared toward the middle, more at the edges)
+        if (uGale > 0.001) {
+          vec3 acc = col; float ws = 1.0;
+          for (int i = 1; i <= 6; i++) { float k = float(i) / 6.0, w = 1.0 - k * 0.55; acc += texture2D(tDiffuse, vUv - c * k * 0.075 * uGale).rgb * w; ws += w; }
+          col = mix(col, acc / ws, smoothstep(0.04, 0.38, d));
+        }
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(lum), col, uSat);
         // hell grade: warmer reds, thinner blues, deeper blacks
@@ -130,6 +141,61 @@
           float bar = 0.5 - 0.105 * smoothstep(0.0, 1.0, uDusk), ay = abs(c.y);
           col += vec3(1.0, 0.62, 0.22) * 0.55 * uDusk * (1.0 - smoothstep(0.0, 0.004, abs(ay - bar)));
           col = mix(col, vec3(0.0), step(bar, ay));
+        }
+        // the shard mage's crystal: the field goes cold (blues up, warm tones pale) and frost grows on the
+        // glass from the edges in, in needles, glinting
+        if (uFrost > 0.001) {
+          float l5 = dot(col, vec3(0.299, 0.587, 0.114)), lit5 = smoothstep(0.62, 1.0, l5);
+          vec3 fc = mix(col * vec3(0.8, 0.95, 1.2) + vec3(0.0, 0.012, 0.035), vec3(l5 * 0.86, l5 * 1.0, l5 * 1.22), 0.3);
+          col = mix(col, mix(fc, col, lit5 * 0.5), min(1.0, uFrost * 1.2) * 0.9);
+          vec2 q = vec2(c.x * 1.7, c.y);
+          float n = vnoise(q * 6.0) * 0.6 + vnoise(q * 15.0) * 0.3 + vnoise(q * 37.0) * 0.1;
+          float e = min(min(vUv.x, 1.0 - vUv.x) * 1.7, min(vUv.y, 1.0 - vUv.y)) - d * 0.06 + (n - 0.5) * 0.09;
+          float grow = 0.005 + 0.085 * uFrost, m = 1.0 - smoothstep(grow - 0.045, grow + 0.025, e);
+          float ridge = pow(1.0 - abs(vnoise(q * 18.0 + 3.1) * 2.0 - 1.0), 14.0);
+          col = mix(col, vec3(0.8, 0.9, 1.0) * (0.55 + 0.3 * n), m * 0.6);
+          col += vec3(0.75, 0.88, 1.0) * ridge * m * 0.3;
+          col += vec3(0.85, 0.95, 1.0) * step(0.994, hash(floor(vUv * 380.0) + floor(uTime * 7.0))) * m;
+        }
+        // the cleric's angel: warm gold light, what shines spills over, and rays come down the screen
+        // from above its top
+        if (uHoly > 0.001) {
+          col = mix(col, col * vec3(1.08, 1.03, 0.88) + vec3(0.05, 0.04, 0.012), uHoly);
+          col += max(col - 0.82, 0.0) * vec3(1.0, 0.86, 0.52) * 0.45 * uHoly;
+          vec2 r = vUv - vec2(0.5, 1.32);
+          float ang = atan(r.x, -r.y);
+          float ry = vnoise(vec2(ang * 13.0, uTime * 0.22)) * 0.65 + vnoise(vec2(ang * 29.0, uTime * 0.37 + 7.0)) * 0.35;
+          ry = smoothstep(0.46, 0.95, ry) * smoothstep(1.7, 0.45, length(r)) * smoothstep(0.8, 0.05, abs(ang));
+          col += vec3(1.0, 0.9, 0.62) * ry * 0.34 * uHoly;
+        }
+        // the puppeteer's show: the house lights go down (what shines, the spotlit, keeps its light)
+        if (uStage > 0.001) {
+          float l7 = dot(col, vec3(0.299, 0.587, 0.114)), lit7 = smoothstep(0.45, 0.9, l7);
+          col = mix(col, mix(col * vec3(0.36, 0.32, 0.5) + vec3(0.012, 0.0, 0.022), col, lit7), uStage);
+          col *= mix(1.0, 0.62, uStage * smoothstep(0.35, 0.9, d));
+        }
+        // the falconer's stoop: wind streaks in from the edges
+        if (uGale > 0.001) {
+          float an = atan(c.y, c.x), lanes = (an + 3.1416) * 44.0, h = hash(vec2(floor(lanes), floor(uTime * 30.0)));
+          float st = step(0.78, h) * smoothstep(0.5, 0.08, abs(fract(lanes) - 0.5)) * smoothstep(0.16 + 0.22 * h, 0.66, d);
+          col = mix(col, vec3(0.9, 1.0, 0.92), st * uGale * 0.62);
+          col *= mix(1.0, 0.68, uGale * smoothstep(0.48, 1.0, d));
+        }
+        // ... and its curtains: velvet drawn in from both sides (uCurt of the width each) in folds, a gold
+        // fringe on the edge, the shadow it throws on the stage, and a scalloped valance across the top
+        if (uCurt > 0.001) {
+          float side = min(vUv.x, 1.0 - vUv.x), edge = uCurt + 0.006 * sin(vUv.y * 5.0 + uTime * 1.3) * (1.0 - vUv.y);
+          float into = edge - side, fold = 0.55 + 0.45 * cos(into * 95.0 + sin(vUv.y * 2.3) * 0.7);
+          vec3 vel = vec3(0.4, 0.035, 0.13) * (0.4 + 0.8 * fold) * (0.7 + 0.3 * vUv.y);
+          col *= 1.0 - 0.45 * smoothstep(0.06, 0.0, -into) * step(0.0, -into);
+          col = mix(col, vel, step(0.0, into));
+          float fr = smoothstep(0.009, 0.0, abs(into - 0.004)) * (0.75 + 0.25 * step(0.5, fract(vUv.y * 38.0)));
+          col = mix(col, vec3(1.0, 0.76, 0.32) * (0.85 + 0.35 * fold), fr * 0.9);
+          float vh = 0.075 * smoothstep(0.0, 0.06, uCurt), sc = 0.022 * (1.0 - abs(sin(vUv.x * 3.1416 * 8.0)));
+          float top = 1.0 - vUv.y, inV = step(top, vh + sc);
+          vec3 vv = vec3(0.4, 0.035, 0.13) * (0.55 + 0.45 * cos(vUv.x * 160.0)) * 0.85;
+          col = mix(col, vv, inV);
+          col = mix(col, vec3(1.0, 0.76, 0.32), smoothstep(0.006, 0.0, abs(top - vh - sc)) * step(0.001, vh) * 0.9);
         }
         float vig = smoothstep(0.95, 0.3, d * uVig);
         col *= mix(0.6, 1.0, vig);
@@ -480,6 +546,14 @@
   // the gunslinger's dusk and its film bars, the same way
   R.duskWant = 0;
   R.dusk = function (k) { R.duskWant = Math.max(R.duskWant, k); };
+  // BUILD 77's four the same way, by name (R.grade('uFrost', k), asked every frame while it is wanted),
+  // each with how fast it comes in and lets go
+  const GRADES = { uFrost: [10, 2.4], uGale: [16, 5], uHoly: [6, 2.2], uStage: [8, 3] };
+  R.gradeWant = {};
+  R.grade = function (name, k) { if (GRADES[name]) R.gradeWant[name] = Math.max(R.gradeWant[name] || 0, k); };
+  // the puppeteer's curtains: how far in they are drawn, set as it is every frame (none asked: gone)
+  R.curtWant = 0;
+  R.curtain = function (k) { R.curtWant = Math.max(R.curtWant, k); };
 
   R.update = function (dt, realDt) {
     for (const f of R.flashes) {
@@ -508,6 +582,13 @@
     const dv = R.post.uDusk.value, dw = R.duskWant;
     R.post.uDusk.value = dw < 0.002 && dv < 0.004 ? 0 : U.damp(dv, dw, dw > dv ? 9 : 3.2, realDt);
     R.duskWant = 0;
+    for (const n in GRADES) {
+      const u = R.post[n], v = u.value, w = R.gradeWant[n] || 0, rt = GRADES[n];
+      u.value = w < 0.002 && v < 0.004 ? 0 : U.damp(v, w, w > v ? rt[0] : rt[1], realDt);
+      R.gradeWant[n] = 0;
+    }
+    R.post.uCurt.value = R.curtWant;
+    R.curtWant = 0;
     R.post.uTime.value += realDt;
     R.skyUniforms.uTime.value += realDt;
     R.cloudUniforms.uTime.value += realDt;

@@ -12,7 +12,9 @@
     jab: 0.05, zap: 0.05, thunder: 0.12, voltDash: 0.05, bottle: 0.06, splash: 0.08, hiss: 0.25, bubble: 0.15, blood: 0.06, drain: 0.2, pulse: 0.3,
     paper: 0.06, seal: 0.1, fox: 0.2, needle: 0.045, thread: 0.08, pluck: 0.08, tangle: 0.5, starRise: 0.2, starArrow: 0.06, starShard: 0.05, leoLeap: 0.1, leoRoar: 0.15, swanWing: 0.1, starCall: 0.5, starFall: 0.04, starPour: 0.5, starStreak: 0.05, starGather: 0.3,
     bloodMoon: 0.5, moonBeat: 0.3, bloodSip: 0.2, moonSet: 0.5, swordHush: 0.5, sheathe: 0.4, swordAir: 0.05,
-    lockOn: 0.03, duelShot: 0.02, coinLand: 0.3, bigShot: 0.3, duelWind: 1 };
+    lockOn: 0.03, duelShot: 0.02, coinLand: 0.3, bigShot: 0.3, duelWind: 1,
+    showOpen: 0.5, curtainCall: 0.5, crystalCall: 0.5, crystalLand: 0.3, crystalCrack: 0.3, prismHum: 0.4, windRush: 0.3, talonStrike: 0.3, featherGust: 0.15,
+    choir: 1, ascend: 0.5, holyRay: 0.06 };
 
   A.init = function () {
     if (A.ready) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -404,6 +406,78 @@
     tangle(t) {
       [76, 72, 69, 64, 60, 57].forEach((m, i) => tone('sawtooth', mtof(m), mtof(m) * 0.998, t + i * 0.055, 0.002, 0.5, 0.03, sfxBus, { f: 2400 }));
       tone('sine', 98, 49, t, 0.01, 0.8, 0.2);
+    },
+    // ---- BUILD 77: four ultimates remade ----
+    // the puppeteer's show: a drum roll as the house goes dark, a bright chord as the curtains part; a
+    // music-box note (o.m: its MIDI note) of the waltz; the curtain call (a cymbal, a timpani, a chime)
+    showOpen(t) {
+      for (let i = 0; i < 14; i++) noise(t + i * 0.026, 0.002, 0.045, 0.025 + i * 0.005, 'bandpass', 950, 650, 1.3);
+      [69, 73, 76, 81].forEach((m, i) => tone('triangle', mtof(m), mtof(m), t + 0.38 + i * 0.03, 0.008, 1.0, 0.04));
+      tone('sine', 110, 55, t + 0.38, 0.004, 0.55, 0.26);
+      noise(t + 0.38, 0.003, 0.9, 0.06, 'highpass', 6500, 4000, 0.7);
+    },
+    musicBox(t, o) {
+      const f = mtof(o.m || 81);
+      tone('sine', f, f, t, 0.002, 1.1, 0.05);
+      tone('triangle', f * 2, f * 2, t, 0.001, 0.35, 0.012);
+      tone('sine', f * 4.03, f * 4.03, t, 0.001, 0.2, 0.01);
+    },
+    curtainCall(t) {
+      noise(t, 0.003, 1.5, 0.2, 'highpass', 6200, 2800, 0.7);
+      tone('sine', 82, 38, t, 0.004, 0.95, 0.5);
+      noise(t, 0.003, 0.6, 0.26, 'lowpass', 650, 90, 0.8);
+      [81, 85, 88, 93].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + 0.05 + i * 0.05, 0.003, 1.1, 0.04));
+    },
+    // the shard mage's crystal: called down (a rising shimmer), its landing (a deep blow and a glassy
+    // cluster ringing), its hum as the prism light turns, and the creak before it shatters
+    crystalCall(t) {
+      [76, 83, 88, 95, 100].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.004, t + i * 0.05, 0.04, 0.55, 0.026));
+      noise(t, 0.3, 0.25, 0.08, 'bandpass', 1500, 9000, 1.4);
+    },
+    crystalLand(t) {
+      tone('sine', 62, 26, t, 0.004, 1.2, 0.55);
+      noise(t, 0.003, 0.7, 0.3, 'lowpass', 1400, 80, 0.7);
+      [3100, 4400, 3700, 5600, 2600, 6300].forEach((f, i) => tone('sine', f, f * 0.985, t + 0.02 + i * 0.035, 0.002, 0.8, 0.03));
+    },
+    prismHum(t) {
+      [64, 71, 76].forEach((m, i) => tone('sine', mtof(m), mtof(m) * 1.006, t + i * 0.02, 0.25, 1.4, 0.022));
+      noise(t, 0.3, 1.2, 0.025, 'bandpass', 2400, 3200, 3);
+    },
+    crystalCrack(t) {
+      tone('sawtooth', 1900, 700, t, 0.04, 0.32, 0.022, sfxBus, { f: 2600, q: 6 });
+      noise(t, 0.02, 0.3, 0.07, 'bandpass', 4200, 7600, 4);
+      [0.08, 0.17, 0.24].forEach((d) => noise(t + d, 0.001, 0.03, 0.12, 'highpass', 5000, 3000));
+    },
+    // the falconer's eagle: a gust as it passes, the rush of its stoop, and the strike
+    featherGust(t) { noise(t, 0.04, 0.3, 0.12, 'bandpass', 500, 1800, 0.9); },
+    windRush(t) {
+      noise(t, 0.12, 0.25, 0.24, 'bandpass', 500, 2600, 0.8);
+      tone('sine', 280, 900, t, 0.1, 0.25, 0.03);
+    },
+    talonStrike(t) {
+      noise(t, 0.002, 0.55, 0.36, 'lowpass', 2600, 110, 0.7);
+      tone('sine', 104, 32, t, 0.003, 0.75, 0.52);
+      tone('sawtooth', 3000, 1400, t + 0.05, 0.02, 0.45, 0.04, sfxBus, { f: 3800, q: 3 });
+      noise(t + 0.05, 0.02, 0.6, 0.08, 'bandpass', 900, 2600, 1);
+    },
+    // the cleric's angel: a choir as the sky opens, a ray of judgement, and its going up
+    choir(t) {
+      [60, 64, 67, 72, 76].forEach((m, i) => {
+        tone('sawtooth', mtof(m), mtof(m) * 1.002, t + i * 0.04, 0.4, 1.9, 0.02, sfxBus, { f: 1500, q: 1.2 });
+        tone('sawtooth', mtof(m) * 1.005, mtof(m) * 1.005, t + i * 0.04, 0.45, 1.8, 0.014, sfxBus, { f: 1100 });
+      });
+      [84, 88, 91].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + 0.2 + i * 0.09, 0.2, 1.4, 0.022));
+      noise(t, 0.4, 1.5, 0.04, 'bandpass', 1800, 2600, 1.5);
+    },
+    holyRay(t) {
+      noise(t, 0.002, 0.3, 0.14, 'highpass', 5200, 1800);
+      tone('sine', 1760, 1320, t, 0.002, 0.35, 0.05);
+      tone('sine', 2640, 2640, t, 0.002, 0.5, 0.02);
+      tone('sine', 120, 48, t, 0.004, 0.32, 0.26);
+    },
+    ascend(t) {
+      [84, 88, 91, 96].forEach((m, i) => tone('sine', mtof(m), mtof(m), t + i * 0.07, 0.01, 1.0, 0.035));
+      noise(t, 0.1, 0.9, 0.05, 'highpass', 4500, 9000);
     },
   };
 

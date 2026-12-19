@@ -340,17 +340,25 @@
         seg(tV.x + sx, tV.y, tV.z + sz, ex + px, ty - 0.25, ez + pz);
         seg(tV.x - sx, tV.y, tV.z - sz, ex - px, ty - 0.25, ez - pz);
       }
-      // a long string down to each dancing puppet
+      // a long string down to each dancing puppet (from the giant control in the sky while the show is
+      // on: ultart.js keeps h.ppShowEnds, its bars' ends, and the strings there are thicker)
+      const ends = h.ppShowEnds;
       for (const q of ON) {
         if (!q.pp || q.pp.k !== 'dance' || q.pp.by !== h || !q.alive) continue;
-        seg(tV.x, tV.y + 0.1, tV.z, q.x, (q.y || hy(q.x, q.z)) + (q.h || 1.2) + 0.25, q.z, 0.017);
+        const top = (q.y || hy(q.x, q.z)) + (q.h || 1.2) + 0.25;
+        if (ends) { const p = ends[(q.pp.idx || 0) % ends.length]; seg(p.x, p.y, p.z, q.x, top, q.z, 0.045); }
+        else seg(tV.x, tV.y + 0.1, tV.z, q.x, top, q.z, 0.017);
       }
       // and the leftover strings, taut round a bound boss's shoulders
       if (h.ppBindN > 0 && performance.now() < h.ppBindEnd) {
         const B = bossNear(h);
         if (B) {
           const by = (B.y || hy(B.x, B.z)) + Math.max(2, (B.h || 3) * 0.8), br = Math.max(1, (B.r || 2) * 0.7), t0 = performance.now() / 900;
-          for (let k = 0; k < h.ppBindN; k++) { const a = (k / h.ppBindN) * TAU + t0; seg(tV.x, tV.y + 0.1, tV.z, B.x + Math.cos(a) * br, by, B.z + Math.sin(a) * br, 0.02); }
+          for (let k = 0; k < h.ppBindN; k++) {
+            const a = (k / h.ppBindN) * TAU + t0, p = ends ? ends[k % ends.length] : null;
+            if (p) seg(p.x, p.y, p.z, B.x + Math.cos(a) * br, by, B.z + Math.sin(a) * br, 0.05);
+            else seg(tV.x, tV.y + 0.1, tV.z, B.x + Math.cos(a) * br, by, B.z + Math.sin(a) * br, 0.02);
+          }
         }
       }
     }

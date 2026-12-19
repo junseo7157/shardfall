@@ -2558,95 +2558,7 @@
   const dropAll = (s) => { if (s.mats) for (const m of s.mats) m.dispose(); s.mats = null; dropMesh(s); };
   const outward = (q, x, z) => { const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; };
 
-  // ---- shard mage: the falling crystal ----
-  SUM.crystal = {
-    make(s) {
-      const g = (s.mesh = new THREE.Group());
-      const glass = mat('cyGlass', () => new THREE.MeshStandardMaterial({ color: 0xa8ccff, emissive: 0x3a6cff, emissiveIntensity: 0.8, roughness: 0.12, metalness: 0.25, flatShading: true }));
-      s.body = addM(g, geo('cyBody', () => new THREE.OctahedronGeometry(1, 0).scale(1.2, 3.1, 1.2)), glass, 0, 0, 0);
-      addM(s.body, geo('cyCoreG', () => new THREE.OctahedronGeometry(0.5, 0).scale(1, 2.8, 1)), mat('cyCore', () => glowM(0xd8ecff, 3.4)), 0, 0, 0, false);
-      s.bits = new THREE.Group();
-      g.add(s.bits);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * TAU + 0.4, rr = 1.7 + (i % 2) * 0.5;
-        const m = addM(s.bits, geo('cyBit', () => new THREE.OctahedronGeometry(0.42, 0).scale(0.8, 2.1, 0.8)), glass, Math.cos(a) * rr, -1.7, Math.sin(a) * rr);
-        m.rotation.set(Math.sin(a) * 0.55, a, -Math.cos(a) * 0.55);
-      }
-      s.bits.visible = false;
-      s.y = hy(s.x, s.z);
-      s.rest = s.y + 2.3;
-      g.position.set(s.x, s.y + 42, s.z);
-      scene().add(g);
-      s.fall = 0.55; s.hit = false; s.cd = 0.5; s.boomed = false;
-      s.tele = G.FX.telegraph({ shape: 'circle', x: s.x, z: s.z, r: 6.5, dur: s.fall, color: 0x9fd0ff, k: 1.6 });
-      G.Audio.play('meteorFall');
-    },
-    update(s, dt, t, o, idle) {
-      const g = s.mesh;
-      if (!s.hit) {
-        const k = Math.min(1, s.t / s.fall);
-        g.position.y = U.lerp(s.y + 42, s.rest, k * k);
-        for (let i = 0; i < 3; i++) G.FX.trail(s.x + U.rand(-0.6, 0.6), g.position.y + U.rand(0, 3), s.z + U.rand(-0.6, 0.6), 0x9fd0ff, 1.1, 0.35, 2.6);
-        if (k < 1) return;
-        s.hit = true;
-        s.bits.visible = true;
-        G.FX.explosion(s.x, s.y, s.z, 6.5, 0x8fc0ff, 0.6 * near(s.x, s.z));
-        G.FX.ring(s.x, s.y + 0.3, s.z, 0.5, 9, 0.55, 0xd8ecff, 3);
-        G.FX.gibs(s.x, s.y + 0.6, s.z, 0x9fc8ff, 16, 0.3, 11);
-        G.FX.burst(s.x, s.y + 1, s.z, { count: 50, color: 0xcfe6ff, intensity: 3, spread: 'ring', speed: [8, 20], life: [0.3, 0.6], size: [0.5, 0.04], drag: 3, up: 3 });
-        G.Audio.play('explode', { big: true }); G.Audio.play('nova');
-        if (mine(s.owner)) { G.Render.shake(0.55); G.Game.hitstop(0.06); }
-        if (G.auth()) {
-          const st = o.stats;
-          C.forEachTarget(s.x, s.z, 6.5, (q) => {
-            const [kx, kz] = outward(q, s.x, s.z);
-            C.damage(q, 130 * st.dmgMult, { kx, kz, knock: 14, source: 'ult', by: o });
-            stun(q, 1.2);
-          });
-        }
-        return;
-      }
-      // set in the ground: turning slowly, breathing light, shooting shards at whatever comes near
-      s.body.rotation.y += dt * 0.7;
-      s.bits.rotation.y -= dt * 0.25;
-      g.position.y = s.rest + Math.sin(t * 2) * 0.08;
-      if (Math.random() < 0.5) { const a = Math.random() * TAU; G.FX.P.emit(s.x + Math.cos(a) * 1.4, s.y + 0.4, s.z + Math.sin(a) * 1.4, 0, U.rand(2, 5), 0, 0.6, 0.35, 0.02, 1.6, 2.2, 3.2, 1, 0.5, 0); }
-      const end = s.dur - 0.4;
-      if (s.t >= end) {
-        if (!s.boomed) {
-          s.boomed = true;
-          G.FX.gibs(s.x, s.rest, s.z, 0xbfdcff, 22, 0.35, 13);
-          G.FX.explosion(s.x, s.y + 1, s.z, 7, 0x9fd0ff, 0.45 * near(s.x, s.z));
-          G.FX.ring(s.x, s.y + 0.3, s.z, 0.5, 8, 0.5, 0xffffff, 2.6);
-          G.Audio.play('shatter');
-          if (G.auth()) {
-            const st = o.stats;
-            C.forEachTarget(s.x, s.z, 7, (q) => { const [kx, kz] = outward(q, s.x, s.z); C.damage(q, 105 * st.dmgMult, { kx, kz, knock: 12, source: 'ult', by: o }); });
-          }
-        }
-        g.scale.setScalar(Math.max(0.01, (s.dur - s.t) / 0.4));
-        return;
-      }
-      s.cd -= dt;
-      if (idle || s.cd > 0) return;
-      s.cd = 0.45;
-      const st = o.stats, ex = new Set();
-      for (let i = 0; i < 3; i++) {
-        const q = C.nearest(s.x, s.z, 14, ex);
-        if (!q) break;
-        ex.add(q);
-        if (q.boss) for (const b of q.boss.targets) ex.add(b);
-        const a = Math.atan2(q.z - s.z, q.x - s.x);
-        G.Proj.spawnPlayer({ x: s.x + Math.cos(a) * 1.3, z: s.z + Math.sin(a) * 1.3, y: s.y + 2.6, angle: a, speed: 30, life: 0.65, dmg: 19 * st.dmgMult,
-          size: 1.1, homing: 2, color: 0xbfe0ff, source: 'ult', by: o, cos: !G.auth() });
-      }
-      if (ex.size) {
-        G.FX.burst(s.x, s.y + 3.5, s.z, { count: 6, color: 0xd8ecff, intensity: 2.6, speed: [2, 5], life: [0.1, 0.25], size: [0.4, 0.03] });
-        if (near(s.x, s.z) > 0.4) G.Audio.play('shardShot');
-      }
-    },
-    end(s) { if (s.tele) s.tele.kill(); dropMesh(s); },
-  };
+  // ---- shard mage: the falling crystal (drawn in ultart.js) ----
   V.shCrystal = (id, x, z, dur, key) => { CL.addSummon('crystal', { id: String(id), owner: String(key), x, z, dur: U.clamp(+dur || 6, 1, 10) }); };
 
   // ---- guardian: the fortress ----
@@ -2757,111 +2669,12 @@
     if (near(s.x, s.z) > 0.4) G.Audio.play('clink');
   };
 
-  // ---- falconer: the spirit eagle ----
-  function eagleGroup() {
-    const g = new THREE.Group();
-    const body = mat('egBody', () => new THREE.MeshBasicMaterial({ color: U.hdr(0xe0ffd0, 1.6), transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const wingM = mat('egWing', () => new THREE.MeshBasicMaterial({ color: U.hdr(0xa8f07a, 1.8), transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    addM(g, geo('egBodyG', () => new THREE.SphereGeometry(0.3, 10, 8).scale(0.9, 0.8, 2.0)), body, 0, 0, 0, false);
-    addM(g, geo('egHead', () => new THREE.SphereGeometry(0.18, 10, 8)), body, 0, 0.12, 0.62, false);
-    addM(g, geo('egBeak', () => new THREE.ConeGeometry(0.07, 0.26, 5).rotateX(Math.PI / 2)), mat('hkGold', () => std(0xe8a530)), 0, 0.08, 0.85, false);
-    const wing = geo('egWingG', () => new THREE.ConeGeometry(0.42, 2.2, 4, 1).rotateZ(-Math.PI / 2).scale(1, 0.08, 1).translate(1.1, 0, 0));
-    const wL = addM(g, wing, wingM, 0.15, 0.06, 0, false), wR = addM(g, wing, wingM, -0.15, 0.06, 0, false);
-    wR.scale.x = -1;
-    for (let i = 0; i < 3; i++) { const tl = addM(g, geo('egTail', () => new THREE.ConeGeometry(0.1, 0.9, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.45)), wingM, 0, 0, -0.5, false); tl.rotation.y = (i - 1) * 0.3; }
-    g.userData.wL = wL; g.userData.wR = wR;
-    return g;
-  }
-  const EG = { T0: 0.3, PASS: 0.5, TURN: 0.25, L: 18, CLIMB: 0.45, DIVE: 0.3 };
+  // ---- falconer: the spirit eagle (drawn in ultart.js; the times of its flight here) ----
+  const EG = (CL.EG = { T0: 0.3, PASS: 0.5, TURN: 0.25, L: 18, CLIMB: 0.45, DIVE: 0.3 });
   EG.END = EG.T0 + 3 * (EG.PASS + EG.TURN) - EG.TURN; // the third run is over
   EG.HIT = EG.END + EG.CLIMB + EG.DIVE;
-  SUM.eagle = {
-    make(s) {
-      s.mesh = new THREE.Group();
-      s.bird = eagleGroup();
-      s.mesh.add(s.bird);
-      s.mesh.scale.setScalar(0.01);
-      scene().add(s.mesh);
-      s.gy = hy(s.x, s.z);
-      s.done = [false, false, false]; s.tx = s.x; s.tz = s.z; s.picked = false; s.struck = false;
-      s.px = s.x - Math.cos(s.a0) * EG.L; s.pz = s.z - Math.sin(s.a0) * EG.L; s.py = s.gy + 7;
-      G.Audio.play('eagleCry');
-      G.FX.burst(s.px, s.py, s.pz, { count: 30, color: 0xd8ffc0, intensity: 2.6, speed: [3, 9], life: [0.3, 0.6], size: [0.5, 0.04] });
-    },
-    update(s, dt, t, o) {
-      const L = EG.L, CYC = EG.PASS + EG.TURN, dirA = (k) => s.a0 + k * (TAU / 3), tt = s.t;
-      let x, y, z;
-      if (tt < EG.T0) {
-        const a = dirA(0); x = s.x - Math.cos(a) * L; z = s.z - Math.sin(a) * L; y = s.gy + 7 - tt * 6;
-      } else if (tt < EG.END) {
-        const k = Math.min(2, Math.floor((tt - EG.T0) / CYC)), u = tt - EG.T0 - k * CYC, a = dirA(k), ca = Math.cos(a), sa = Math.sin(a);
-        if (u < EG.PASS) {
-          const q = (u / EG.PASS) * 2 - 1;
-          x = s.x + ca * L * q; z = s.z + sa * L * q; y = s.gy + 1.6 + q * q * 5;
-          // the cut: the whole run at once as it crosses the middle
-          if (q >= 0 && !s.done[k]) {
-            s.done[k] = true;
-            G.FX.beam(s.x - ca * L, s.gy + 0.4, s.z - sa * L, a, L * 2, 3.4, 0xc8ffb0, 0.45);
-            G.FX.burst(s.x, s.gy + 1.2, s.z, { count: 16, color: 0xd8ffc0, intensity: 2.6, spread: 'ring', speed: [4, 10], life: [0.2, 0.4], size: [0.45, 0.03] });
-            if (near(s.x, s.z) > 0.3) G.Audio.play('hawk');
-            if (G.auth()) {
-              const st = o.stats;
-              C.line(s.x - ca * L, s.z - sa * L, a, L * 2, 4.5, (q2) => { C.damage(q2, 47 * st.dmgMult, { source: 'ult', by: o, kx: ca, kz: sa, knock: 3 }); markEnemy(q2, 4, 1); });
-            }
-          }
-        } else {
-          // banking round the circle to the start of the next run, climbing a little
-          const q = (u - EG.PASS) / EG.TURN, a2 = dirA(k + 1) + Math.PI, b = a + U.angleDiff(a, a2) * q;
-          x = s.x + Math.cos(b) * L; z = s.z + Math.sin(b) * L; y = s.gy + 6.6 + Math.sin(q * Math.PI) * 1.5;
-        }
-      } else {
-        // up high above the prey, then straight down on it
-        if (!s.picked && G.auth()) {
-          s.picked = true;
-          let best = null, bk = -1;
-          C.forEachTarget(s.x, s.z, 16, (q) => { const v = (q.isBoss ? 1e7 : 0) + (q.elite ? 1e5 : 0) + (q.hp || 0); if (v > bk) { bk = v; best = q; } });
-          s.prey = best;
-          if (best) G.Net.vis('rgTalon', s.id, R1(best.x), R1(best.z));
-        }
-        const a = dirA(2), ex = s.x + Math.cos(a) * L, ez = s.z + Math.sin(a) * L;
-        const ux = s.tx, uz = s.tz, top = s.gy + 16;
-        if (tt < EG.END + EG.CLIMB) {
-          const q = U.smoothstep(0, 1, (tt - EG.END) / EG.CLIMB);
-          x = U.lerp(ex, ux, q); z = U.lerp(ez, uz, q); y = U.lerp(s.gy + 6.6, top, q);
-        } else {
-          const q = Math.min(1, (tt - EG.END - EG.CLIMB) / EG.DIVE);
-          x = ux; z = uz; y = U.lerp(top, hy(ux, uz) + 1, q * q);
-        }
-        if (tt >= EG.HIT && !s.struck) {
-          s.struck = true;
-          const gy = hy(ux, uz);
-          G.FX.explosion(ux, gy, uz, 3.2, 0xc8ffb0, 0.45 * near(ux, uz));
-          G.FX.burst(ux, gy + 1, uz, { count: 40, color: 0xe8ffd8, intensity: 3, speed: [5, 14], life: [0.3, 0.6], size: [0.5, 0.04], drag: 2.5 });
-          G.FX.ring(ux, gy + 0.3, uz, 0.5, 5, 0.45, 0xd8ffc0, 3);
-          G.Audio.play('hawk'); G.Audio.play('slam');
-          if (mine(s.owner)) { G.Render.shake(0.45); G.Game.hitstop(0.06); }
-          s.bird.visible = false;
-          if (G.auth()) {
-            const st = o.stats, q = s.prey;
-            if (q && q.alive) { C.damage(q, 315 * st.dmgMult, { source: 'ult', by: o, kx: q.x - s.x, kz: q.z - s.z, knock: 8 }); stun(q, 1.5); markEnemy(q, 4, 1); }
-            C.forEachTarget(ux, uz, 3, (q2) => { if (q2 === q) return; const [kx, kz] = outward(q2, ux, uz); C.damage(q2, 63 * st.dmgMult, { kx, kz, knock: 8, source: 'ult', by: o }); });
-          }
-        }
-      }
-      const vx = x - s.px, vy = y - s.py, vz = z - s.pz;
-      s.px = x; s.py = y; s.pz = z;
-      s.mesh.position.set(x, y, z);
-      const hv = Math.hypot(vx, vz);
-      if (hv > 1e-4) face(s.mesh, Math.atan2(vz, vx));
-      s.bird.rotation.x = U.clamp(Math.atan2(-vy, hv + 1e-4), -0.7, 1.4);
-      const sc = 3.4 * Math.min(1, s.t / 0.25) * (s.struck ? 0 : 1);
-      s.mesh.scale.setScalar(Math.max(0.01, sc));
-      flap(s.bird, t * (tt > EG.END + EG.CLIMB ? 2 : 9), tt > EG.END + EG.CLIMB ? 0.25 : 1);
-      if (!s.struck) for (let i = 0; i < 2; i++) G.FX.trail(x + U.rand(-1, 1), y + U.rand(-0.3, 0.3), z + U.rand(-1, 1), 0xb8f07a, 0.8, 0.35, 2.2);
-    },
-    end(s) { dropMesh(s); },
-  };
-  V.rgEagle = (id, x, z, a0, key) => { CL.addSummon('eagle', { id: String(id), owner: String(key), x, z, a0: +a0 || 0, dur: EG.HIT + 0.3 }); };
+  // (it stays 1.6 s past the strike: the claw scars and the feathers settle; nothing it does is that late)
+  V.rgEagle = (id, x, z, a0, key) => { CL.addSummon('eagle', { id: String(id), owner: String(key), x, z, a0: +a0 || 0, dur: EG.HIT + 1.6 }); };
   V.rgTalon = (id, x, z) => { id = String(id); for (const s of CL.summons) if (s.id === id && s.kind === 'eagle') { s.tx = +x || s.tx; s.tz = +z || s.tz; } };
 
   // ---- pyromancer: the phoenix ----
@@ -3015,72 +2828,7 @@
     later(0.3, () => { G.FX.explosion(x, y1, z, 2.6, 0xff7a2a, 0.1 * near(x, z)); if (near(x, z) > 0.3) G.Audio.play('explode'); });
   };
 
-  // ---- cleric: the angel ----
-  function angelGroup(s) {
-    const g = new THREE.Group();
-    const light = ownMat(s, addMat(0xfff4d8, 1.5, 0.85));
-    const wingM = ownMat(s, addMat(0xffeebb, 1.4, 0.55, THREE.DoubleSide));
-    const gold = mat('anGold', () => glowM(0xffd98a, 3));
-    addM(g, geo('anRobe', () => new THREE.ConeGeometry(0.75, 2.6, 12, 1, true)), light, 0, 0, 0, false);
-    addM(g, geo('anChest', () => new THREE.SphereGeometry(0.42, 12, 8).scale(1, 1.2, 0.8)), light, 0, 1.25, 0, false);
-    addM(g, geo('anHead', () => new THREE.SphereGeometry(0.3, 12, 8)), light, 0, 1.95, 0, false);
-    addM(g, geo('anHalo', () => new THREE.TorusGeometry(0.42, 0.05, 6, 28).rotateX(Math.PI / 2)), gold, 0, 2.45, 0, false);
-    s.wings = [];
-    for (const sx of [-1, 1]) {
-      const w = new THREE.Group();
-      w.position.set(sx * 0.3, 1.35, -0.25);
-      g.add(w);
-      for (let i = 0; i < 5; i++) {
-        const f = addM(w, geo('anFeather', () => new THREE.PlaneGeometry(0.55, 2.8).translate(0, 1.4, 0)), wingM, sx * i * 0.12, 0, 0, false);
-        f.rotation.z = -sx * (0.35 + i * 0.32);
-        f.scale.set(1, 1 - i * 0.12, 1);
-      }
-      s.wings.push({ g: w, sx });
-    }
-    const sw = addM(g, geo('anSword', () => new THREE.BoxGeometry(0.1, 2.2, 0.03).translate(0, 1.1, 0)), gold, 0.62, 1.2, 0.2, false);
-    sw.rotation.z = -0.2;
-    return g;
-  }
-  SUM.angel = {
-    make(s) {
-      s.mesh = new THREE.Group();
-      s.body = angelGroup(s);
-      s.body.scale.setScalar(1.5);
-      s.mesh.add(s.body);
-      scene().add(s.mesh);
-      const o = HS.get(s.owner);
-      if (o) { s.x = o.x; s.z = o.z; }
-      s.mesh.position.set(s.x, hy(s.x, s.z) + 20, s.z);
-      G.Audio.play('angel');
-    },
-    update(s, dt, t, o) {
-      const k = U.easeOutCubic(Math.min(1, s.t / 0.7)), out = s.t > s.dur - 0.5 ? (s.t - (s.dur - 0.5)) / 0.5 : 0;
-      const bx = o.x - Math.cos(o.facing) * 1.6, bz = o.z - Math.sin(o.facing) * 1.6;
-      s.x = U.damp(s.x, bx, 5, dt); s.z = U.damp(s.z, bz, 5, dt);
-      const y = hy(s.x, s.z) + 3.4 + Math.sin(t * 1.6) * 0.25 + (1 - k) * 16 + out * 6;
-      s.mesh.position.set(s.x, y, s.z);
-      s.mesh.rotation.y = U.dampAngle(s.mesh.rotation.y, Math.PI / 2 - o.facing, 4, dt);
-      for (const w of s.wings) w.g.rotation.y = w.sx * (0.35 + Math.sin(t * 2.2) * 0.22);
-      const op = 1 - out;
-      for (const m of s.mats) m.opacity = (m.side === THREE.DoubleSide ? 0.55 : 0.85) * op;
-      if (Math.random() < 0.7) G.FX.P.emit(s.x + U.rand(-2.5, 2.5), y + U.rand(-1, 2), s.z + U.rand(-2.5, 2.5), 0, U.rand(-1.5, -0.5), 0, 1.2, 0.35, 0.02, 2.8, 2.6, 2, 1, 0.3, 0);
-      if (Math.random() < 0.25) G.FX.trail(s.x, y + 3.4, s.z, 0xffeebb, 0.9, 0.4, 2.2);
-    },
-    end(s) { dropAll(s); },
-  };
-  V.clAngel = (id, dur, key) => {
-    CL.addSummon('angel', { id: String(id), owner: String(key), x: 0, z: 0, dur: U.clamp(+dur || 6, 1, 10) });
-    const h = ownerOf(key);
-    if (h) for (let i = 0; i < 3; i++) later(i * 0.15, () => G.FX.ring(h.x, h.y + 0.3, h.z, 0.5, 14, 0.7, 0xfff0c0, 2.4));
-  };
-  V.clSmite = (x, z) => {
-    const y = hy(x, z);
-    G.FX.lightning(x, y + 18, z, x, y + 0.2, z, 0xfff0b0, 0.7, 0.3, 0.15);
-    G.FX.lightning(x + 0.2, y + 18, z, x, y + 0.2, z, 0xffffff, 0.3, 0.25, 0.05);
-    G.FX.ring(x, y + 0.2, z, 0.3, 2.6, 0.35, 0xffeebb, 2.8);
-    G.FX.burst(x, y + 0.8, z, { count: 18, color: 0xfff4c8, intensity: 2.8, spread: 'up', speed: [3, 8], life: [0.25, 0.5], size: [0.45, 0.03] });
-    if (near(x, z) > 0.3) G.Audio.play('smite');
-  };
+  // ---- cleric: the angel and its judgements (drawn in ultart.js) ----
 
   // ---- berserker: the great cleave ----
   V.bzWind = (x, z, key, dur) => {
