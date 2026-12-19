@@ -534,7 +534,7 @@
           if (held && held.alive) C.damage(held, PP.zip.drag * w * PP.zip.self * s.meteorMult * s.dmgMult, { canCrit: false, source: 'puppet', by: h });
         } },
     ],
-    ult: { name: '꼭두각시 군무', icon: 'puppets', desc: '13m 안에서 가장 강한 적 여섯(보스 제외)에 실을 걸어 6초 동안 조종: 인형이 된 적은 곁의 적에게 달려들어 0.8초마다 공격(피해 26×무게)하고, 곁에 아무도 없으면 제 몸을 때림. 남은 실(둘 이상)은 보스를 묶어 40% 느리게 하고 0.5초마다 실 하나당 피해 8. 끝나면 인형들을 조준한 곳으로 한꺼번에 내던짐: 떨어진 자리 2.2m(무거울수록 넓음)에 피해 45×무게와 0.4초 기절, 던져진 인형은 그 70%를 입음' },
+    ult: { name: '꼭두각시 군무', icon: 'puppets', desc: '13m 안에서 가장 강한 적 여섯(보스 제외)에 실을 걸어 6초 동안 조종. 인형이 된 적은 곁의 적에게 달려들어 0.8초마다 공격하고(피해 26×무게), 곁에 아무도 없으면 제 몸을 때림. 남은 실이 둘 이상이면 보스를 묶어 40% 느리게 하고 0.5초마다 실 하나당 피해 8. 끝에 인형들을 조준한 곳으로 한꺼번에 내던져 떨어진 자리 2.2m(무거울수록 넓음)에 피해 45×무게와 0.4초 기절, 던져진 인형은 그 70%를 입음' },
     // the thread or the throw, as the caster's hands had it
     castArgs(h, i, a) { if (i === 1) a.ch = h.ppE ? 1 : 0; },
     viewKey: (h) => (h.ppE ? 1 : 0),

@@ -105,7 +105,7 @@
   N.createRoom = () => enterRoom(randomCode(), 'host');
   N.joinRoom = (code) => {
     code = String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
-    if (code.length < 4) { N.reason = '방 코드를 확인해 주세요'; G.Events.emit('net'); return Promise.resolve(false); }
+    if (code.length < 4) { N.reason = '방 코드를 확인하세요'; G.Events.emit('net'); return Promise.resolve(false); }
     return enterRoom(code, 'guest');
   };
   async function enterRoom(code, role, tries = 0) {
@@ -290,7 +290,7 @@
   N.waiting = function () {
     if (N.role !== 'guest') return '';
     if (!N.hostSeen) {
-      if (N.oddHost) return '방장과 게임 버전이 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요';
+      if (N.oddHost) return '방장과 게임 버전이 다릅니다. 둘 다 새로고침하고 다시 들어오세요';
       return performance.now() - (N.joinAt || 0) > 7000 ? '방을 찾지 못했습니다. 코드가 맞는지, 방장이 방을 열어 두었는지 확인하고, 안 되면 둘 다 새로고침하세요' : '방장을 찾는 중...';
     }
     if (N.me && !N.roster.includes(N.me)) {

@@ -95,7 +95,7 @@
     },
     skills: [
       { name: '해골 일으키기', icon: 'raise', kind: 'place', cd: 9, range: 14, ring: () => 2.2,
-        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'전사 소집\' 카드 하나당 하나 더). 10초 동안 가장 가까운 적에게 달려가 칼을 휘두름. 해골 전사는 최대 10. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 기사도 함께 일으킴: 14초 동안 7m 안의 적을 끌어당겨 맞서며(체력: 내 최대 체력의 3배, 방어력: 70 + 내 방어력) 대검으로 앞쪽을 넓게 베고, 방패 돌진(6초마다 떨어진 적에게 돌진해 길목의 적 1초 기절)과 대지 강타(8초마다 둘레의 적 기절, 자기 체력 회복)를 씀',
+        desc: '정한 자리의 땅을 갈라 해골 전사 셋을 일으킴(영혼이 5개 이상이면 넷, \'전사 소집\' 카드 하나당 하나 더). 해골 전사는 10초 동안 가장 가까운 적에게 달려가 칼을 휘두르고, 최대 10구까지 섬. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 기사도 일으킴. 해골 기사는 14초 동안 7m 안의 적을 끌어당겨 맞서며 대검으로 앞쪽을 넓게 벰(체력은 내 최대 체력의 3배, 방어력은 70 + 내 방어력). 6초마다 떨어진 적에게 방패 돌진(길목의 적 1초 기절), 8초마다 대지 강타(둘레의 적 기절, 자기 체력 회복)',
         up: '해골 피해 <b>+45%</b>, 유지 <b>+2초</b>',
         use(h, a) {
           if (!h.auth) return; // the host raises them (it counts the souls) and tells everyone
@@ -122,7 +122,7 @@
           C.forEachTarget(h.x, h.z, 4.5, (t) => { const [kx, kz] = outward(t, h.x, h.z); C.damage(t, (A.burst + A.burstPer * n) * s.dmgMult, { kx, kz, knock: 6, source: 'skill', by: h }); });
         } },
       { name: '해골 궁수', icon: 'skelbow', kind: 'place', cd: 12, range: 14, ring: () => 1.8,
-        desc: '정한 자리에 해골 궁수 둘을 일으킴(영혼이 5개 이상이면 셋, \'궁수 소집\' 카드 하나당 하나 더). 12초 동안 그 자리에 서서 16m 안의 적에게 화살을 쏨. 해골 궁수는 최대 4. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 마법사도 함께 일으킴: 14초 동안 떠서 쫓아가는 영혼 화살을 쏘고, 시체 폭발(5초마다 적이 가장 많이 모인 곳을 터뜨림)과 망자 소환(7초마다 적 곁에 해골 전사 둘)을 씀',
+        desc: '정한 자리에 해골 궁수 둘을 일으킴(영혼이 5개 이상이면 셋, \'궁수 소집\' 카드 하나당 하나 더). 해골 궁수는 12초 동안 그 자리에 서서 16m 안의 적에게 화살을 쏘고, 최대 4구까지 섬. 영혼이 가득(10개)하면 영혼 5개를 써서 해골 마법사도 일으킴. 해골 마법사는 14초 동안 떠다니며 적을 쫓아가는 영혼 화살을 쏨. 5초마다 시체 폭발(적이 가장 많이 모인 곳), 7초마다 망자 소환(적 곁에 해골 전사 둘)',
         up: '해골 궁수·마법사 피해 <b>+40%</b>, 유지 <b>+15%</b>',
         use(h, a) {
           if (!h.auth) return;
@@ -137,7 +137,7 @@
           }
         } },
     ],
-    ult: { name: '망자의 문', icon: 'gate', desc: '조준한 곳에 거대한 뼈의 문을 세움: 열리는 순간 6m 안의 적을 망자의 손이 1.5초 붙잡고, 해골 전사 12구가 셋씩 쏟아져 나와 문이 닫힐 때까지 싸움. 문 곁 9m에서 쓰러진 적은 해골 전사로 일어나 함께 싸움(최대 6구). 6초 뒤 문이 닫히며 7m를 휩쓰는 영혼 폭발(모은 영혼 하나당 +15%, 영혼은 그대로 남음)' },
+    ult: { name: '망자의 문', icon: 'gate', desc: '조준한 곳에 뼈의 문을 세움. 문이 열리면 망자의 손이 6m 안의 적을 1.5초 붙잡고, 해골 전사 12구가 셋씩 나와 문이 닫힐 때까지 싸움. 문 9m 안에서 쓰러진 적도 해골 전사로 일어나 함께 싸움(최대 6구). 6초 뒤 문이 닫히며 영혼 폭발이 7m를 휩쓺(모은 영혼 하나당 +15%, 영혼은 줄지 않음)' },
     // a soul for every death close by (the host counts them; the gauge reaches the player with its hero)
     // ('영혼 착취' reaches further and sometimes reaps two). Near an open gate the dead get up again.
     onNearKill(h, e) {
@@ -651,7 +651,7 @@
           });
         } },
     ],
-    ult: { name: '사건의 지평선', icon: 'horizon', desc: '조준한 곳에 거대한 특이점을 엶: 3.5초 동안 9m 안의 모든 것을 빨아들이며 갈아 대고(보스·정예에겐 1.5배), 끝에 초신성으로 폭발해 10m를 날려 버림' },
+    ult: { name: '사건의 지평선', icon: 'horizon', desc: '조준한 곳에 특이점을 엶. 3.5초 동안 9m 안의 모든 것을 빨아들여 갈아 대고(보스와 정예에게 1.5배), 끝에 초신성으로 터져 10m를 날려 버림' },
     // the press: counted a few times a second, used by every hit
     tick(h, dt) {
       h.pressT = (h.pressT || 0) - dt;
@@ -911,8 +911,8 @@
   const DR_TO_BEAR = { name: '곰으로 변신', icon: 'paw', desc: '조준한 쪽으로 최대 6m 뛰어올라(공중에서 무적) 곰이 되어 내려찍음: 4m 안의 적에게 피해, 0.8초 기절, 밀쳐 냄' };
   const DR_TO_PERSON = { name: '사람으로 변신', icon: 'shift', desc: '곰이 잎사귀로 흩어지며 조준 반대쪽으로 5m 물러남: 떠난 자리에 덩굴이 솟아 4m 안의 적을 1.2초 묶고 피해, 자신과 그 자리 6m 안의 동료 체력 8% 회복' };
   def({
-    id: 'druid', tier: 3, name: '드루이드', role: '변신하는 순간마다 싸움을 뒤집는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
-    trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유하며, 곰일 때는 받는 피해가 25% 줄고 방어력이 5 오르며 발톱으로 싸웁니다. 모습을 바꾸는 순간이 곧 기술입니다: 곰이 될 때는 조준한 곳으로 뛰어들어 내려찍고(기절), 사람이 될 때는 뒤로 물러나며 떠난 자리를 덩굴로 묶고 동료와 함께 회복합니다.' },
+    id: 'druid', tier: 3, name: '드루이드', role: '곰과 사람을 오가는 숲의 수호자', emblem: 'paw', css: '#7ec85a', energy: 0x9fe86a, ultDur: 8, orb: false,
+    trait: { name: '두 개의 모습', desc: '사람일 때는 가시 씨앗을 쏘고 숲으로 치유합니다. 곰일 때는 받는 피해가 25% 줄고 방어력이 5 오르며 발톱으로 싸웁니다. 곰이 될 때는 조준한 곳으로 뛰어들어 내려찍고(기절), 사람으로 돌아올 때는 뒤로 물러나며 떠난 자리를 덩굴로 묶고 동료와 함께 회복합니다.' },
     basic: { name: '가시 씨앗', icon: 'thorn', desc: '사람: 두 갈래로 날아가 맞은 적을 잠깐 느리게 하는 가시 씨앗 / 곰: 앞쪽을 넓게 할퀴는 발톱', spread: 0.14 },
     bear: { name: '곰 발톱', icon: 'claw', desc: '앞쪽을 넓게 할퀴어 밀쳐 내는 곰의 발톱', melee: { r: 3.3, arc: 2.2 }, knock: 7, sfx: 'swingHeavy', dmgK: 2.3, color: 0xe8c890 },
     basicOf: (h) => (h.form === 1 ? h.cls.bear : h.cls.basic),
@@ -943,7 +943,7 @@
         view: (h) => (h.form === 1 ? DR_BEAR_S3 : null),
         use(h, a) { if ((a.ch || 0) >= 0.5) bearQuake(h, a); else grove(h, a); } },
     ],
-    ult: { name: '세계수 강림', icon: 'worldtree', desc: '그 자리에 8초 동안 거대한 세계수가 솟아남: 솟는 순간 9m 안의 적을 뿌리로 휘감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력 2% 회복과 주는 피해 +15%, 적은 40% 느려지고, 매초 적이 가장 많이 모인 두 곳에서 가시 뿌리가 솟아 반지름 2.5m 안의 적을 모두 꿰뚫음' },
+    ult: { name: '세계수 강림', icon: 'worldtree', desc: '선 자리에 8초 동안 세계수가 솟음. 솟는 순간 9m 안의 적을 뿌리로 감아 2초 묶고 피해. 나무 그늘(9m) 안의 동료는 초당 최대 체력의 2%를 회복하고 주는 피해 +15%, 적은 40% 느려짐. 매초 적이 가장 많이 모인 두 곳에서 가시 뿌리가 솟아 2.5m 안의 적을 모두 꿰뚫음' },
     // which form cast it travels with the cast (so the host runs the same one); the change carries the new form
     castArgs(h, i, a) { a.ch = i === 2 ? (h.form ? 0 : 1) : h.form ? 1 : 0; },
     flags: (h) => (h.form ? 1 : 0),
@@ -1350,7 +1350,7 @@
           if (h.auth) cutHit(h, c, false);
         } },
     ],
-    ult: { name: '삼연 일섬', icon: 'triple', desc: '눈에 보이지 않는 속도로 조준한 곳을 세 방향에서 가로지르며 벰(그동안 무적): 세 일섬이 한가운데서 별 모양으로 겹쳐 그 자리의 적은 세 번 모두 맞고, 마지막 일섬은 반드시 치명타. 베인 적은 칼을 거둘 때까지 그 자리에 멈춰 섬. 별 한가운데에 내려서며 칼을 거두는 순간 베인 적 모두에게 한 번 더 피해를 주고 0.9초 더 묶어 두며, 가장 강한 적에게는 반드시 치명타인 마무리 일격. 기세가 많을수록 강함' },
+    ult: { name: '삼연 일섬', icon: 'triple', desc: '조준한 곳을 세 방향에서 가로지르며 벰(그동안 무적). 세 일섬은 한가운데서 별 모양으로 겹쳐 그 자리의 적은 세 번 다 맞고, 마지막 일섬은 반드시 치명타. 베인 적은 칼을 거둘 때까지 그 자리에 멈춰 섬. 별 한가운데에 내려서서 칼을 거두면 베인 적 모두에게 한 번 더 피해를 주고 0.9초 더 묶으며, 가장 강한 적에게는 반드시 치명타인 마무리 일격. 기세가 많을수록 강함' },
     dealtK: (h) => 1 + 0.025 * (h.res || 0),
     // every third swing is the big one ('검풍': and it cuts a short line ahead as well; every machine
     // swings, so each draws it and the host deals it)
@@ -1788,7 +1788,7 @@
     stats(s) { s.maxHp = 100; s.dmg = 12.5; s.fireRate = 3.0; s.projSpeed = 28; s.projLife = 0.75; s.projSize = 1.0; s.ricochet += 1; },
     skills: [
       { name: '불협화음', icon: 'discord', kind: 'aim', cd: 6, range: 8, line: (ch, s) => ({ len: 8 * (0.9 + 0.1 * s.lanceWidth), w: 6 }),
-        desc: '조준한 쪽 부채꼴(8m)로 귀를 찢는 불협화음: 피해를 주고 멀리 밀쳐 내며 2초 동안 40% 느리게 함',
+        desc: '조준한 쪽 부채꼴(8m)로 불협화음을 터뜨려 피해를 주고 멀리 밀쳐 내며 2초 동안 40% 느리게 함',
         up: '불협화음 피해 <b>+45%</b>, 거리 <b>+20%</b>',
         use(h, a) {
           const s = h.stats, ang = a.ang, R = 8 * (0.9 + 0.1 * s.lanceWidth);

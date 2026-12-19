@@ -113,7 +113,7 @@
       // on an ordinary website the whole link is the invite; on claude.ai only the code travels
       const link = G.Net.inviteLink();
       const done = () => setStatus('lobby-status', link ? '초대 링크를 복사했습니다' : '방 코드를 복사했습니다');
-      const fail = () => setStatus('lobby-status', link ? '복사할 수 없습니다. 이 링크를 직접 보내세요: ' + link : '복사할 수 없습니다. 코드를 직접 알려 주세요', true);
+      const fail = () => setStatus('lobby-status', link ? '복사할 수 없습니다. 이 링크를 직접 보내세요: ' + link : '복사할 수 없습니다. 코드를 직접 보내세요', true);
       try { navigator.clipboard.writeText(link || G.Net.code).then(done, fail); } catch (e) { fail(); }
     });
     $('coop-colors').innerHTML = G.HERO_PAL.map((p, i) => `<button class="swatch" data-c="${i}" style="--c:${p.css}" aria-label="${p.name}"></button>`).join('');
@@ -258,10 +258,10 @@
   // ---------------- difficulty ----------------
   // [how strong the enemies are against normal, a line on who it is for]
   const DIFF_TEXT = {
-    easy: ['÷1.7', '처음이거나 조합을 편하게 시험해 볼 때'],
-    normal: ['기준', '조합을 쌓아 끝까지 가는 기본 아레나'],
-    hard: ['×1.4', '조합이 맞물려야 버팁니다'],
-    hell: ['×2.38', '섬이 지옥불에 물듭니다. 보스의 한 방이 곧 끝'],
+    easy: ['÷1.7', '처음 하거나 카드 조합을 시험할 때'],
+    normal: ['기준', '기본 난이도'],
+    hard: ['×1.4', '카드 조합이 맞아야 버팁니다'],
+    hell: ['×2.38', '섬이 지옥불에 물들고, 보스에게 한 방 맞으면 끝납니다'],
   };
   UI.renderDiff = function () {
     const Gm = G.Game, cur = G.Settings.diff;
@@ -312,7 +312,7 @@
     $('lobby-code').textContent = N.code || '-----';
     if (N.p2p && !UI.lobbyP2P) {
       UI.lobbyP2P = true;
-      $('lobby-help').textContent = '초대 링크를 받은 친구는 누르기만 하면 이 방에 들어옵니다. 설치는 필요 없고 게스트로도 들어옵니다.';
+      $('lobby-help').textContent = '친구가 초대 링크를 열면 바로 이 방에 들어옵니다. 게스트로도 됩니다.';
       $('btn-copy-code').textContent = '초대 링크 복사';
     }
     const list = N.lobbyList(), ul = $('lobby-roster');
@@ -536,8 +536,9 @@
     document.querySelectorAll('.rec-tab').forEach((b) => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
     $('rec-body').innerHTML = t === 'cls' ? recClasses() : t === 'hist' ? recHistory() : recSummary();
     // one footnote, for whichever page is open
-    const who = G.Account.guest ? '게스트 기록, ' : G.Account.cur ? G.Account.name + ' 계정 기록, ' : '';
-    document.querySelector('.rec-note').textContent = (t === 'cls' ? '혼자 하기와 같이 하기 합산 (같이 하기 점수는 팀 점수). ' : t === 'hist' ? '최근 40판까지. ' : '') + who + '이 브라우저에만 저장됩니다.';
+    // (an account linked to the server keeps its records there too)
+    const A = G.Account, who = A.guest ? '게스트 기록, ' : A.cur ? A.name + ' 계정 기록, ' : '', where = !A.guest && A.cur && A.ck ? '서버에도 저장됩니다.' : '이 브라우저에만 저장됩니다.';
+    document.querySelector('.rec-note').textContent = (t === 'cls' ? '혼자 하기와 같이 하기 합산 (같이 하기 점수는 팀 점수). ' : t === 'hist' ? '최근 40판까지. ' : '') + who + where;
   };
   function recSummary() {
     const d = G.Save.data, R = G.Save.rec(), Gm = G.Game;

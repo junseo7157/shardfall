@@ -118,7 +118,7 @@
           });
         } },
     ],
-    ult: { name: '뇌신 강림', icon: 'thundergod', desc: '번개 그 자체가 되어(무적) 2.9초 동안 적에게서 적으로 번쩍이며 0.24초마다 내리침: 한 번에 피해 60, 곁의 적 둘에게 튀는 번개(절반). 아직 맞지 않은 적부터 노리고, 그동안에도 주먹은 계속 나감. 마지막에 선 자리에서 천둥이 터져 7m 안의 적에게 피해 150과 1초 기절' },
+    ult: { name: '뇌신 강림', icon: 'thundergod', desc: '번개가 되어(무적) 2.9초 동안 적에서 적으로 번쩍이며 0.24초마다 내리침. 한 번에 피해 60, 곁의 적 둘에게 그 절반이 튐. 아직 맞지 않은 적부터 노리고, 그동안에도 주먹은 계속 나감. 끝에 선 자리에서 천둥이 터져 7m 안의 적에게 피해 150과 1초 기절' },
     // a fist: the discharge when the gauge is full (the host's call: it keeps the gauge), and a
     // brighter one while overloaded
     swingMod(h) {
@@ -508,7 +508,7 @@
           G.Enemies.later(AL.stone.fly, () => goldBurst(h, x, z, R, AL.stone.gold, AL.stone.dmg * s.meteorMult * s.dmgMult));
         } },
     ],
-    ult: { name: '현자의 솥', icon: 'cauldron', desc: '조준한 곳에 거대한 솥을 끓임: 6초 동안 0.35초마다 10m 안의 적에게 물약을 쏘아 올림(산성: 피해 26과 맹독 2중첩 / 화염: 2m 폭발 34와 불태움 / 서리: 피해 22와 1초 빙결, 차례로). 끝나면 솥이 끓어 넘쳐 6m 안의 적에게 피해 110과 맹독 3중첩' },
+    ult: { name: '현자의 솥', icon: 'cauldron', desc: '조준한 곳에 솥을 걸어 끓임. 6초 동안 0.35초마다 10m 안의 적에게 물약을 쏘아 올리는데, 산성(피해 26, 맹독 2중첩), 화염(2m 폭발 34, 불태움), 서리(피해 22, 1초 빙결) 순서로 돌아감. 끝에 솥이 끓어 넘쳐 6m 안의 적에게 피해 110과 맹독 3중첩' },
     // ('황금 연성': the stone comes back sooner)
     cdK: (h, i) => (i === 3 ? 1 - 0.3 * cv(h, 'alGold') : 1),
     // (host) the poison ticks twice a second on whatever this alchemist poisoned
@@ -931,7 +931,7 @@
           });
         } },
     ],
-    ult: { name: '혈월', icon: 'bloodcrescent', desc: '선 자리에 붉은 달을 띄움(움직여도 달은 그 자리에 머묾): 6초 동안 그 둘레 14m 안의 모든 적이 출혈(초당 14)하고, 0.5초마다 10m 안의 가까운 적 넷에게서 피를 빨아들임(하나당 피해 26, 첫 적은 그 40%를 회복하고 다음 적부터는 절반씩. 어디에 있든 혈마도사에게 돌아옴). 그동안 혈기가 가득 차고 스킬에 체력을 바치지 않음' },
+    ult: { name: '혈월', icon: 'bloodcrescent', desc: '선 자리에 붉은 달을 띄움. 움직여도 달은 그 자리에 머묾. 6초 동안 달 둘레 14m 안의 모든 적이 출혈(초당 14)하고, 0.5초마다 10m 안의 가까운 적 넷에게서 피를 빨아들임(하나당 피해 26). 첫 적에게서는 그 40%를, 다음 적부터는 절반씩을 회복하며, 피는 어디에 있든 혈마도사에게 돌아옴. 그동안 혈기가 가득 차고 스킬에 체력을 바치지 않음' },
     dealtK: (h) => (1 + HM.fury * (h.res || 0)) * (h.hmPactT > 0 ? HM.pact.dmg : 1),
     // the pact pierces; '피의 서약' makes cooldowns run faster while it lasts (its own aura)
     onShot: (h) => (h.hmPactT > 0 ? PACT_SHOT : null),
@@ -1634,7 +1634,7 @@
           swanFly(h, (a.x || 0) - Math.cos(ang) * d, (a.z || 0) - Math.sin(ang) * d, a.x || 0, a.z || 0, asc, 1, false);
         } },
     ],
-    ult: { name: '북두칠성', icon: 'dipper', desc: `정한 자리에 북두칠성을 내림: 손잡이 끝(내 쪽)부터 국자까지 일곱 별이 차례로 떨어져 곁의 적에게 피해 ${D0.handle}(국자의 네 별은 ${D0.bowl}), 마지막에 국자가 쏟아지며 ${D0.pourR}m 안의 적에게 피해 ${D0.pour}, ${D0.stun}초 기절` },
+    ult: { name: '북두칠성', icon: 'dipper', desc: `정한 자리에 북두칠성을 내림. 손잡이 끝(내 쪽)부터 국자까지 일곱 별이 차례로 떨어져 곁의 적에게 피해 ${D0.handle}(국자의 네 별은 ${D0.bowl}). 끝에 국자가 쏟아지며 ${D0.pourR}m 안의 적에게 피해 ${D0.pour}, ${D0.stun}초 기절` },
     ultStart(h) {
       const D = ST.dipper, s = h.stats, p = ultSpot(h, D.R, D.min), x = R1(p.x), z = R1(p.z);
       const ang = R2(U.dist(h.x, h.z, x, z) > 0.5 ? Math.atan2(z - h.z, x - h.x) : normA(h.facing));
@@ -2368,7 +2368,7 @@
           if (pts.length) G.Net.vis('tsSealed', pts, R1(R));
         } },
     ],
-    ult: { name: '구미호 강림', icon: 'ninetail', desc: '거대한 구미호를 불러 7초 동안 곁에 둠: 0.2초마다 13m 안의 적에게 여우불을 날려 맞은 곳 2.4m를 태움(피해 30, 둘레는 60%). 부르는 순간 적에게 붙어 있던 부적이 모두 한꺼번에 두 배로 터짐' },
+    ult: { name: '구미호 강림', icon: 'ninetail', desc: '구미호를 불러 7초 동안 곁에 둠. 구미호는 0.2초마다 13m 안의 적에게 여우불을 날려 맞은 곳 2.4m를 태움(피해 30, 둘레는 60%). 부르는 순간 적에게 붙어 있던 부적이 모두 두 배로 터짐' },
     // (every machine) the papers stuck on enemies: shown, and gone off when their time comes
     timers(h, dt) {
       for (const t of STICK) {

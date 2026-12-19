@@ -172,7 +172,7 @@
           if (cv(h, 'shTwin')) G.Enemies.later(0.5, () => { const q = densest(a.x, a.z, 9, 3); h.castMeteor(q ? q.x : a.x, q ? q.z : a.z, 0.7); });
         } },
     ],
-    ult: { name: '파편 강림', icon: 'crystal', desc: '조준한 곳에 하늘에서 거대한 마력 수정을 떨어뜨림: 6.5m 안의 적에게 큰 피해와 1.2초 빙결. 수정은 5초 동안 땅에 박혀 주변 적에게 파편을 쏘아대고, 마지막에 산산이 부서지며 폭발' },
+    ult: { name: '파편 강림', icon: 'crystal', desc: '조준한 곳에 마력 수정을 떨어뜨려 6.5m 안의 적에게 큰 피해를 주고 1.2초 얼림. 수정은 5초 동안 그 자리에 남아 가까운 적에게 파편을 쏘다가 부서지며 폭발' },
     // '끝없는 순환' lengthens the surge and makes it faster
     onSkill(h) { h.surgeT = 2 + 0.7 * cv(h, 'shSurge'); },
     rateK: (h) => (h.surgeT > 0 ? 1.4 + 0.05 * cv(h, 'shSurge') : 1),
@@ -253,7 +253,7 @@
           });
         } },
     ],
-    ult: { name: '성채 강림', icon: 'castle', desc: '조준한 곳(10m 안)으로 뛰어올라 망치로 땅을 내려쳐 7.5m 안의 적을 날려 보내고(피해 110, 1.2초 기절), 그 자리에 5초 동안 황금 성벽을 둘러 세움: 적은 성 안으로 들어오지 못하고 적 탄은 성벽에 막힘. 안의 동료는 받는 피해 40% 감소와 회복. 성 안에서 망치를 휘두를 때마다 성벽이 울려 성벽에 붙은 적 모두가 그 절반의 피해를 입음. 밀려나지 않는 보스는 성 안에 갇혀 성벽의 빛에 타며 느려짐. 끝나면 성벽이 바깥으로 무너지며 깔아뭉갬(피해 160, 1초 기절)' },
+    ult: { name: '성채 강림', icon: 'castle', desc: '조준한 곳(10m 안)으로 뛰어올라 망치로 내려쳐 7.5m 안의 적을 날려 보냄(피해 110, 1.2초 기절). 그 자리에 5초 동안 황금 성벽이 둘러서서 적도 적 탄도 들어오지 못하고, 안의 동료는 받는 피해가 40% 줄며 회복함. 성 안에서 망치를 휘두르면 성벽이 울려 벽에 붙은 적 모두가 그 절반의 피해를 입음. 밀려나지 않는 보스는 성 안에 갇혀 빛에 타며 느려짐. 끝에 성벽이 바깥으로 무너져 깔아뭉갬(피해 160, 1초 기절)' },
     chanStart(h) { h.bStore = 0; if (shows(h)) vb(h, 'gdRaise', R1(h.x), R1(h.z), h.key); },
     chanEnd(h, i, cancel) {
       if (cancel) return;
@@ -431,7 +431,7 @@
     // '날카로운 화살촉': marked enemies take more from the falconer
     dealtK: (h, t) => ((t.markUntil || 0) > G.Game.time ? 1 + cv(h, 'rgMark') : 1),
     cdK: (h, i) => (i === 3 && cv(h, 'rgTwin') ? 0.85 : 1),
-    ult: { name: '천공의 맹금', icon: 'eagle', desc: '거대한 영혼의 독수리를 불러냄: 조준한 곳을 세 방향으로 가르며 낮게 날아 지나가는 길의 적을 모두 베고 표식. 마지막엔 하늘 높이 솟구쳤다가 가장 강한 적에게 내리꽂혀 큰 피해와 1.5초 기절' },
+    ult: { name: '천공의 맹금', icon: 'eagle', desc: '영혼의 독수리가 조준한 곳을 세 방향으로 낮게 가로지르며 길 위의 적을 모두 베고 표식을 남김. 마지막에 높이 솟구쳤다가 가장 강한 적에게 내리꽂혀 큰 피해와 1.5초 기절' },
     ultStart(h) {
       const p = ultSpot(h, 22, 6), a = Math.atan2(p.z - h.z, p.x - h.x);
       G.Net.vis('ultFx', 'ranger', R1(h.x), R1(h.z), h.key);
@@ -535,7 +535,7 @@
           });
         } },
     ],
-    ult: { name: '불사조 강림', icon: 'phoenix', desc: '몸에서 불사조가 날아올라 조준한 곳 하늘을 맴돌며 적에게 화염탄을 퍼붓고(맞은 자리마다 폭발, 셋에 하나는 가장 강한 적에게), 끝에 그 한가운데로 내리꽂혀 7m를 날려 버리는 대폭발. 떨어진 자리엔 4초 동안 불바다가 남고, 불사조는 그 불 속에서 다시 태어나 한 번 더 내리꽂힘(6m, 피해 55)' },
+    ult: { name: '불사조 강림', icon: 'phoenix', desc: '몸에서 불사조가 날아올라 조준한 곳 위를 맴돌며 화염탄을 퍼부음. 화염탄은 맞은 자리마다 터지고, 셋에 하나는 가장 강한 적을 노림. 끝에 한가운데로 내리꽂혀 7m를 날려 버리고 4초 동안 불바다를 남김. 불사조는 그 불 속에서 다시 태어나 한 번 더 내리꽂힘(6m, 피해 55)' },
     // '불의 심장': whatever is burning takes more from the pyromancer
     dealtK: (h, t) => (cv(h, 'pyHeart') && (t.boss || t).burn > 0 ? 1.25 : 1),
     channel(h, i, dt) {
@@ -619,7 +619,7 @@
           } });
         } },
     ],
-    ult: { name: '천사 강림', icon: 'angel', desc: '거대한 빛의 천사가 내려와 6초 동안 곁을 지킴: 쓰러진 동료는 그 자리에서 체력 40%로 일어나고, 모두 체력 25% 회복과 1.5초 무적. 천사는 0.7초마다 가장 강한 적 셋에게 심판의 빛기둥을 내리꽂고 가장 다친 동료를 치유. 그동안 모두의 피해 +20%' },
+    ult: { name: '천사 강림', icon: 'angel', desc: '빛의 천사가 내려와 6초 동안 곁을 지킴. 쓰러진 동료는 그 자리에서 체력 40%로 일어나고, 모두 체력 25%를 회복하며 1.5초 무적. 천사는 0.7초마다 가장 강한 적 셋에게 빛기둥을 내리꽂고 가장 다친 동료를 치유함. 천사가 있는 동안 모두의 피해 +20%' },
     channel(h, i, dt) {
       const bt = beamTarget(h), s = h.stats;
       const tx = bt ? bt.t.x : h.x + Math.cos(h.facing) * 16, tz = bt ? bt.t.z : h.z + Math.sin(h.facing) * 16;
@@ -644,7 +644,7 @@
         o.invuln = Math.max(o.invuln, 1.5);
         G.Net.vis('pillar', R1(o.x), R1(o.z), 0xffeebb);
       }
-      if (back.length) G.Net.vis('toast', back.join(', ') + '님이 천사의 빛 속에서 일어났어요', 'good');
+      if (back.length) G.Net.vis('toast', back.join(', ') + '님이 천사의 빛 속에서 일어났습니다', 'good');
       h.ultTick = 0.5;
     },
     // the angel's judgement: the three strongest enemies near, and a touch of light on whoever is hurt most
@@ -759,7 +759,7 @@
           });
         } },
     ],
-    ult: { name: '피의 대참격', icon: 'cleave', desc: '0.8초 동안 두 도끼를 치켜들고 피를 끌어모음(그동안 쓰러지지 않고 받는 피해 절반). 그다음 한 도끼로 조준한 쪽 8.5m를 반원보다 넓게 베어 가르고(1초 기절), 다른 도끼로 그중 가장 강한 적을 내리찍은 뒤(둘레 2.5m에 절반) 앞으로 18m 뻗어 나가는 피의 파도. 잃은 체력이 많을수록 강하고, 준 피해의 25%만큼 회복' },
+    ult: { name: '피의 대참격', icon: 'cleave', desc: '0.8초 동안 두 도끼를 치켜들고 피를 모음. 이때는 쓰러지지 않고 받는 피해가 절반. 이어 한 도끼로 조준한 쪽 8.5m를 반원보다 넓게 베고(1초 기절), 다른 도끼로 그중 가장 강한 적을 내리찍음(둘레 2.5m에 절반). 마지막으로 피의 파도가 앞으로 18m 뻗어 나감. 잃은 체력이 많을수록 세고, 준 피해의 25%만큼 회복' },
     rateK: (h) => 1 + 0.5 * lost(h),
     // winding up the great cleave: slow, unkillable, half the harm ('끝없는 회전' spins faster on its feet)
     moveK: (h) => (h.windT > 0 ? 0.35 : 1) * (h.chan === 1 ? 1 + 0.15 * cv(h, 'bzSpin') : 1),
@@ -887,8 +887,8 @@
     return e && e.alive ? e : null;
   };
   def({
-    id: 'engineer', tier: 2, name: '기계공', role: '포탑과 장치로 전장을 짜는 기술자', emblem: 'gear', css: '#7fd6e0', energy: 0x6fe8ff, ultDur: 6, orb: false, summoner: true,
-    trait: { name: '정밀 공학', desc: '포탑이 리벳건처럼 쏩니다: 내 공격 카드(공격 속도·관통·튕김·추적·불씨·서리·번개 등)를 포탑도 그대로 받고, 탄 수를 늘리는 카드(세 갈래·메아리)는 포탑에만 붙습니다. 리벳에 맞은 적은 3초 동안 표적이 되어 포탑이 먼저 노리고, 포탑 피해를 20% 더 받습니다. 포탑 6m 안의 동료는 공격 속도 +15%.' },
+    id: 'engineer', tier: 2, name: '기계공', role: '포탑과 지뢰를 다루는 기술자', emblem: 'gear', css: '#7fd6e0', energy: 0x6fe8ff, ultDur: 6, orb: false, summoner: true,
+    trait: { name: '정밀 공학', desc: '포탑은 내 공격 카드(공격 속도, 관통, 튕김, 추적, 불씨, 서리, 번개 등)를 그대로 받고, 탄 수를 늘리는 카드(세 갈래, 메아리)는 포탑에만 붙습니다. 리벳에 맞은 적은 3초 동안 표적이 되어 포탑이 먼저 노리고, 포탑 피해를 20% 더 받습니다. 포탑 6m 안의 동료는 공격 속도 +15%.' },
     basic: { name: '리벳건', icon: 'bolt', desc: '빠르게 연사하는 리벳. 맞힌 적을 포탑의 표적으로 지정함(직접 주는 피해는 약한 보조 무기)', spread: 0.1, sfx: 'rivet' },
     stats(s) { s.maxHp = 100; s.dmg = 10; s.fireRate = 4.4; s.projSpeed = 40; s.projLife = 0.6; s.projSize = 0.85; },
     fireMod: (h) => { ENG_GUN.dmgK = ENG.gunK; ENG_GUN.more = 1 - Math.max(1, h.stats.projCount); return ENG_GUN; },
@@ -955,7 +955,7 @@
           vb(h, 'enOc', R1(6 * h.stats.meteorRadius), h.key);
         } },
     ],
-    ult: { name: '궤도 폭격', icon: 'satellite', desc: '위성에 좌표를 보내 조준한 곳에 0.8초 뒤 거대한 궤도 레이저를 내리꽂음. 레이저는 5초 동안 커서(조준점)를 따라 움직이며 닿는 적을 태우고(보스·정예에겐 2.5배), 끝날 때 크게 폭발' },
+    ult: { name: '궤도 폭격', icon: 'satellite', desc: '위성에 좌표를 보내 0.8초 뒤 조준한 곳에 궤도 레이저를 내리꽂음. 레이저는 5초 동안 조준점을 따라다니며 닿는 적을 태우고(보스와 정예에게 2.5배), 끝에 크게 폭발' },
     ultStart(h) {
       const p = ultSpot(h, 20, 4);
       G.Net.vis('ultFx', 'engineer', R1(h.x), R1(h.z), h.key);
@@ -1055,7 +1055,7 @@
           G.Net.vis('sfx', 'markDeath');
         } },
     ],
-    ult: { name: '오망성 처형', icon: 'pentagram', desc: '그림자가 되어(무적) 조준한 곳 둘레를 다섯 번 가로지르며 바닥에 보랏빛 오망성을 새김: 선마다 지나간 적을 벰. 새긴 별이 터지며 안의 적에게 큰 피해, 체력이 20% 아래로 남은 적(보스 제외)은 즉시 처형. 마지막에 별 한가운데로 내려서며 가장 강한 적에게 반드시 치명타인 일격' },
+    ult: { name: '오망성 처형', icon: 'pentagram', desc: '그림자가 되어(무적) 조준한 곳을 다섯 번 가로지르며 바닥에 보랏빛 오망성을 새기고, 선마다 지나간 적을 벰. 별이 터지면 안의 적이 큰 피해를 입고, 체력이 20% 아래로 남은 적(보스 제외)은 바로 처형됨. 마지막에 별 한가운데로 내려서며 가장 강한 적에게 반드시 치명타인 일격' },
     // every stab: out of the shadows it is a sure crit at 2.5×, after a shadow step a sure crit
     swingMod(h) {
       h.stabT = 0.13;
@@ -1153,7 +1153,7 @@
 
   // ---------- 9. chronomancer: bends time ----------
   def({
-    id: 'chrono', tier: 3, name: '시간술사', role: '시간을 비틀어 싸움을 다스리는 마법사', emblem: 'clock', css: '#8fe0d0', energy: 0x7fffe0, ultDur: 4,
+    id: 'chrono', tier: 3, name: '시간술사', role: '시간을 늦추고 되돌리는 마법사', emblem: 'clock', css: '#8fe0d0', energy: 0x7fffe0, ultDur: 4,
     trait: { name: '느린 시간', desc: '주변 6m의 적과 적 탄이 20% 느려집니다. 기본 공격에 맞은 적은 1.5초 동안 30% 둔화.' },
     basic: { name: '시간 구슬', icon: 'orb', desc: '맞은 적을 느리게 만드는 시간의 구슬', spread: 0.12, sfx: 'tick' },
     // (the orb was 18: the fastest clear late, 5.1 s, its past self doubling every card; 17 barely moved it)
@@ -1197,7 +1197,7 @@
           G.Net.vis('chHaste', R1(dur), ...keys);
         } },
     ],
-    ult: { name: '멈춘 시간', icon: 'clock', desc: '발밑에 거대한 시계가 펼쳐지며 4초 동안 모든 적과 적 탄이 멈춤(보스는 크게 느려짐). 멈춘 동안 적이 받은 피해의 75%가 쌓여 있다가 시간이 다시 흐르는 순간 한꺼번에 터지고, 시계 둘레 12m에 충격파' },
+    ult: { name: '멈춘 시간', icon: 'clock', desc: '발밑에 시계가 펼쳐지며 4초 동안 모든 적과 적 탄이 멈춤(보스는 크게 느려짐). 멈춘 동안 받은 피해의 75%가 쌓였다가 시간이 다시 흐를 때 한꺼번에 터지고, 시계 둘레 12m에 충격파가 퍼짐' },
     // the past self (S1) copies every shot a second late: each machine records them as its copy fires
     onShot(h) {
       const s = h.echoS;
@@ -1305,7 +1305,7 @@
           stun(first, 1.5);
         } },
     ],
-    ult: { name: '황혼의 결투', icon: 'coin', desc: '금화를 튕겨 올리는 동안 앞쪽 18m 안의 적에게 조준점을 최대 12개 겁니다(강한 적부터, 한 적에 4개, 보스는 3개까지). 금화가 땅에 닿는 순간 조준한 수만큼 몰아 쏘며 모두 반드시 치명타. 쓰러뜨린 탄은 가까운 적에게 튕기고, 마지막 한 발은 피해 2배로 일직선을 꿰뚫음. 쏘고 나면 탄창이 가득 참' },
+    ult: { name: '황혼의 결투', icon: 'coin', desc: '금화를 튕겨 올리고, 금화가 도는 동안 앞쪽 18m 안의 적에게 조준점을 최대 12개 걸어 둠(강한 적부터, 한 적에 4개, 보스는 3개까지). 금화가 땅에 닿는 순간 조준점마다 한 발씩 몰아 쏘며 모두 반드시 치명타. 적을 쓰러뜨린 탄은 가까운 적에게 튕기고, 마지막 한 발은 피해 2배로 일직선을 꿰뚫음. 다 쏘면 탄창이 가득 참' },
     canFire: (h) => !(h.reloadT > 0),
     // ('마지막 두 발': the round before the last is a big one too; '폭발 탄두': the last one bursts)
     onShot(h) {

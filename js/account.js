@@ -820,7 +820,7 @@
     document.body.classList.add('auth-busy');
     say(statusId, '확인하는 중...');
     let err;
-    try { err = await fn((m) => say(statusId, m)); } catch (e) { console.error(e); err = '문제가 생겼습니다. 다시 해 보세요'; }
+    try { err = await fn((m) => say(statusId, m)); } catch (e) { console.error(e); err = '문제가 생겼습니다. 다시 하세요'; }
     busy = false;
     document.body.classList.remove('auth-busy');
     say(statusId, err || '', !!err);

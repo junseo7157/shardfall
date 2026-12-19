@@ -78,7 +78,7 @@ html.handheld #pc-only { position: fixed; inset: 0; z-index: 100; display: grid;
     <div class="logo-sub">파편의 아레나</div>
     <div class="pc-rule"></div>
     <div class="pc-tag">PC 전용</div>
-    <p>키보드와 마우스로 하는 게임입니다.<br>컴퓨터 브라우저로 접속하십시오.</p>
+    <p>키보드와 마우스로 하는 게임입니다.<br>컴퓨터에서 이 주소를 여세요.</p>
     <div class="pc-url"><span id="pc-url"></span><button type="button" id="pc-copy">주소 복사</button></div>
   </div>
 </div>
@@ -491,12 +491,12 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
-const BUILD = DEV ? String(Date.now()) : '78';
+const BUILD = DEV ? String(Date.now()) : '79';
 window.SF_BUILD = BUILD;
 // Each game file carries its own version, from its content (tools/stamp.py writes it before
 // publishing): after an update a returning player's browser downloads only the files that changed
 // and keeps the rest. On this machine every load takes them fresh.
-const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"9dc90877","render":"27ca2dcf","world":"a93b905a","fx":"e9f95304","audio":"f3e5fb8d","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"a5dacc5c","classes":"a4cf1bb4","classes2":"d1706956","classes3":"7153e501","classes4":"fb0cfd7c","ultart":"adc95f6e","projectiles":"eaefc8b0","enemies":"44250e1d","bosses":"801ba3a0","pickups":"2085a81a","net":"1985701d","ai":"6871b536","ui":"2a52c15d","touch":"d3606631","admin":"59760a24","game":"6f9ca991"};
+const VER = {"core":"38fd2bc4","cloud":"1dfa4122","account":"099958c9","render":"27ca2dcf","world":"a93b905a","fx":"e9f95304","audio":"f3e5fb8d","vis":"cd5ee0a1","icons":"82b3afdb","upgrades":"5e772834","hero":"a5dacc5c","classes":"254f8687","classes2":"41469bda","classes3":"fb93ef3b","classes4":"77cc37a6","ultart":"adc95f6e","projectiles":"eaefc8b0","enemies":"44250e1d","bosses":"801ba3a0","pickups":"2085a81a","net":"e28b18d5","ai":"6871b536","ui":"7c23e14b","touch":"d3606631","admin":"59760a24","game":"6f9ca991"};
 const files = ['core', 'cloud', 'account', 'render', 'world', 'fx', 'audio', 'vis', 'icons', 'upgrades', 'hero', 'classes', 'classes2', 'classes3', 'classes4', 'ultart', 'projectiles', 'enemies', 'bosses', 'pickups', 'net', 'ai', 'ui', 'touch', 'admin', 'game'];
 const src = (f) => 'js/' + f + '.js?v=' + (DEV ? BUILD : VER[f] || BUILD);
 // They all start downloading now, alongside the 3D engine (they used to come one at a time, each
